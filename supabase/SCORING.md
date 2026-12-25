@@ -353,6 +353,10 @@ from OpenCritic before launch. A score is not points earned, though.
   changes and `Standings Update` posts all wait for release. The frontend
   (`hasReleased` in `utils/date.ts`) and the Discord bot (`utils/points.ts`)
   apply the same rule, showing a pre-release score muted, "at release".
+- **Which release date.** The US one, except that an international movie (TMDb's
+  `origin_country` is set without the US) releases on its home country's date,
+  so a late or delayed US opening doesn't hold back points for a movie critics
+  have already scored. See `movieReleaseDate` in `_shared/us-release-date.ts`.
 - **What is looked up.** On top of its 30 released movies, each nightly run
   looks up `PRERELEASE_BATCH_LIMIT` (15) movies that are held or counterpicked
   in a season still being played (`score_update_candidates.in_live_season`)

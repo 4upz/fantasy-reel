@@ -252,6 +252,29 @@ Deno.test('sync-release-dates', async (t) => {
     }
   })
 
+  await t.step('moves an international movie to its home date when the US release trails it', async () => {
+    const db = baseDb()
+    db.movies[0].release_date = '2099-03-26'
+    const { client } = createSyncClient(db)
+    const { restore } = stubFetch((url) => url.includes('api.themoviedb.org')
+      ? new Response(JSON.stringify({
+        id: TMDB_ID, title: 'Fight Club', release_date: today, poster_path: null, origin_country: ['JP'],
+        release_dates: { results: [
+          { iso_3166_1: 'JP', release_dates: [{ type: 3, release_date: `${today}T00:00:00.000Z`, certification: '' }] },
+          { iso_3166_1: 'US', release_dates: [{ type: 2, release_date: '2099-03-26T00:00:00.000Z', certification: '' }] },
+        ] },
+      }), { status: 200 })
+      : undefined)
+
+    try {
+      const result = await runSyncReleaseDates(client, TMDB_TOKEN)
+      assertEquals(result, runResult({ movies_checked: 1, dates_changed: 1, leagues_notified: 1 }))
+      assertEquals(db.movies[0].release_date, today)
+    } finally {
+      restore()
+    }
+  })
+
   await t.step('ignores movies with no active roster holder', async () => {
     const db = baseDb()
     db.draft_picks = []

@@ -9,7 +9,8 @@
  * release date it updates changed release dates and notifies each league
  * that rosters the movie; for those, and for any rostered movie still
  * missing a poster, it refreshes poster artwork from TMDb. Release dates are
- * the US date (`usReleaseDate`), the same one draft-pick and place-bid store.
+ * the US date, or the home country's for an international movie
+ * (`movieReleaseDate`), the same one draft-pick and place-bid store.
  *
  * The candidate set is bounded on purpose. Completed seasons stay in
  * team_holdings forever, so the job skips them (as score_update_candidates
@@ -35,7 +36,7 @@ import { sendDiscordNotification, DISCORD_COLORS, DISCORD_MAX_EMBED_FIELDS, buil
 import { groupHoldingsByMovie } from '../_shared/roster-holdings.ts'
 import { fetchWithRetry } from '../_shared/http.ts'
 import { createLogger, serializeError } from '../_shared/logger.ts'
-import { usReleaseDate, type TMDbReleaseDates } from '../_shared/us-release-date.ts'
+import { movieReleaseDate, type TMDbReleaseDates } from '../_shared/us-release-date.ts'
 
 const log = createLogger('sync-release-dates')
 
@@ -110,6 +111,7 @@ interface TmdbMovie {
   release_date?: string | null
   poster_path?: string | null
   release_dates?: TMDbReleaseDates
+  origin_country?: string[]
 }
 
 type TmdbLookup =
@@ -314,7 +316,7 @@ export async function runSyncReleaseDates(
     }
 
     const previousDate = movie.release_date
-    const newDate = usReleaseDate(lookup.movie.release_dates, lookup.movie.release_date)
+    const newDate = movieReleaseDate(lookup.movie)
     const dateChanged = previousDate !== null && previousDate >= cutoffDate
       && typeof newDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(newDate) && newDate !== previousDate
     const posterPath = lookup.movie.poster_path
