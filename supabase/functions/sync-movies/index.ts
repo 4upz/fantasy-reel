@@ -33,7 +33,7 @@ interface TMDbResponse {
 }
 
 /**
- * The IMDb id and US release date (discover's date is TMDb's own pick, which
+ * The IMDb id and release date (discover's date is TMDb's own pick, which
  * can be an IMAX early-access day) from the shared, cached details lookup that
  * draft-pick and place-bid use. Null when the lookup fails.
  */
@@ -145,7 +145,7 @@ Deno.serve(async (req) => {
       (movie) => !movie.adult
     )
 
-    // Fetch details (IMDb ID, US release date) for each movie
+    // Fetch details (IMDb ID, release date) for each movie
     // Process in batches to respect TMDb rate limits (40 requests per 10 seconds)
     log.info('Fetching movie details', { movie_count: safeResults.length })
     const moviesWithDetails: Array<{ movie: TMDbMovie; details: MovieDetailsResponse | null }> = []

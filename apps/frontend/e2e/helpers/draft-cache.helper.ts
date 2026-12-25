@@ -23,7 +23,7 @@ export async function seedCacheRows(rows: ReadonlyArray<{ cache_key: string; pay
  */
 export function seedDraftMovieCache(movies: readonly TMDbSearchResult[], options: { status?: string } = {}) {
   return seedCacheRows(movies.flatMap(movie => [
-    { cache_key: cacheKey('movie_details', { tmdb_id: movie.tmdb_id, release: 'us' }), payload: {
+    { cache_key: cacheKey('movie_details', { tmdb_id: movie.tmdb_id, release: 'home' }), payload: {
       ...movie, imdb_id: null, tagline: null, runtime: null, status: options.status ?? 'Post Production',
       backdrop_url: null, vote_count: 87654, genres: [], cast: [], director: null,
     } },

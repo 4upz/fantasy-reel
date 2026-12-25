@@ -3,6 +3,7 @@ import { throttleUser } from '../_shared/rate-limit.ts'
 import { discoveryPage } from '../_shared/movie-discovery.ts'
 import { createLogger } from '../_shared/logger.ts'
 import { cacheKeyForUrl, cachedTmdbFetch } from '../_shared/tmdb-cache.ts'
+import { mayReleaseAtHomeFirst, withStoredReleaseDates } from '../_shared/discovery-dates.ts'
 import { TMDbApiError, tmdbErrorResponse, tmdbGetJson } from '../_shared/tmdb.ts'
 
 const log = createLogger('search-movies')
@@ -46,6 +47,7 @@ interface TMDbMovie {
   vote_count: number
   popularity: number
   genre_ids: number[]
+  original_language?: string
   adult?: boolean
 }
 
@@ -89,12 +91,13 @@ function filterUpcomingMovies(results: SearchResult[], seasonYear: number): Sear
 
 async function fetchSearchPage(url: string, tmdbToken: string): Promise<SearchPage> {
   const tmdbData = await tmdbGetJson<TMDbSearchResponse>(url, tmdbToken)
+  const movies = await withStoredReleaseDates(tmdbData.results, mayReleaseAtHomeFirst, log)
 
   return {
     page: tmdbData.page,
     total_pages: tmdbData.total_pages,
     total_results: tmdbData.total_results,
-    results: tmdbData.results
+    results: movies
       .filter((movie) => !movie.adult)
       .map((movie) => ({
         tmdb_id: movie.id,
@@ -160,7 +163,8 @@ Deno.serve(async (req) => {
     tmdbUrl.searchParams.set('language', 'en-US')
     // Not a filter: it makes each result's release_date the US date (TMDb's
     // worldwide primary date when there is none), matching what a draft or
-    // bid stores, so the upcoming-only cutoff judges the same date.
+    // bid stores for a US movie, so the upcoming-only cutoff judges the same
+    // date; mayReleaseAtHomeFirst covers international ones.
     tmdbUrl.searchParams.set('region', 'US')
 
     if (year) {

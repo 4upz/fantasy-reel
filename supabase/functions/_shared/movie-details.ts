@@ -1,6 +1,6 @@
 import { buildCacheKey, cachedTmdbFetch } from './tmdb-cache.ts'
 import { TMDbApiError, tmdbGetJson } from './tmdb.ts'
-import { usReleaseDate, type TMDbReleaseDates } from './us-release-date.ts'
+import { movieReleaseDate, type TMDbReleaseDates } from './us-release-date.ts'
 import type { Logger } from './logger.ts'
 
 /**
@@ -27,6 +27,7 @@ interface TMDbMovieDetails {
   production_companies: Array<{ id: number; name: string }>
   credits?: TMDbCredits
   release_dates?: TMDbReleaseDates
+  origin_country?: string[]
 }
 
 interface TMDbCredits {
@@ -58,7 +59,7 @@ export interface MovieDetailsResponse {
   title: string
   tagline: string | null
   overview: string | null
-  /** The US release date (`usReleaseDate`), not TMDb's worldwide primary date. */
+  /** The US date, or the home country's for an international movie (`movieReleaseDate`). */
   release_date: string | null
   runtime: number | null
   status: string
@@ -111,7 +112,7 @@ function toMovieDetailsResponse(movieDetails: TMDbMovieDetails): MovieDetailsRes
     title: movieDetails.title,
     tagline: movieDetails.tagline,
     overview: movieDetails.overview,
-    release_date: usReleaseDate(movieDetails.release_dates, movieDetails.release_date),
+    release_date: movieReleaseDate(movieDetails),
     runtime: movieDetails.runtime,
     status: movieDetails.status,
     poster_url: movieDetails.poster_path
@@ -149,12 +150,13 @@ export function hasValidMovieMetadata(details: MovieDetailsResponse, tmdbId: num
 }
 
 /**
- * The tmdb_cache key for a movie's details. `release: 'us'` versions it: rows
- * cached before release_date became the US date hold the worldwide one, and
- * must not be served (or used as process-bids' outage fallback) after it.
+ * The tmdb_cache key for a movie's details. `release: 'home'` versions it:
+ * rows cached under an older release-date rule hold a different date, and must
+ * not be served (or used as process-bids' outage fallback). Change it whenever
+ * `movieReleaseDate` changes.
  */
 export function movieDetailsCacheKey(tmdbId: number): string {
-  return buildCacheKey('movie_details', { tmdb_id: tmdbId, release: 'us' })
+  return buildCacheKey('movie_details', { tmdb_id: tmdbId, release: 'home' })
 }
 
 export class MovieDetailsUnavailableError extends Error {
