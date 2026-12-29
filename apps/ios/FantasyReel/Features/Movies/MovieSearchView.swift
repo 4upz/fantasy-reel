@@ -290,7 +290,7 @@ private struct RecentChip: View {
 /// Wishlist posters: a carousel on a phone-width column, and a grid with an
 /// even number of columns once four or more posters fit across (the iPhone
 /// Duo's open screen, held either way). Decided from the width given, not the
-/// size class: held upright, the open Duo is compact but wide.
+/// size class, so it is right in any pose, in Split View and in a sheet.
 private struct WishlistPosters: View {
     let movies: [WishlistedMovie]
 
