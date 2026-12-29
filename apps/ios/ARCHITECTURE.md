@@ -139,8 +139,10 @@ initializer so the shell keeps compiling.
 - **Auth wording and CAPTCHA:** `AuthService` returns the web's sentences
   (`AuthMessages`) with the Auth error code kept in `serverCode`. Any form that
   calls a CAPTCHA-protected endpoint (password sign-in, sign-up, reset, resend,
-  reauthentication) owns a `SecurityCheck`, shows `SecurityCheckView`, checks
-  `isReady` on submit and sends `take()` as the token.
+  reauthentication) owns a `SecurityCheck`, puts `.securityCheck(_:)` on its submit
+  button, awaits `waitUntilReady` inside the submit's `AsyncAction` and sends
+  `take()` as the token. The check runs out of sight and appears only when
+  Cloudflare asks for interaction or the check fails.
 
 ## Layout rules from the design review
 
