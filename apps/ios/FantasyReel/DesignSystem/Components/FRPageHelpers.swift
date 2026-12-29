@@ -18,6 +18,27 @@ extension View {
         frame(maxWidth: FRMetrics.readableWidth)
             .frame(maxWidth: .infinity)
     }
+
+    /// The same reading column for a scroll view whose rows pad themselves
+    /// with the page margin (a `List`, a sheet's `ScrollView`): side margins
+    /// on its scroll content, so the gutters still scroll and the indicator
+    /// stays at the screen's edge. Apply to the scroll view itself; narrower
+    /// than the column plus its margins it changes nothing.
+    func frReadableScrollContent() -> some View {
+        modifier(FRReadableScrollContent())
+    }
+}
+
+private struct FRReadableScrollContent: ViewModifier {
+    @State private var margin: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .contentMargins(.horizontal, margin, for: .scrollContent)
+            .onGeometryChange(for: CGFloat.self) { geometry in
+                max(0, (geometry.size.width - FRMetrics.readableWidth - 2 * FRMetrics.pageMargin) / 2).rounded(.down)
+            } action: { margin = $0 }
+    }
 }
 
 private struct FRCarouselBleed: ViewModifier {

@@ -36,10 +36,11 @@ private struct StandingsContent: View {
     let snapshot: LeagueSeasonStore.Snapshot
 
     @Environment(LeagueSeasonStore.self) private var store
+    @Environment(\.frArrivalLog) private var arrivalLog
     /// My rank when I last looked at this season's standings, read once per
-    /// visit; "▲ 2" shows beside my row when I've climbed since (M5).
+    /// visit (`FRArrivalLog`: opening a team and coming back is the same
+    /// visit); "▲ 2" shows beside my row when I've climbed since (M5).
     @State private var rankAtLastVisit: Int?
-    @State private var didReadLastVisit = false
 
     var body: some View {
         let season = store.season
@@ -109,8 +110,9 @@ private struct StandingsContent: View {
             // Rows slide to their new places and totals roll (M5, M2).
             .frAnimation(.change, value: rows.map { "\($0.teamID.rawValue):\($0.rank):\($0.totalPoints)" })
             .onAppear {
-                // Coming back to the tab is a new visit.
-                didReadLastVisit = false
+                rankAtLastVisit = StandingsRankMemory.rankBeforeVisit(
+                    key: rankKey, log: arrivalLog ?? .shared
+                )
                 remember(myRank)
             }
             .onChange(of: myRank) { _, rank in remember(rank) }
@@ -131,14 +133,13 @@ private struct StandingsContent: View {
         return rankAtLastVisit - myRank
     }
 
+    private var rankKey: String {
+        "fr.standingsRank.\(store.userID.rawValue).\(store.season.id.rawValue)"
+    }
+
     private func remember(_ rank: Int?) {
         guard let rank else { return }
-        let key = "fr.standingsRank.\(store.userID.rawValue).\(store.season.id.rawValue)"
-        if !didReadLastVisit {
-            rankAtLastVisit = UserDefaults.standard.object(forKey: key) as? Int
-            didReadLastVisit = true
-        }
-        UserDefaults.standard.set(rank, forKey: key)
+        UserDefaults.standard.set(rank, forKey: rankKey)
     }
 
     private func summaryLine(_ summary: StandingsSummary, completed: Bool) -> String {
@@ -405,5 +406,21 @@ struct TeamDetailView: View {
             ))
         }
         return items
+    }
+}
+
+/// The rank I had before this visit to a season's standings, per stored key.
+/// It is read from storage on the visit's first appearance only, so a later
+/// appearance in the same visit (back from a team) still compares with it,
+/// after `remember` has already stored the current rank.
+@MainActor
+private enum StandingsRankMemory {
+    private static var rankBefore: [String: Int] = [:]
+
+    static func rankBeforeVisit(key: String, log: FRArrivalLog) -> Int? {
+        if log.claim("standings-rank:\(key)") {
+            rankBefore[key] = UserDefaults.standard.object(forKey: key) as? Int
+        }
+        return rankBefore[key]
     }
 }

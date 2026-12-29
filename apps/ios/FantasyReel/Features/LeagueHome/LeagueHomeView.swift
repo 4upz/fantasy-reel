@@ -176,6 +176,7 @@ private struct TeamCard: View {
 
     @Environment(LeagueSeasonStore.self) private var store
     @Environment(ShellRouter.self) private var router
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.leagueSelection) private var selection
 
     var body: some View {
@@ -211,9 +212,19 @@ private struct TeamCard: View {
                 }
                 FRHairline()
                 // Rank, points and budget roll when they change (M2).
-                StatColumns(stats)
-                    .frNumericTransition(value: team.totalPoints)
-                    .frAnimation(.change, value: stats.map(\.value))
+                // At accessibility sizes the columns are too narrow for a word
+                // like "Budget", so each stat takes its own row.
+                Group {
+                    if dynamicTypeSize.isAccessibilitySize {
+                        VStack(alignment: .leading, spacing: 12) {
+                            ForEach(stats) { StatColumns([$0]) }
+                        }
+                    } else {
+                        StatColumns(stats)
+                    }
+                }
+                .frNumericTransition(value: team.totalPoints)
+                .frAnimation(.change, value: stats.map(\.value))
             }
         }
         .accessibilityElement(children: .contain)
@@ -378,11 +389,17 @@ private struct AroundTheLeague: View {
 private struct OverviewBanners: View {
     @Environment(LeagueSeasonStore.self) private var store
     @Environment(ShellRouter.self) private var router
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         let offers = store.trades.needingResponse.count
         tradeBanner(offers)
         outbidBanner(store.bids.outbidCount)
+    }
+
+    /// Beside a long title at accessibility sizes, "Review" would break mid-word.
+    private var actionPlacement: InlineBanner.ActionPlacement {
+        dynamicTypeSize.isAccessibilitySize ? .below : .trailing
     }
 
     @ViewBuilder
@@ -393,6 +410,7 @@ private struct OverviewBanners: View {
                 title: offers == 1 ? "1 trade needs your response" : "\(offers) trades need your response",
                 systemImage: "arrow.left.arrow.right",
                 actionTitle: "Review",
+                actionPlacement: actionPlacement,
                 action: { router.select(.trades) }
             )
             .frTransition(.move(edge: .top).combined(with: .opacity))
@@ -408,6 +426,7 @@ private struct OverviewBanners: View {
                 message: "Raise your bid before the cutoff to stay in the race.",
                 systemImage: "tag.fill",
                 actionTitle: "Review",
+                actionPlacement: actionPlacement,
                 action: { router.select(.bids) }
             )
             .frTransition(.move(edge: .top).combined(with: .opacity))
