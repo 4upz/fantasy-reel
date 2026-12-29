@@ -7,16 +7,24 @@ extension View {
     /// notifications bell and the league `⋯` menu. When five league tabs fill
     /// the tab bar, movie search is a button here too.
     ///
+    /// In iPhone Duo's vertical bar the pill is the avatar alone (the pill is
+    /// too wide to join the bar). Top to bottom: league avatar, search (when
+    /// it isn't a tab; the vertical bar draws the search tab too), bell, `⋯`,
+    /// then the tabs. When the bar is too short, `⋯` and search fold into the
+    /// system's overflow menu first, which is why they have text labels.
+    ///
     /// `LeagueTabStack` already applies this to every tab root. A tab's main
     /// action ("Place Bid") goes in `bottomActionBar`, not here.
     func leagueTopBar() -> some View {
         modifier(LeagueTopBarModifier())
+            .readsToolbarAxis()
     }
 }
 
 private struct LeagueTopBarModifier: ViewModifier {
     @Environment(\.leagueSelection) private var selection
     @Environment(ShellRouter.self) private var router
+    @Environment(\.toolbarIsVertical) private var toolbarIsVertical
 
     func body(content: Content) -> some View {
         content
@@ -32,17 +40,24 @@ private struct LeagueTopBarModifier: ViewModifier {
                     Button {
                         router.presentMenu()
                     } label: {
-                        GlassPillLabel(title: selection?.season.name ?? "Leagues")
+                        if toolbarIsVertical {
+                            Avatar(name: leagueName, size: .custom(32))
+                                .frame(width: FRMetrics.minTapTarget, height: FRMetrics.minTapTarget)
+                        } else {
+                            GlassPillLabel(title: leagueName)
+                        }
                     }
                     .accessibilityLabel("Open menu: leagues, wishlist, account")
                     .accessibilityValue(selection?.season.name ?? "")
                 }
+                .keptInVerticalBar()
+                .prefersVerticalBar()
                 if selection?.showsSearchTab == false {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button {
                             router.pushMovieSearch()
                         } label: {
-                            Image(systemName: "magnifyingglass")
+                            Label("Search movies", systemImage: "magnifyingglass")
                         }
                         .accessibilityLabel("Search movies")
                     }
@@ -50,11 +65,17 @@ private struct LeagueTopBarModifier: ViewModifier {
                 ToolbarItem(placement: .topBarTrailing) {
                     NotificationsButton()
                 }
+                .keptInVerticalBar()
+                .prefersVerticalBar()
                 ToolbarSpacer(.fixed, placement: .topBarTrailing)
                 ToolbarItem(placement: .topBarTrailing) {
                     LeagueMenuButton()
                 }
             }
+    }
+
+    private var leagueName: String {
+        selection?.season.name ?? "Leagues"
     }
 }
 
@@ -101,7 +122,7 @@ private struct LeagueMenuButton: View {
                 }
             }
         } label: {
-            Image(systemName: "ellipsis")
+            Label("League menu", systemImage: "ellipsis")
         }
         .accessibilityLabel("League menu")
     }

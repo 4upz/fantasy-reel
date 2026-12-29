@@ -3,7 +3,8 @@ import SwiftUI
 
 /// The signed-in home before the user belongs to any league (mockup "No leagues
 /// yet", V2NoLeagues): no tab bar, glass buttons at the top for the menu (a
-/// 34pt avatar), search and notifications.
+/// 34pt avatar), search and notifications. In iPhone Duo's vertical bar they
+/// stack in that order; search folds into the overflow menu first.
 struct NoLeagueShellView: View {
     @Environment(ShellRouter.self) private var router
     @Environment(\.currentProfile) private var profile
@@ -27,6 +28,8 @@ struct NoLeagueShellView: View {
                         }
                         .accessibilityLabel("Open menu: invitations, wishlist, account")
                     }
+                    .keptInVerticalBar()
+                    .prefersVerticalBar()
                     ToolbarItem(placement: .topBarTrailing) {
                         Button {
                             router.push(.movieSearch)
@@ -39,6 +42,8 @@ struct NoLeagueShellView: View {
                     ToolbarItem(placement: .topBarTrailing) {
                         NotificationsButton()
                     }
+                    .keptInVerticalBar()
+                    .prefersVerticalBar()
                 }
                 .navigationDestination(for: LeagueRoute.self) { route in
                     LeagueDestinationView(route: route)
