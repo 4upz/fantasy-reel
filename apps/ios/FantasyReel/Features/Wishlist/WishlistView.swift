@@ -42,7 +42,7 @@ struct WishlistView: View {
         .scrollContentBackground(.hidden)
         // A List can't sit in an FRPage; on a wide page it takes the same
         // reading width, centered (apps/ios/ARCHITECTURE.md, "Wide layouts").
-        .frReadableScrollContent()
+        .frReadableListContent()
         .background(Color.frBackground)
         .environment(\.defaultMinListRowHeight, 0)
         .navigationTitle("Wishlist")
