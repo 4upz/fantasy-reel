@@ -39,24 +39,20 @@ struct HowToPlayView: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 28) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ScreenHeader("How to Play")
-                        Paragraph("Draft upcoming movies, compete with friends, and earn points based on real critic reviews. The manager with the highest-scoring roster wins!")
-                    }
-                    jumpTo(proxy)
-                    overview.id(Topic.overview)
-                    leagues.id(Topic.leagues)
-                    drafting.id(Topic.drafting)
-                    scoring.id(Topic.scoring)
-                    pickups.id(Topic.pickups)
-                    trading.id(Topic.trading)
-                    discord.id(Topic.discord)
-                    if isPublic { readyToPlay }
+            FRPage(spacing: 28) {
+                VStack(alignment: .leading, spacing: 8) {
+                    ScreenHeader("How to Play")
+                    Paragraph("Draft upcoming movies, compete with friends, and earn points based on real critic reviews. The manager with the highest-scoring roster wins!")
                 }
-                .padding(.horizontal, FRMetrics.pageMargin)
-                .padding(.bottom, 32)
+                jumpTo(proxy)
+                overview.id(Topic.overview)
+                leagues.id(Topic.leagues)
+                drafting.id(Topic.drafting)
+                scoring.id(Topic.scoring)
+                pickups.id(Topic.pickups)
+                trading.id(Topic.trading)
+                discord.id(Topic.discord)
+                if isPublic { readyToPlay }
             }
             .toolbar {
                 ToolbarItem(placement: .principal) {
@@ -67,7 +63,6 @@ struct HowToPlayView: View {
                 }
             }
         }
-        .background(Color.frBackground)
         .navigationTitle("How to Play")
         .navigationBarTitleDisplayMode(.inline)
     }

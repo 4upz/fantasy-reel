@@ -214,4 +214,18 @@ extension View {
             if let new { Announcer.announce(new) }
         }
     }
+
+    /// `announcesError`, plus the error haptic (`FRHaptic.actionFailed`) each
+    /// time a new error appears. For errors from an action the person just
+    /// submitted (a save, a sign-in), never for a load or refresh failing.
+    func announcesFailure(_ message: String?) -> some View {
+        announcesError(message)
+            .frHaptic(.actionFailed, trigger: message) { _, new in new != nil }
+    }
+
+    /// An error banner eases into its slot from just above (delight plan M6).
+    /// Animate it with `.frAnimation(.change, value: message)` on the page.
+    func bannerArrival() -> some View {
+        frTransition(.opacity.combined(with: .offset(y: -8)))
+    }
 }

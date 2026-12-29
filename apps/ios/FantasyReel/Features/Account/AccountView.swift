@@ -47,40 +47,35 @@ private struct AccountContent: View {
     @State private var logOut = AsyncAction()
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                ScreenHeader("Account")
-                    .padding(.bottom, 4)
-                profileCard
-                profileRows
-                connectedAccounts
-                notificationRows
-                emailSection
-                helpRows
-                supportRows
+        FRPage(spacing: 16) {
+            ScreenHeader("Account")
+                .padding(.bottom, 4)
+            profileCard
+            profileRows
+            connectedAccounts
+            notificationRows
+            emailSection
+            helpRows
+            supportRows
+            FRRowGroup(separatorInset: FRMetrics.plainSeparatorInset) {
+                Button {
+                    logOut.run { await session.signOut() }
+                } label: {
+                    SettingsRow(logOut.isRunning ? "Logging Out…" : "Log Out", accessory: .none, role: .destructive)
+                }
+                .buttonStyle(.frRow)
+                .disabled(logOut.isRunning)
+            }
+            VStack(alignment: .leading, spacing: 8) {
                 FRRowGroup(separatorInset: FRMetrics.plainSeparatorInset) {
-                    Button {
-                        logOut.run { await session.signOut() }
-                    } label: {
-                        SettingsRow(logOut.isRunning ? "Logging Out…" : "Log Out", accessory: .none, role: .destructive)
+                    NavigationLink(value: MenuRoute.deleteAccount) {
+                        SettingsRow("Delete Account…", accessory: .none, role: .destructive)
                     }
                     .buttonStyle(.frRow)
-                    .disabled(logOut.isRunning)
                 }
-                VStack(alignment: .leading, spacing: 8) {
-                    FRRowGroup(separatorInset: FRMetrics.plainSeparatorInset) {
-                        NavigationLink(value: MenuRoute.deleteAccount) {
-                            SettingsRow("Delete Account…", accessory: .none, role: .destructive)
-                        }
-                        .buttonStyle(.frRow)
-                    }
-                    GroupFootnote("Leagues you run pass to another member. This can't be undone.")
-                }
+                GroupFootnote("Leagues you run pass to another member. This can't be undone.")
             }
-            .padding(.horizontal, FRMetrics.pageMargin)
-            .padding(.bottom, 32)
         }
-        .background(Color.frBackground)
         .navigationTitle("Account")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -94,9 +89,9 @@ private struct AccountContent: View {
             async let rest: Void = model.load(force: true)
             _ = await (profile, rest)
         }
-        .announcesError(model.photo.errorMessage)
-        .announcesError(model.connection.errorMessage)
-        .announcesError(model.recaps.errorMessage)
+        .announcesFailure(model.photo.errorMessage)
+        .announcesFailure(model.connection.errorMessage)
+        .announcesFailure(model.recaps.errorMessage)
         .confirmationDialog(
             pendingDisconnect.map { "Disconnect \($0.name)?" } ?? "",
             isPresented: Binding(get: { pendingDisconnect != nil }, set: { if !$0 { pendingDisconnect = nil } }),

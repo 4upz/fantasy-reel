@@ -36,40 +36,35 @@ struct LeagueHistoryView: View {
 
     private func content(seasons: [League], selection: LeagueSelection) -> some View {
         let titles = SeasonHistory.titles(in: seasons)
-        return ScrollView {
-            VStack(alignment: .leading, spacing: FRMetrics.sectionSpacing) {
-                ScreenHeader("History", eyebrow: selection.season.name)
+        return FRPage {
+            ScreenHeader("History", eyebrow: selection.season.name)
 
-                SectionHeader("Seasons", detail: "\(seasons.count)")
-                FRRowGroup(separatorInset: HistorySeasonRow.separatorInset) {
-                    ForEach(seasons) { season in
-                        Button {
-                            open(season, from: selection)
-                        } label: {
-                            HistorySeasonRow(
-                                season: season,
-                                champions: SeasonHistory.champions(of: season),
-                                userID: selection.userID,
-                                isCurrent: season.id == selection.season.id
-                            )
-                        }
-                        .buttonStyle(.frRow)
+            SectionHeader("Seasons", detail: "\(seasons.count)")
+            FRRowGroup(separatorInset: HistorySeasonRow.separatorInset) {
+                ForEach(seasons) { season in
+                    Button {
+                        open(season, from: selection)
+                    } label: {
+                        HistorySeasonRow(
+                            season: season,
+                            champions: SeasonHistory.champions(of: season),
+                            userID: selection.userID,
+                            isCurrent: season.id == selection.season.id
+                        )
                     }
+                    .buttonStyle(.frRow)
                 }
-                FRFootnote("The crown marks each champion; ties share the title. Completed seasons keep their final standings, even if a team later leaves.")
+            }
+            FRFootnote("The crown marks each champion; ties share the title. Completed seasons keep their final standings, even if a team later leaves.")
 
-                if !titles.isEmpty {
-                    SectionHeader("Titles", detail: titles.count == 1 ? "1 team" : "\(titles.count) teams")
-                    FRRowGroup {
-                        ForEach(titles) { title in
-                            HistoryTitleRow(title: title, isYou: title.userID == selection.userID)
-                        }
+            if !titles.isEmpty {
+                SectionHeader("Titles", detail: titles.count == 1 ? "1 team" : "\(titles.count) teams")
+                FRRowGroup {
+                    ForEach(titles) { title in
+                        HistoryTitleRow(title: title, isYou: title.userID == selection.userID)
                     }
                 }
             }
-            .padding(.horizontal, FRMetrics.pageMargin)
-            .padding(.bottom, 24)
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .refreshable {
             await directory.refresh()

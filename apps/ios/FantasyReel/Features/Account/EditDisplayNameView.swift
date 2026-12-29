@@ -15,32 +15,27 @@ struct EditDisplayNameView: View {
     @FocusState private var isFocused: Bool
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: FRMetrics.sectionSpacing) {
-                ScreenHeader("Display Name")
-                    .padding(.bottom, 4)
-                VStack(alignment: .leading, spacing: 8) {
-                    FRRowGroup(separatorInset: FRMetrics.plainSeparatorInset) {
-                        FormFieldRow(label: "Name", labelWidth: 64) {
-                            TextField("Required", text: $name)
-                                .textContentType(.name)
-                                .textInputAutocapitalization(.words)
-                                .submitLabel(.done)
-                                .focused($isFocused)
-                                .onSubmit(submit)
-                        }
+        FRPage {
+            ScreenHeader("Display Name")
+                .padding(.bottom, 4)
+            VStack(alignment: .leading, spacing: 8) {
+                FRRowGroup(separatorInset: FRMetrics.plainSeparatorInset) {
+                    FormFieldRow(label: "Name", labelWidth: 64) {
+                        TextField("Required", text: $name)
+                            .textContentType(.name)
+                            .textInputAutocapitalization(.words)
+                            .submitLabel(.done)
+                            .focused($isFocused)
+                            .onSubmit(submit)
                     }
-                    .disabled(save.isRunning)
-                    GroupFootnote("Shown to everyone in your leagues, on standings, rosters and Discord posts.")
                 }
-                if let message = localError ?? save.errorMessage {
-                    InlineBanner(tone: .error, title: message)
-                }
+                .disabled(save.isRunning)
+                GroupFootnote("Shown to everyone in your leagues, on standings, rosters and Discord posts.")
             }
-            .padding(.horizontal, FRMetrics.pageMargin)
-            .padding(.bottom, 24)
+            if let message = localError ?? save.errorMessage {
+                InlineBanner(tone: .error, title: message)
+            }
         }
-        .background(Color.frBackground)
         .navigationTitle("Display Name")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -53,7 +48,7 @@ struct EditDisplayNameView: View {
                     .disabled(!hasChanges || save.isRunning)
             }
         }
-        .announcesError(localError ?? save.errorMessage)
+        .announcesFailure(localError ?? save.errorMessage)
         .reportsUnsavedInput(hasChanges && !save.isRunning)
         // Fills in when the profile arrives, unless the person has typed.
         .onChange(of: profiles.profile?.displayName, initial: true) { old, new in

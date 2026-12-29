@@ -72,8 +72,12 @@ struct WelcomeView: View {
                     .frame(minHeight: FRMetrics.minTapTarget)
                     .padding(.top, 4)
                 }
+                // On a wide screen (iPhone Duo open) the column keeps a
+                // reading width, centered, instead of stretching (G10).
+                .frame(maxWidth: FRMetrics.readableWidth)
                 .padding(.horizontal, FRMetrics.pageMargin)
                 .padding(.bottom, 8)
+                .frame(maxWidth: .infinity)
                 // idealHeight too: the scroll view proposes no height, and the ideal
                 // stands in for it so the Spacer can expand to fill the viewport.
                 // Under that fixed proposal the VStack would squeeze its text to one

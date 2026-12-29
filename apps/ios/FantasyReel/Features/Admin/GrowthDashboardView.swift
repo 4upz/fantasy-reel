@@ -81,59 +81,54 @@ private struct GrowthDashboardContent: View {
     let refreshError: String?
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: FRMetrics.sectionSpacing) {
-                header
-                if let refreshError {
-                    InlineBanner(tone: .warning, title: "Couldn't refresh", message: refreshError)
-                }
-                GrowthHeadlineGrid(stats: stats)
-
-                SectionHeader("Growth over time")
-                FRCard {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("Running totals at the end of each week.")
-                            .frFont(.bodySmall)
-                            .foregroundStyle(Color.frTextSecondary)
-                        GrowthLineChart(data: chartData)
-                    }
-                }
-
-                SectionHeader("Where leagues stall")
-                GrowthFunnelCard(
-                    detail: "Each step counts leagues that reached it or went further, judged on their first season.",
-                    shareOf: "leagues created",
-                    steps: [
-                        .init(label: "Created", value: stats.leagueFunnel.created),
-                        .init(label: "Invited someone", value: stats.leagueFunnel.invited),
-                        .init(label: "Got a second player", value: stats.leagueFunnel.secondPlayer),
-                        .init(label: "Started a draft", value: stats.leagueFunnel.drafted),
-                        .init(label: "Season underway", value: stats.leagueFunnel.live),
-                    ]
-                )
-
-                SectionHeader("Where users stall")
-                GrowthFunnelCard(
-                    detail: "Based on the leagues each user is an active member of.",
-                    shareOf: "users who signed up",
-                    steps: [
-                        .init(label: "Signed up", value: stats.users.total),
-                        .init(label: "In a league", value: stats.userFunnel.inLeague),
-                        .init(label: "In a league with others", value: stats.userFunnel.withOthers),
-                        .init(label: "In a league that drafted", value: stats.userFunnel.drafted),
-                    ]
-                )
-
-                GrowthMonthlyBars(title: "New users by month", data: chartData, field: .signups)
-                GrowthMonthlyBars(title: "New leagues by month", data: chartData, field: .leagues)
-
-                gameplay
-                newestLeagues
-                newestUsers
+        FRPage {
+            header
+            if let refreshError {
+                InlineBanner(tone: .warning, title: "Couldn't refresh", message: refreshError)
             }
-            .padding(.horizontal, FRMetrics.pageMargin)
-            .padding(.bottom, 24)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            GrowthHeadlineGrid(stats: stats)
+
+            SectionHeader("Growth over time")
+            FRCard {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Running totals at the end of each week.")
+                        .frFont(.bodySmall)
+                        .foregroundStyle(Color.frTextSecondary)
+                    GrowthLineChart(data: chartData)
+                }
+            }
+
+            SectionHeader("Where leagues stall")
+            GrowthFunnelCard(
+                detail: "Each step counts leagues that reached it or went further, judged on their first season.",
+                shareOf: "leagues created",
+                steps: [
+                    .init(label: "Created", value: stats.leagueFunnel.created),
+                    .init(label: "Invited someone", value: stats.leagueFunnel.invited),
+                    .init(label: "Got a second player", value: stats.leagueFunnel.secondPlayer),
+                    .init(label: "Started a draft", value: stats.leagueFunnel.drafted),
+                    .init(label: "Season underway", value: stats.leagueFunnel.live),
+                ]
+            )
+
+            SectionHeader("Where users stall")
+            GrowthFunnelCard(
+                detail: "Based on the leagues each user is an active member of.",
+                shareOf: "users who signed up",
+                steps: [
+                    .init(label: "Signed up", value: stats.users.total),
+                    .init(label: "In a league", value: stats.userFunnel.inLeague),
+                    .init(label: "In a league with others", value: stats.userFunnel.withOthers),
+                    .init(label: "In a league that drafted", value: stats.userFunnel.drafted),
+                ]
+            )
+        } trailing: {
+            GrowthMonthlyBars(title: "New users by month", data: chartData, field: .signups)
+            GrowthMonthlyBars(title: "New leagues by month", data: chartData, field: .leagues)
+
+            gameplay
+            newestLeagues
+            newestUsers
         }
     }
 

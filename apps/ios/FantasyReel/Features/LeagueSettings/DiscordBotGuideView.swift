@@ -15,6 +15,8 @@ struct DiscordBotGuideView: View {
 
     @Environment(\.openURL) private var openURL
     @State private var copied = false
+    /// Counts copies, so each one plays the copied haptic.
+    @State private var copyCount = 0
     /// The step number circle grows with Dynamic Type.
     @ScaledMetric(relativeTo: .body) private var stepCircle: CGFloat = 26
 
@@ -135,11 +137,14 @@ struct DiscordBotGuideView: View {
             Button {
                 UIPasteboard.general.string = link
                 copied = true
+                copyCount += 1
                 Announcer.announce("League link copied.")
             } label: {
                 Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
+                    .contentTransition(.symbolEffect(.replace))
             }
             .buttonStyle(.fr(.secondary, size: .compact))
+            .frHaptic(.copied, trigger: copyCount)
             .accessibilityLabel(copied ? "League link copied" : "Copy league link")
         }
         .padding(.leading, 12)
