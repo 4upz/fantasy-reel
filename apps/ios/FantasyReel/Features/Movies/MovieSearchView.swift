@@ -299,7 +299,8 @@ private struct WishlistPosters: View {
     var body: some View {
         Group {
             if let grid {
-                PosterGrid(movies: movies, shape: grid)
+                // Two rows keep it a preview; "See all" opens the rest.
+                PosterGrid(movies: Array(movies.prefix(grid.columns * 2)), shape: grid)
             } else {
                 WishlistCarousel(movies: movies)
             }
