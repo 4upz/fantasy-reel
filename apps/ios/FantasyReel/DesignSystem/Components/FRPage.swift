@@ -41,6 +41,14 @@ extension FRMetrics {
     static let columnGap: CGFloat = 16
     /// Widest the bottom action bar's buttons get together.
     static let actionBarWidth: CGFloat = 560
+
+    /// Each column's width when `width` fits two side by side, else nil. The
+    /// one copy of the rule `FRPage` splits by. Inside an `FRPage`, read
+    /// `\.frColumnsSplit` instead.
+    static func splitColumnWidth(for width: CGFloat) -> CGFloat? {
+        let column = (width - columnGap) / 2
+        return column >= minColumnWidth ? column : nil
+    }
 }
 
 /// The shared scrolling page every screen is built on (iPhone Duo plan, P2).
@@ -115,7 +123,7 @@ struct FRPage<Leading: View, Trailing: View>: View {
                 if let trailing { column { trailing } }
             }
             .onGeometryChange(for: Bool.self) { proxy in
-                canSplit && FRPageLayout.splitColumnWidth(for: proxy.size.width) != nil
+                canSplit && FRMetrics.splitColumnWidth(for: proxy.size.width) != nil
             } action: { columnsSplit = $0 }
             .padding(.horizontal, FRMetrics.pageMargin)
             .padding(.bottom, 24)
@@ -144,14 +152,7 @@ private struct FRPageLayout: Layout {
 
     private func columnWidth(_ width: CGFloat, _ count: Int) -> CGFloat? {
         guard splits, count == 2 else { return nil }
-        return Self.splitColumnWidth(for: width)
-    }
-
-    /// Each column's width when `width` fits two side by side, else nil. The
-    /// one copy of the rule; `FRPage` also uses it to publish `frColumnsSplit`.
-    static func splitColumnWidth(for width: CGFloat) -> CGFloat? {
-        let column = (width - FRMetrics.columnGap) / 2
-        return column >= FRMetrics.minColumnWidth ? column : nil
+        return FRMetrics.splitColumnWidth(for: width)
     }
 
     private func stackWidth(_ width: CGFloat) -> CGFloat {

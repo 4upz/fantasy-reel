@@ -124,8 +124,10 @@ struct NotificationsButton: View {
                 .iconButtonBadge(inbox.unreadCount)
                 .frAnimation(.change, value: inbox.unreadCount)
         }
-        .onChange(of: inbox.unreadCount) { old, new in
-            if new > old, !reduceMotion { swings += 1 }
+        // nil until the first read, so notifications already waiting at
+        // launch (or after signing in again) don't swing the bell.
+        .onChange(of: inbox.hasLoaded ? inbox.unreadCount : nil) { old, new in
+            if let old, let new, new > old, !reduceMotion { swings += 1 }
         }
         .accessibilityLabel(inbox.unreadCount > 0 ? "Notifications, \(inbox.unreadCount) unread" : "Notifications")
     }
