@@ -89,11 +89,11 @@ final class BidsStore {
         }
     }
 
-    /// Loads history unless it is already here; pull to refresh reloads it.
+    /// Loads history unless it is here or on its way; pull to refresh reloads it.
     func loadHistoryIfNeeded() async {
         switch history {
-        case .loaded, .empty: return
-        case .idle, .loading, .failed: await loadHistory()
+        case .loaded, .empty, .loading: return
+        case .idle, .failed: await loadHistory()
         }
     }
 
