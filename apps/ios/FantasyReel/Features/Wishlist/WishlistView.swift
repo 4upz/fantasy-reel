@@ -152,7 +152,7 @@ struct WishlistView: View {
                 .accessibilityValue(sort.title)
                 .padding(.top, 12)
             }
-            .listRowInsets(EdgeInsets(top: 0, leading: FRMetrics.pageMargin, bottom: 4, trailing: FRMetrics.pageMargin))
+            .sectionHeaderInsets()
         }
         // Plain rows, not a section footer: a plain List paints footers with
         // a bar background.
@@ -263,7 +263,7 @@ private struct SharedWishlistsSection: View {
                     }
                 } header: {
                     SectionHeader("Shared with you", detail: "\(sharing.count)")
-                        .listRowInsets(EdgeInsets(top: 0, leading: FRMetrics.pageMargin, bottom: 4, trailing: FRMetrics.pageMargin))
+                        .sectionHeaderInsets()
                 }
                 if mates.count > sharing.count {
                     let hidden = mates.count - sharing.count
@@ -375,7 +375,22 @@ struct SharedWishlistView: View {
 
 // MARK: - List styling
 
+/// A section header's row insets: the page margin, plus the reading-column
+/// margin on a wide page (plain List headers ignore content margins).
+private struct SectionHeaderInsets: ViewModifier {
+    @Environment(\.frScrollContentMargin) private var columnMargin
+
+    func body(content: Content) -> some View {
+        let side = FRMetrics.pageMargin + columnMargin
+        content.listRowInsets(EdgeInsets(top: 0, leading: side, bottom: 4, trailing: side))
+    }
+}
+
 private extension View {
+    func sectionHeaderInsets() -> some View {
+        modifier(SectionHeaderInsets())
+    }
+
     /// A full-width list row with no background or separator (controls,
     /// banners, empty states between the grouped rows).
     func plainListRow() -> some View {

@@ -29,14 +29,26 @@ extension View {
     }
 }
 
+extension EnvironmentValues {
+    /// The side margin `frReadableScrollContent()` adds to its scroll view's
+    /// content. A plain `List`'s section headers don't take content margins,
+    /// so a header adds this to its own row insets to stay on the column.
+    @Entry var frScrollContentMargin: CGFloat = 0
+}
+
 private struct FRReadableScrollContent: ViewModifier {
     @State private var margin: CGFloat = 0
 
     func body(content: Content) -> some View {
         content
             .contentMargins(.horizontal, margin, for: .scrollContent)
+            .environment(\.frScrollContentMargin, margin)
+            // Measured inside the safe area: on the open Duo the system bar
+            // sits on the right edge, and the column centers beside it, as
+            // FRPage's does. Content margins add to the safe area.
             .onGeometryChange(for: CGFloat.self) { geometry in
-                max(0, (geometry.size.width - FRMetrics.readableWidth - 2 * FRMetrics.pageMargin) / 2).rounded(.down)
+                let width = geometry.size.width - geometry.safeAreaInsets.leading - geometry.safeAreaInsets.trailing
+                return max(0, (width - FRMetrics.readableWidth - 2 * FRMetrics.pageMargin) / 2).rounded(.down)
             } action: { margin = $0 }
     }
 }
