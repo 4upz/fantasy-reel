@@ -175,6 +175,11 @@ width). Plan and measurements: `docs/IOS-DUO-PLAN.md`.
 - **Decide from `\.frLayoutWidth`** (`.compact` / `.regular`, set by `FRPage`
   from the horizontal size class), never from the device, screen size,
   orientation or `UIScreen`. Outside an `FRPage`, read `\.horizontalSizeClass`.
+- The Duo's open screen held upright reports **compact** width in the
+  simulator (about 670pt, bars top and bottom); only the book pose is regular.
+  Don't special-case it: a compact column there is as wide as the regular cap.
+  If a compact layout looks sparse at that width (a poster grid), decide from
+  the width you're given, not the pose.
 - No fixed widths tied to a screen. Caps (`readableWidth`, `actionBarWidth`)
   and the column minimum are the only width constants; add new ones to
   `FRMetrics` next to them.

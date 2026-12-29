@@ -55,7 +55,7 @@ during Phase 0 before a design depends on them.
 | Pixels | 1398 × 2034 at 460 ppi **[Apple]** | 1878 × 2670 at 430 ppi **[Apple]** |
 | Points | **466 × 678** (measured in the simulator, 3x) | about 626 × 890 (our arithmetic, *not yet measured*) |
 | Shape | about 1.45 : 1, far squatter than a normal iPhone (about 2.17 : 1) | about 1.42 : 1 |
-| Size class, portrait | compact width, regular height **[Apple]** | regular width, regular height **[Apple]** |
+| Size class, portrait | compact width, regular height **[Apple]** | regular width, regular height **[Apple]**; the simulator reports **compact width** when the open screen is held upright (thread 1D, 2026-12-29, being confirmed) |
 | Size class, landscape | compact width, compact height **[Apple]** | regular width, regular height **[Apple]** |
 | Honors a portrait-only setting | **Yes** (measured: the device turned to landscape, the app stayed portrait) | **No** **[Apple]** |
 
@@ -192,7 +192,18 @@ Found while capturing the baseline, for thread 1A:
   not a shell bug. No change to `LeagueNavigation.showsSearchTab`.
 - The two bottom-action-bar buttons on Bids are too narrow for "Counterpick".
 
-**Open (inner display): not measured yet.** No command-line way to open the
+**Open (inner display), upright: compact width in the simulator.** Thread 1D
+(2026-12-29) found that the open screen held upright (fold running left to
+right) reports a compact horizontal size class at about 670 pt wide, with
+ordinary top and bottom bars; only the book pose reports regular width. This
+differs from Apple's table above and is being confirmed. What the app does
+with it (decided by thread 1A): nothing special. `FRPage` gives its compact
+single column, which at about 638 pt of content is the same width the 640 pt
+regular cap would give, and two 320 pt columns would not fit anyway. The tab
+bar sits at the bottom, as Apple says for this pose. Nothing branches on the
+pose; screens keep deciding from `\.frLayoutWidth` and `\.frColumnsSplit`.
+
+**Open (inner display), book pose: measurement in progress.** No command-line way to open the
 simulated Duo was found: `simctl` has no fold or posture command, and powering
 the outer screen off (`simctl io … screenConfig power off`) does not move the
 app to the inner one (it left both screens black until the simulator was
