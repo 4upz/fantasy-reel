@@ -185,11 +185,11 @@ screenshots.
 
 Found while capturing the baseline, for thread 1A:
 
-- **Search disappears before the season.** With three tabs (Home, Draft, Roster)
-  the app shows search as a separated search tab and hides the top-bar search
-  button (`LeagueNavigation.showsSearchTab`). In the vertical bar the search tab
-  is not drawn, so search has no button at all on the closed screen during
-  setup and the draft. Seen in `draftLive`.
+- ~~**Search disappears before the season.**~~ Corrected by thread 1A
+  (2026-12-29): on a real setup season the vertical bar does draw the search
+  tab, as a fourth icon under the tabs. The `draftLive` scene that showed no
+  search builds a `TabView` without the search tab, so it was a fixture gap,
+  not a shell bug. No change to `LeagueNavigation.showsSearchTab`.
 - The two bottom-action-bar buttons on Bids are too narrow for "Counterpick".
 
 **Open (inner display): not measured yet.** No command-line way to open the
