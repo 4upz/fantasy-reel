@@ -7,6 +7,8 @@ struct HowToPlayView: View {
     /// Signed out: ends with Create Account and Log In.
     var isPublic = false
 
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
     private enum Topic: String, CaseIterable, Identifiable {
         case overview, leagues, drafting, scoring, pickups, trading, discord
 
@@ -103,7 +105,10 @@ struct HowToPlayView: View {
             }
         }
         .scrollIndicators(.hidden)
-        .scrollClipDisabled()
+        // On an iPhone the chips run to the screen edge. On a wide page
+        // (iPhone Duo open) they stop at the reading column, so they never
+        // slide under the bar on the right edge.
+        .scrollClipDisabled(sizeClass != .regular)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Jump to section")
     }
