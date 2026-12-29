@@ -1,34 +1,48 @@
+import FantasyReelCore
 import SwiftUI
 
-/// Remembers, on this device, which holdings were last shown as "Pending", so
-/// the first time one is seen with a score it can roll in (M1) instead of
-/// simply being there. Kept in the app's storage, keyed by holding id; an id
-/// leaves once its score has been revealed.
+/// Remembers, on this device and for one account, which holdings were last
+/// shown as "Pending", so the first time one is seen with a score it can roll
+/// in (M1) instead of simply being there. Kept in the app's storage, keyed by
+/// holding id with when it was seen; an id leaves once its score has been
+/// revealed, and entries older than a year are dropped on save.
 @MainActor
 final class PendingScoreMemory {
-    static let shared = PendingScoreMemory()
+    private static var byUser: [String: PendingScoreMemory] = [:]
 
-    private static let key = "fr.pendingScoresSeen"
-    private var ids: Set<String>
+    static func forUser(_ userID: String) -> PendingScoreMemory {
+        if let memory = byUser[userID] { return memory }
+        let memory = PendingScoreMemory(userID: userID)
+        byUser[userID] = memory
+        return memory
+    }
 
-    init() {
-        ids = Set(UserDefaults.standard.stringArray(forKey: Self.key) ?? [])
+    private let key: String
+    private var seenAt: [String: Date]
+
+    private init(userID: String) {
+        key = "fr.pendingScoresSeen.\(userID)"
+        let stored = UserDefaults.standard.dictionary(forKey: key) as? [String: Double] ?? [:]
+        seenAt = stored.mapValues { Date(timeIntervalSince1970: $0) }
     }
 
     func notePending(_ id: String) {
-        guard ids.insert(id).inserted else { return }
+        guard seenAt[id] == nil else { return }
+        seenAt[id] = .now
         save()
     }
 
     /// True once, the first time `id` is seen scored after being seen pending.
     func takeNewlyScored(_ id: String) -> Bool {
-        guard ids.remove(id) != nil else { return false }
+        guard seenAt.removeValue(forKey: id) != nil else { return false }
         save()
         return true
     }
 
     private func save() {
-        UserDefaults.standard.set(Array(ids), forKey: Self.key)
+        let yearAgo = Date.now.addingTimeInterval(-365 * 86_400)
+        seenAt = seenAt.filter { $0.value > yearAgo }
+        UserDefaults.standard.set(seenAt.mapValues(\.timeIntervalSince1970), forKey: key)
     }
 }
 
@@ -41,6 +55,7 @@ struct ScoreReveal<Content: View>: View {
     let points: Double?
     @ViewBuilder let content: (_ points: Double?) -> Content
 
+    @Environment(LeagueSeasonStore.self) private var season
     @State private var holdsPending = false
 
     var body: some View {
@@ -53,7 +68,7 @@ struct ScoreReveal<Content: View>: View {
     }
 
     private func observe(_ points: Double?, onAppear: Bool) {
-        let memory = PendingScoreMemory.shared
+        let memory = PendingScoreMemory.forUser(season.userID.rawValue)
         guard points != nil else {
             memory.notePending(id)
             return

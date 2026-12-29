@@ -133,7 +133,7 @@ private struct StandingsContent: View {
 
     private func remember(_ rank: Int?) {
         guard let rank else { return }
-        let key = "fr.standingsRank.\(store.season.id.rawValue)"
+        let key = "fr.standingsRank.\(store.userID.rawValue).\(store.season.id.rawValue)"
         if !didReadLastVisit {
             rankAtLastVisit = UserDefaults.standard.object(forKey: key) as? Int
             didReadLastVisit = true

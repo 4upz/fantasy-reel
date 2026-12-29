@@ -144,6 +144,7 @@ struct TradeActionSheetView: View {
                     .background(Color.frElevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .onChange(of: reason) { _, value in
                         if value.count > 1500 { reason = String(value.prefix(1500)) }
+                        router.sheetHasUnsavedInput = !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                     }
                 Text("Both teams see the reason.")
                     .frFont(.caption)
@@ -154,6 +155,7 @@ struct TradeActionSheetView: View {
                 let trimmed = reason.trimmingCharacters(in: .whitespacesAndNewlines)
                 action.run {
                     try await trades.veto(offer, reason: trimmed.isEmpty ? nil : trimmed)
+                    router.sheetHasUnsavedInput = false
                     router.dismissSheet()
                 }
             }

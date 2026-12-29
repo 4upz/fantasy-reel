@@ -89,6 +89,14 @@ final class BidsStore {
         }
     }
 
+    /// Loads history unless it is already here; pull to refresh reloads it.
+    func loadHistoryIfNeeded() async {
+        switch history {
+        case .loaded, .empty: return
+        case .idle, .loading, .failed: await loadHistory()
+        }
+    }
+
     func loadHistory() async {
         if case .idle = history { history = .loading }
         do {
@@ -198,7 +206,10 @@ final class BidsStore {
         confirmation = ActionConfirmation(title: title)
     }
 
-    func clearConfirmation() {
+    /// Clears the confirmation, or only the one with `id` when given (a
+    /// banner timing out must not take a newer confirmation with it).
+    func clearConfirmation(_ id: UUID? = nil) {
+        guard id == nil || confirmation?.id == id else { return }
         confirmation = nil
     }
 

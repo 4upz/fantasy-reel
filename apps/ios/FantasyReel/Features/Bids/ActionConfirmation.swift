@@ -2,7 +2,8 @@ import SwiftUI
 
 /// "Bid placed on Toy Story 5": something the person just did, confirmed on
 /// the tab it belongs to after its sheet closes (M7). Held by `BidsStore` and
-/// `TradesStore`, shown by `ConfirmationBanner` while it is fresh.
+/// `TradesStore`, shown by `ConfirmationBanner` while it is fresh, which
+/// lets it go a few seconds after it appears.
 struct ActionConfirmation: Equatable, Identifiable {
     let id = UUID()
     let title: String
@@ -19,6 +20,8 @@ struct ActionConfirmation: Equatable, Identifiable {
 /// `Announcer` when it happened, so the card is not announced again.
 struct ConfirmationBanner: View {
     let confirmation: ActionConfirmation
+    /// Called once the banner has been up long enough to read.
+    let onExpire: () -> Void
 
     var body: some View {
         FRArrival("confirmation:\(confirmation.id)", tier: .change) { settled in
@@ -43,5 +46,11 @@ struct ConfirmationBanner: View {
             .frCardBackground(.success)
         }
         .frTransition(.move(edge: .top).combined(with: .opacity))
+        // Leaving the screen cancels the wait (and the screen clears it).
+        .task(id: confirmation.id) {
+            try? await Task.sleep(for: .seconds(5))
+            guard !Task.isCancelled else { return }
+            frWithAnimation(.change) { onExpire() }
+        }
     }
 }

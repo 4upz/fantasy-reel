@@ -14,15 +14,17 @@ struct TradesView: View {
 
     @Environment(LeagueSeasonStore.self) private var season
     @Environment(ShellRouter.self) private var router
-    @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var section: Section = .pending
+    /// The page shows its two columns side by side (iPhone Duo open).
+    @State private var splits = false
 
     private var trades: TradesStore { season.trades }
 
     var body: some View {
-        // Wide (iPhone Duo open): my pending offers on the left, the league's
-        // open offers or history on the right. Compact: one list at a time.
-        let wide = sizeClass == .regular && season.season.tradesEnabled
+        // Side by side (iPhone Duo open): my pending offers on the left, the
+        // league's open offers or history on the right. Otherwise, stacked or
+        // compact, one list at a time.
+        let wide = splits && season.season.tradesEnabled
         FRPage {
             ScreenHeader("Trades", eyebrow: season.season.name)
             if !season.season.tradesEnabled {
@@ -34,7 +36,7 @@ struct TradesView: View {
             } else {
                 BudgetLine()
                 if let confirmation = trades.confirmation, confirmation.isFresh {
-                    ConfirmationBanner(confirmation: confirmation)
+                    ConfirmationBanner(confirmation: confirmation) { trades.clearConfirmation(confirmation.id) }
                 }
                 if wide {
                     loaded(.pending)
@@ -47,15 +49,18 @@ struct TradesView: View {
             }
         } trailing: {
             if wide {
-                FRSegmentedControl("Trade lists", selection: Binding(
+                SectionHeader("League trades")
+                FRSegmentedControl("League trades", selection: Binding(
                     get: { section == .pending ? .league : section },
                     set: { section = $0 }
                 ), options: [.league, .history]) { option in
-                    Text(title(option))
+                    Text(option == .league ? "Open" : "History")
                 }
-                loaded(section == .pending ? .league : section)
+                // One illustration per screen: the pending column keeps its art.
+                loaded(section == .pending ? .league : section, showsArt: false)
             }
         }
+        .onPageSplitChange { splits = $0 }
         .bottomActionBar(isPresented: canPropose) {
             Button("Propose Trade", systemImage: "arrow.left.arrow.right") {
                 router.present(.proposeTrade(nil))
@@ -87,23 +92,23 @@ struct TradesView: View {
         }
     }
 
-    private func loaded(_ section: Section) -> some View {
+    private func loaded(_ section: Section, showsArt: Bool = true) -> some View {
         LoadStateView(
             trades.state,
             loadingLabel: "Loading trades…",
             retry: { Task { await trades.refresh() } },
-            content: { _ in list(section) },
+            content: { _ in list(section, showsArt: showsArt) },
             empty: { EmptyView() }
         )
     }
 
     @ViewBuilder
-    private func list(_ section: Section) -> some View {
+    private func list(_ section: Section, showsArt: Bool) -> some View {
         switch section {
         case .pending:
             let pending = myPending
             if pending.isEmpty {
-                emptyState(section)
+                emptyState(section, showsArt: showsArt)
             } else {
                 LazyVStack(alignment: .leading, spacing: 12) {
                     group("Needs your answer", pending.needsAnswer)
@@ -115,7 +120,7 @@ struct TradesView: View {
         case .league, .history:
             let offers = section == .league ? trades.pending : trades.history
             if offers.isEmpty {
-                emptyState(section)
+                emptyState(section, showsArt: showsArt)
             } else {
                 LazyVStack(spacing: 12) {
                     ForEach(offers) { card($0) }
@@ -144,9 +149,17 @@ struct TradesView: View {
         if offers.contains(where: { !$0.allMovies.isEmpty }) { TMDbAttribution() }
     }
 
-    private func emptyState(_ section: Section) -> some View {
-        EmptyStateView(title: emptyTitle(section), message: emptyMessage(section)) { settled in
-            MarqueeArt(.trades, settled: settled)
+    @ViewBuilder
+    private func emptyState(_ section: Section, showsArt: Bool) -> some View {
+        if showsArt {
+            EmptyStateView(title: emptyTitle(section), message: emptyMessage(section)) { settled in
+                MarqueeArt(.trades, settled: settled)
+            }
+        } else {
+            EmptyStateView(
+                title: emptyTitle(section), message: emptyMessage(section),
+                systemImage: section == .history ? "clock.arrow.circlepath" : "arrow.left.arrow.right"
+            )
         }
     }
 

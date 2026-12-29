@@ -22,16 +22,16 @@ struct BidsView: View {
 
     @Environment(LeagueSeasonStore.self) private var season
     @Environment(ShellRouter.self) private var router
-    @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var section: Section = .active
+    /// The page shows its two columns side by side (iPhone Duo open).
+    @State private var wide = false
 
     private var bids: BidsStore { season.bids }
 
     var body: some View {
-        // Wide (iPhone Duo open): active bids on the left, settled rounds on
-        // the right, so the Active / History switch goes away. Compact: the
-        // switch picks one.
-        let wide = sizeClass == .regular
+        // Side by side (iPhone Duo open): active bids on the left, settled
+        // rounds on the right, so the Active / History switch goes away.
+        // Otherwise, stacked or compact, the switch picks one.
         FRPage {
             ScreenHeader("Bids", eyebrow: season.season.name)
             if !wide {
@@ -53,9 +53,11 @@ struct BidsView: View {
         } trailing: {
             if wide {
                 SectionHeader("History")
-                BidHistoryContent()
+                // One illustration per screen: the active column keeps its art.
+                BidHistoryContent(showsArt: false)
             }
         }
+        .onPageSplitChange { wide = $0 }
         .bottomActionBar(isPresented: bids.state.value != nil) {
             if let snapshot = bids.state.value { BidActions(snapshot: snapshot) }
         }
@@ -91,7 +93,7 @@ private struct ActiveBidsContent: View {
         let leadingCounterpicks = myCounterpicks.filter { $0.status == .active }
 
         if let confirmation = bids.confirmation, confirmation.isFresh {
-            ConfirmationBanner(confirmation: confirmation)
+            ConfirmationBanner(confirmation: confirmation) { bids.clearConfirmation(confirmation.id) }
         }
         BudgetCard(snapshot: snapshot)
         if let message = bids.cancelling.errorMessage {
