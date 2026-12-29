@@ -287,20 +287,27 @@ private struct RecentChip: View {
     }
 }
 
-/// Wishlist posters: a carousel on a compact page, and on a wide one a grid
-/// with an even number of columns, so the rows of a two-column screen line up
-/// and a dozen posters fill whole rows.
+/// Wishlist posters: a carousel on a phone-width column, and a grid with an
+/// even number of columns once four or more posters fit across (the iPhone
+/// Duo's open screen, held either way). Decided from the width given, not the
+/// size class: held upright, the open Duo is compact but ~670pt wide.
 private struct WishlistPosters: View {
     let movies: [WishlistedMovie]
 
-    @Environment(\.frLayoutWidth) private var layoutWidth
+    @State private var columns = 2
 
     var body: some View {
-        if layoutWidth == .regular {
-            PosterGrid(movies: movies)
-        } else {
-            WishlistCarousel(movies: movies)
+        Group {
+            if columns >= 4 {
+                PosterGrid(movies: movies, columns: columns)
+            } else {
+                WishlistCarousel(movies: movies)
+            }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: Int.self) { geometry in
+            PosterGrid.evenColumnCount(fitting: geometry.size.width)
+        } action: { columns = $0 }
     }
 }
 
@@ -309,8 +316,7 @@ private struct WishlistPosters: View {
 /// their size: the grid never stretches posters to the page.
 private struct PosterGrid: View {
     let movies: [WishlistedMovie]
-
-    @State private var columns = 4
+    let columns: Int
 
     var body: some View {
         LazyVGrid(
@@ -322,14 +328,10 @@ private struct PosterGrid: View {
                 PosterCard(title: movie.title, posterURL: movie.posterURL, candidate: WishlistCandidate(movie), showsBookmark: false)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        // The grid sits in a page column, so it reads that column's width.
-        .onGeometryChange(for: Int.self) { geometry in
-            Self.evenColumnCount(fitting: geometry.size.width)
-        } action: { columns = $0 }
     }
 
-    /// The readable width (640pt) fits 5 cards, so a wide page shows 4.
+    /// The reading width (640pt) fits 5 cards, so it shows 4; an iPhone fits
+    /// 3, so it shows 2 (and gets the carousel instead).
     static func evenColumnCount(fitting width: CGFloat) -> Int {
         let step = PosterCard.size.width + PosterCard.spacing
         let fitting = Int((width + PosterCard.spacing) / step)
