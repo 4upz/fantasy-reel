@@ -2,8 +2,10 @@ name: iOS
 
 on:
   pull_request:
-    # labeled: adding the ios-screenshots label commits fresh screenshots.
-    types: [opened, synchronize, reopened, labeled]
+    # No `labeled`: the ios-screenshots label runs ios-screenshots.yml. A
+    # labeled run here would record a skipped "Build and test" check on the
+    # PR's commit, which hides the real result and counts as passing.
+    types: [opened, synchronize, reopened]
     paths:
       - 'apps/ios/**'
       - '.github/workflows/ios.yml'
@@ -17,21 +19,18 @@ on:
 permissions:
   contents: read
 
-# A newer push to a PR supersedes its running build. Two things don't:
-# - a push to main, so every merge keeps the Mac it was given (hosted xcode-27
-#   machines can take a long time to come free; GitHub drops a job it can't
-#   place after about 15 minutes);
-# - adding a label other than ios-screenshots, which gets a group of its own
-#   and runs no job, instead of restarting the build for nothing.
+# A newer push to a PR supersedes its running build. A push to main doesn't,
+# so every merge keeps the Mac it was given: hosted xcode-27 machines can take
+# a long time to come free, and GitHub drops a job it can't place after about
+# 15 minutes.
 concurrency:
-  group: ios-${{ github.ref }}${{ github.event.action == 'labeled' && github.event.label.name != 'ios-screenshots' && format('-label-{0}', github.run_id) || '' }}
+  group: ios-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build-and-test:
     name: Build and test (iOS Simulator)
     # The Xcode 27 image (macOS 27, Apple Silicon); macos-26 stops at Xcode 26.6.
-    if: github.event.action != 'labeled' || github.event.label.name == 'ios-screenshots'
     runs-on: xcode-27
     timeout-minutes: 75
     defaults:
@@ -108,25 +107,6 @@ jobs:
           path: apps/ios/build/screenshots
           if-no-files-found: error
 
-      # The iPhone Duo job installs this same build. Tarred, because artifacts
-      # drop the executable bit the app's binary needs.
-      - name: Upload the app for the iPhone Duo job
-        if: >-
-          github.event_name == 'workflow_dispatch' ||
-          contains(github.event.pull_request.labels.*.name, 'ios-screenshots')
-        run: tar -C build/DerivedData/Build/Products/Debug-iphonesimulator -cf build/FantasyReel.app.tar FantasyReel.app
-
-      - name: Upload app artifact
-        if: >-
-          github.event_name == 'workflow_dispatch' ||
-          contains(github.event.pull_request.labels.*.name, 'ios-screenshots')
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: ios-app
-          path: apps/ios/build/FantasyReel.app.tar
-          if-no-files-found: error
-          retention-days: 1
-
       - name: Summarize errors
         if: failure()
         run: |
@@ -144,109 +124,3 @@ jobs:
             apps/ios/build/xcodebuild.log
             apps/ios/build/FantasyReelKit.xcresult
           if-no-files-found: ignore
-
-  # With the ios-screenshots label (or a manual run): the scenes on iPhone Duo,
-  # then the screenshot commit. A job of its own, on its own Mac, so the Duo
-  # capture can't push the build and tests past their time limit.
-  duo-screenshots:
-    name: iPhone Duo screenshots
-    needs: build-and-test
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      contains(github.event.pull_request.labels.*.name, 'ios-screenshots')
-    runs-on: xcode-27
-    timeout-minutes: 60
-    permissions:
-      # Only the screenshot commit writes (to the PR's own branch).
-      contents: write
-    defaults:
-      run:
-        working-directory: apps/ios
-    steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-
-      - name: Select Xcode 27.1 or newer
-        run: scripts/select-xcode.sh
-
-      - name: Download the app
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: ios-app
-          path: apps/ios/build
-
-      - name: Download the iPhone screenshots
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: ios-screenshots
-          path: apps/ios/build/screenshots
-
-      - name: Unpack the app
-        run: tar -C build -xf build/FantasyReel.app.tar
-
-      # The same scenes on iPhone Duo's outer (closed) screen, in dark mode,
-      # as duo-outer-*.png. Bounded so a hung simulator fails this job early.
-      # The inner screen can't be captured here yet: no command-line way to
-      # open the simulated Duo has been found (docs/IOS-DUO-PLAN.md, 0.4).
-      - name: Capture iPhone Duo screenshots
-        timeout-minutes: 45
-        run: |
-          set -euo pipefail
-          DUO=$(xcrun simctl list devices available --json | python3 -c 'import json,sys
-          d=json.load(sys.stdin)["devices"]
-          for k,v in d.items():
-              for dev in v:
-                  if dev["name"]=="iPhone Duo": print(dev["udid"]); sys.exit()')
-          if [ -z "$DUO" ]; then
-            RUNTIME=$(xcrun simctl list runtimes --json | python3 -c 'import json,sys
-          rs=[r for r in json.load(sys.stdin)["runtimes"] if r["platform"]=="iOS" and r["isAvailable"]]
-          rs=[r for r in rs if tuple(map(int,r["version"].split(".")))>=(27,1)]
-          print(max(rs,key=lambda r:tuple(map(int,r["version"].split("."))))["identifier"] if rs else "")')
-            if [ -z "$RUNTIME" ]; then echo "::error::No iOS 27.1 simulator runtime for iPhone Duo"; exit 1; fi
-            DUO=$(xcrun simctl create "iPhone Duo" com.apple.CoreSimulator.SimDeviceType.iPhone-Duo "$RUNTIME")
-          fi
-          echo "iPhone Duo: $DUO"
-          xcrun simctl boot "$DUO" || true
-          xcrun simctl bootstatus "$DUO" -b
-          scripts/capture-screenshots.sh "$DUO" \
-            build/FantasyReel.app build/duo \
-            --display outer --appearances dark
-          xcrun simctl shutdown "$DUO" || true
-
-      - name: Upload iPhone Duo screenshots
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: ios-screenshots-duo
-          path: apps/ios/build/duo
-          if-no-files-found: error
-
-      # With the ios-screenshots label on a PR from this repo, commit smaller
-      # copies to the PR branch so the description can show them. Pushes made
-      # with GITHUB_TOKEN don't start another run.
-      - name: Commit screenshots to the PR branch
-        if: >-
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.repo.full_name == github.repository &&
-          contains(github.event.pull_request.labels.*.name, 'ios-screenshots')
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          HEAD_REF: ${{ github.event.pull_request.head.ref }}
-        run: |
-          set -euo pipefail
-          BLANK=$(cat build/screenshots/blank-screenshots.txt build/duo/blank-screenshots.txt 2>/dev/null | tr '\n' ' ' || true)
-          if [ -n "${BLANK// /}" ]; then
-            echo "::error::Not committing: these screenshots stayed blank: $BLANK"
-            exit 1
-          fi
-          DEST=docs/screenshots
-          rm -rf "$DEST" && mkdir -p "$DEST"
-          for f in build/screenshots/*.png build/duo/*.png; do
-            sips --resampleWidth 600 "$f" --out "$DEST/$(basename "$f")" >/dev/null
-          done
-          git config user.name "github-actions[bot]"
-          git config user.email "41898+github-actions[bot]@users.noreply.github.com"
-          git fetch --depth=1 origin "$HEAD_REF"
-          git checkout -B "$HEAD_REF" "origin/$HEAD_REF"
-          git add "$DEST"
-          if git diff --cached --quiet; then echo "Screenshots unchanged"; exit 0; fi
-          git commit -m "iOS: update PR screenshots"
-          git push "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" "HEAD:$HEAD_REF"

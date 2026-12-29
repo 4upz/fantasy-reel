@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Selects the newest release (or release candidate) Xcode 27.1+ on a CI
-# runner image, never a beta or an older one. Used by .github/workflows/ios.yml.
+# runner image, never a beta or an older one. Used by .github/workflows/ios.yml
+# and ios-screenshots.yml.
 #
 # Built with the iOS 27.1 SDK so the app fills iPhone Duo's screens and gets
 # its side-mounted bars (docs/IOS-DUO-PLAN.md). The app still runs on iOS 26.
