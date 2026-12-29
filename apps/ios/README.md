@@ -123,7 +123,11 @@ the four seeded test accounts). Locally, set the `FR_SCREENSHOT`
 environment variable to a case name in the scheme's Run options.
 
 With the label, CI also captures every scene on **iPhone Duo**'s closed (outer)
-screen in dark mode, as `duo-outer-*.png`. To capture them yourself, boot an
+screen in dark mode, as `duo-outer-*.png`. That runs as a second job, "iPhone
+Duo screenshots", on its own Mac after the build and tests pass, and it makes
+the screenshot commit, so a slow Duo capture can't time out the build. It needs
+a second hosted Mac, so with the label on expect a longer wait for the commit.
+To capture them yourself, boot an
 iPhone Duo simulator, build the app for it, and run from `apps/ios`:
 
 ```bash
