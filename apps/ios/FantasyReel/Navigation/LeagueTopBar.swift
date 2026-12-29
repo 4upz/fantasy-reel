@@ -8,10 +8,10 @@ extension View {
     /// the tab bar, movie search is a button here too.
     ///
     /// In iPhone Duo's vertical bar the pill is the avatar alone (the pill is
-    /// too wide to join the bar). Top to bottom: league avatar, search (when
-    /// it isn't a tab; the vertical bar draws the search tab too), bell, `⋯`,
-    /// then the tabs. When the bar is too short, `⋯` and search fold into the
-    /// system's overflow menu first, which is why they have text labels.
+    /// too wide to join the bar). Top to bottom: league avatar, bell, the
+    /// system's overflow menu, then the tabs. The overflow holds search (when
+    /// it isn't a tab; the vertical bar draws the search tab too) and the
+    /// league items, flat (`verticalOverflow`).
     ///
     /// `LeagueTabStack` already applies this to every tab root. A tab's main
     /// action ("Place Bid") goes in `bottomActionBar`, not here.
@@ -52,14 +52,9 @@ private struct LeagueTopBarModifier: ViewModifier {
                 }
                 .keptInVerticalBar()
                 .prefersVerticalBar()
-                if selection?.showsSearchTab == false {
+                if !toolbarIsVertical, showsSearchButton {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button {
-                            router.pushMovieSearch()
-                        } label: {
-                            Label("Search movies", systemImage: "magnifyingglass")
-                        }
-                        .accessibilityLabel("Search movies")
+                        SearchMoviesButton()
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
@@ -67,11 +62,38 @@ private struct LeagueTopBarModifier: ViewModifier {
                 }
                 .keptInVerticalBar()
                 .prefersVerticalBar()
-                ToolbarSpacer(.fixed, placement: .topBarTrailing)
-                ToolbarItem(placement: .topBarTrailing) {
-                    LeagueMenuButton()
+                if toolbarIsVertical {
+                    verticalOverflow
+                } else {
+                    ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                    ToolbarItem(placement: .topBarTrailing) {
+                        LeagueMenuButton()
+                    }
                 }
             }
+    }
+
+    /// The vertical bar has no room for search and `⋯` beside five tabs, and
+    /// folding them in nests the league items a level deep. So they go
+    /// straight into the system's one overflow menu instead.
+    @ToolbarContentBuilder
+    private var verticalOverflow: some ToolbarContent {
+        if #available(iOS 27.0, *) {
+            ToolbarOverflowMenu {
+                if showsSearchButton {
+                    SearchMoviesButton()
+                }
+                LeagueMenuItems()
+            }
+        } else {
+            ToolbarItem(placement: .topBarTrailing) {
+                LeagueMenuButton()
+            }
+        }
+    }
+
+    private var showsSearchButton: Bool {
+        selection?.showsSearchTab == false
     }
 
     private var leagueName: String {
@@ -109,22 +131,43 @@ struct NotificationsButton: View {
     }
 }
 
-/// The league `⋯` menu: Rules for everyone, then what this phase and role allow.
-private struct LeagueMenuButton: View {
-    @Environment(\.leagueSelection) private var selection
+/// Movie search pushed onto the current tab, when search isn't a tab.
+private struct SearchMoviesButton: View {
     @Environment(ShellRouter.self) private var router
 
     var body: some View {
+        Button {
+            router.pushMovieSearch()
+        } label: {
+            Label("Search movies", systemImage: "magnifyingglass")
+        }
+        .accessibilityLabel("Search movies")
+    }
+}
+
+/// The league `⋯` menu: Rules for everyone, then what this phase and role allow.
+private struct LeagueMenuButton: View {
+    var body: some View {
         Menu {
-            ForEach(selection?.menuItems ?? [], id: \.self) { item in
-                Button(item.title, systemImage: item.systemImage) {
-                    router.push(item.route)
-                }
-            }
+            LeagueMenuItems()
         } label: {
             Label("League menu", systemImage: "ellipsis")
         }
         .accessibilityLabel("League menu")
+    }
+}
+
+/// The league menu's rows, in the `⋯` menu or the vertical bar's overflow.
+private struct LeagueMenuItems: View {
+    @Environment(\.leagueSelection) private var selection
+    @Environment(ShellRouter.self) private var router
+
+    var body: some View {
+        ForEach(selection?.menuItems ?? [], id: \.self) { item in
+            Button(item.title, systemImage: item.systemImage) {
+                router.push(item.route)
+            }
+        }
     }
 }
 
