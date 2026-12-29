@@ -6,10 +6,9 @@ import SwiftUI
 ///
 /// - `compact`: an ordinary iPhone, the Duo's outer display, or a narrow
 ///   slice of the inner display in Split View. Today's single-column design.
-/// - `regular`: the Duo's inner display in the book pose. (Held upright the
-///   simulator reports compact; the single column is capped there too.)
-///   Content is capped at
-///   a reading width, or split into two columns of cards.
+/// - `regular`: the Duo's inner display, either way up. Content is capped at
+///   a reading width, or split into two columns of cards where they fit
+///   (the book pose; upright is too narrow, see `frColumnsSplit`).
 ///
 /// `FRPage` sets it for everything inside the page. Read it from a component
 /// that changes shape on a wide page: `@Environment(\.frLayoutWidth)`.
@@ -108,8 +107,8 @@ struct FRPage<Leading: View, Trailing: View>: View {
             FRPageLayout(
                 spacing: spacing,
                 splits: width == .regular,
-                // Capped in every size class: no phone reaches it, and the Duo's
-                // open screen held upright is compact yet wider than the cap.
+                // Capped in every size class: no phone reaches it, and a
+                // compact reading mid-rotation on the Duo stays capped.
                 maxSingleColumnWidth: FRMetrics.readableWidth
             ) {
                 column { leading }

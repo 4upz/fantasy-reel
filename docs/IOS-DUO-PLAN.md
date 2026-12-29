@@ -55,7 +55,7 @@ during Phase 0 before a design depends on them.
 | Pixels | 1398 × 2034 at 460 ppi **[Apple]** | 1878 × 2670 at 430 ppi **[Apple]** |
 | Points | **466 × 678** (measured in the simulator, 3x) | about 626 × 890 (our arithmetic, *not yet measured*) |
 | Shape | about 1.45 : 1, far squatter than a normal iPhone (about 2.17 : 1) | about 1.42 : 1 |
-| Size class, portrait | compact width, regular height **[Apple]** | regular width, regular height **[Apple]**; the simulator reports **compact width** when the open screen is held upright (thread 1D, 2026-12-29, being confirmed) |
+| Size class, portrait | compact width, regular height **[Apple]** | regular width, regular height **[Apple]** (measured upright, 2026-12-29) |
 | Size class, landscape | compact width, compact height **[Apple]** | regular width, regular height **[Apple]** |
 | Honors a portrait-only setting | **Yes** (measured: the device turned to landscape, the app stayed portrait) | **No** **[Apple]** |
 
@@ -192,19 +192,28 @@ Found while capturing the baseline, for thread 1A:
   not a shell bug. No change to `LeagueNavigation.showsSearchTab`.
 - The two bottom-action-bar buttons on Bids are too narrow for "Counterpick".
 
-**Open (inner display), upright: compact width in the simulator.** Thread 1D
-(2026-12-29) found that the open screen held upright (fold running left to
-right) reports a compact horizontal size class at about 670 pt wide, with
-ordinary top and bottom bars; only the book pose reports regular width. This
-differs from Apple's table above and is being confirmed. What the app does
-with it (decided by thread 1A): no special case. `FRPage` caps its single
-column at 640 pt in every size class, so the upright open screen gets the same
-readable column as the book pose (the measured width, 670 or 770 pt, is being
-confirmed). Two-column pages stack there. The tab
-bar sits at the bottom, as Apple says for this pose. Nothing branches on the
-pose; screens keep deciding from `\.frLayoutWidth` and `\.frColumnsSplit`.
+**Open (inner display), measured by thread 1A (2026-12-29)** with the Claude
+app's built-in simulator, whose "open" posture unfolds the Duo (press Home
+once after unfolding; `simctl io <udid> screenshot --display=<inner id>`
+captures it):
 
-**Open (inner display), book pose: measurement in progress.** No command-line way to open the
+| Pose | Window | Usable (inside safe area) | Size class | Bars |
+| --- | --- | --- | --- | --- |
+| Book pose (fold top to bottom) | 951 × 669 pt | 867 × 635 pt | regular width | One vertical bar on the right, as when closed |
+| Upright (fold left to right) | 669 × 951 pt | 669 × 835 pt | regular width, regular height | Ordinary top and bottom bars |
+
+So the blog's 669 × 951 pt was right and our pixel arithmetic was not. Upright,
+the page is regular but too narrow for two 320 pt columns plus margins, so
+`FRPage` stacks them in one column of about 637 pt under the 640 pt cap.
+While the device turns, the size class reads compact for a moment; a screen
+that branches on it must not start work on that change. An earlier report
+of "compact when upright" was that moment. `FRPage` caps its single column
+at 640 pt in every size class anyway, which changes nothing on a phone.
+
+Opening and closing keeps your place: unfolding on Search, folding on Bid
+Priorities and turning upright all stayed on the pushed screen.
+
+Still not recorded: Split View, and which edge a sidebar takes. No command-line way to open the
 simulated Duo was found: `simctl` has no fold or posture command, and powering
 the outer screen off (`simctl io … screenConfig power off`) does not move the
 app to the inner one (it left both screens black until the simulator was
