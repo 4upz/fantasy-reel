@@ -11,18 +11,25 @@ extension View {
         modifier(FRCarouselBleed())
     }
 
-    /// Centers a scroll view that can't be an `FRPage` (a `List`, a sheet's
-    /// own scroll content) on the same reading column: its content gets side
-    /// margins once it is wider than `FRMetrics.readableWidth` plus the page
-    /// margins it already pads itself with, so the whole width still scrolls
-    /// and the scroll indicator stays at the screen's edge. Narrower than that
-    /// it changes nothing, so it needs no size-class check.
+    /// Caps a view that can't sit inside an `FRPage` (a `List`, a sheet's
+    /// own scroll content) at `FRMetrics.readableWidth`, centered. Narrower
+    /// than that it changes nothing, so it needs no size-class check.
     func frReadableColumn() -> some View {
-        modifier(FRReadableColumn())
+        frame(maxWidth: FRMetrics.readableWidth)
+            .frame(maxWidth: .infinity)
+    }
+
+    /// The same reading column for a scroll view whose rows pad themselves
+    /// with the page margin (a `List`, a sheet's `ScrollView`): side margins
+    /// on its scroll content, so the gutters still scroll and the indicator
+    /// stays at the screen's edge. Apply to the scroll view itself; narrower
+    /// than the column plus its margins it changes nothing.
+    func frReadableScrollContent() -> some View {
+        modifier(FRReadableScrollContent())
     }
 }
 
-private struct FRReadableColumn: ViewModifier {
+private struct FRReadableScrollContent: ViewModifier {
     @State private var margin: CGFloat = 0
 
     func body(content: Content) -> some View {
