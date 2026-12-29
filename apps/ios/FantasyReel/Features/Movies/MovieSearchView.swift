@@ -290,52 +290,62 @@ private struct RecentChip: View {
 /// Wishlist posters: a carousel on a phone-width column, and a grid with an
 /// even number of columns once four or more posters fit across (the iPhone
 /// Duo's open screen, held either way). Decided from the width given, not the
-/// size class: held upright, the open Duo is compact but ~670pt wide.
+/// size class: held upright, the open Duo is compact but wide.
 private struct WishlistPosters: View {
     let movies: [WishlistedMovie]
 
-    @State private var columns = 2
+    @State private var grid: PosterGrid.Shape?
 
     var body: some View {
         Group {
-            if columns >= 4 {
-                PosterGrid(movies: movies, columns: columns)
+            if let grid {
+                PosterGrid(movies: movies, shape: grid)
             } else {
                 WishlistCarousel(movies: movies)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .onGeometryChange(for: Int.self) { geometry in
-            PosterGrid.evenColumnCount(fitting: geometry.size.width)
-        } action: { columns = $0 }
+        .onGeometryChange(for: PosterGrid.Shape?.self) { geometry in
+            PosterGrid.Shape(fitting: geometry.size.width)
+        } action: { grid = $0 }
     }
 }
 
-/// Poster cards in rows. Columns are as many as fit at the card's own width,
-/// rounded down to an even number (never fewer than two), and the cards keep
-/// their size: the grid never stretches posters to the page.
+/// Poster cards in rows that fill the column: an even number of columns
+/// (as many as fit at the carousel's card width, rounded down), with the
+/// cards widened a little so the last one meets the column's edge.
 private struct PosterGrid: View {
+    struct Shape: Equatable {
+        let columns: Int
+        let cardWidth: CGFloat
+
+        /// `nil` below four columns: a phone keeps the carousel. The reading
+        /// width (640pt) fits five cards, so it gets four, each ~151pt wide.
+        init?(fitting width: CGFloat) {
+            let fitting = Int((width + PosterCard.spacing) / (PosterCard.size.width + PosterCard.spacing))
+            let columns = fitting - fitting % 2
+            guard columns >= 4 else { return nil }
+            self.columns = columns
+            cardWidth = ((width - PosterCard.spacing * CGFloat(columns - 1)) / CGFloat(columns)).rounded(.down)
+        }
+    }
+
     let movies: [WishlistedMovie]
-    let columns: Int
+    let shape: Shape
 
     var body: some View {
         LazyVGrid(
-            columns: Array(repeating: GridItem(.fixed(PosterCard.size.width), spacing: PosterCard.spacing), count: columns),
+            columns: Array(repeating: GridItem(.fixed(shape.cardWidth), spacing: PosterCard.spacing), count: shape.columns),
             alignment: .leading,
             spacing: 16
         ) {
             ForEach(movies) { movie in
-                PosterCard(title: movie.title, posterURL: movie.posterURL, candidate: WishlistCandidate(movie), showsBookmark: false)
+                PosterCard(
+                    title: movie.title, posterURL: movie.posterURL, candidate: WishlistCandidate(movie),
+                    showsBookmark: false, width: shape.cardWidth
+                )
             }
         }
-    }
-
-    /// The reading width (640pt) fits 5 cards, so it shows 4; an iPhone fits
-    /// 3, so it shows 2 (and gets the carousel instead).
-    static func evenColumnCount(fitting width: CGFloat) -> Int {
-        let step = PosterCard.size.width + PosterCard.spacing
-        let fitting = Int((width + PosterCard.spacing) / step)
-        return max(2, fitting - fitting % 2)
     }
 }
 
@@ -368,11 +378,14 @@ struct PosterCard: View {
     var subtitle: String?
     let candidate: WishlistCandidate
     var showsBookmark = true
+    /// Wider than `size` only in a grid that fills its column; the poster
+    /// keeps its 2:3 shape.
+    var width = PosterCard.size.width
 
     var body: some View {
         LeagueLink(route: .movie(candidate.tmdbID)) {
             VStack(alignment: .leading, spacing: 6) {
-                PosterImage(posterURL: posterURL, title: title, size: Self.size, cornerRadius: 14)
+                PosterImage(posterURL: posterURL, title: title, size: CGSize(width: width, height: width * 1.5), cornerRadius: 14)
                 Text(title)
                     .frFont(.label)
                     .foregroundStyle(Color.frText)
@@ -384,7 +397,7 @@ struct PosterCard: View {
                         .lineLimit(1)
                 }
             }
-            .frame(width: Self.size.width, alignment: .leading)
+            .frame(width: width, alignment: .leading)
             .contentShape(Rectangle())
             .accessibilityElement(children: .combine)
         }
