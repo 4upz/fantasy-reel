@@ -14,6 +14,12 @@ struct DraftSetupSection: View {
 
     var body: some View {
         let isOwner = model.ownerActions.contains(.startDraft)
+        // I5: seats and a ticket, settling in once per visit (M9).
+        FRArrival("draft-setup:\(snapshot.league.id.rawValue)") { settled in
+            MarqueeArt(.draft, settled: settled)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 4)
         FRCard(tone: isOwner && canStart ? .gold : nil) {
             VStack(alignment: .leading, spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {

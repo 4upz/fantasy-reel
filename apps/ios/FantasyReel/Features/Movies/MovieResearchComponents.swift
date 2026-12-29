@@ -45,6 +45,10 @@ struct WishlistToggleButton: View {
     var style: Style = .icon
 
     @Environment(WishlistStore.self) private var wishlist
+    /// Counts this button's own taps. The bounce and the haptic follow it,
+    /// not `saved`, which also changes when the list loads or refreshes and
+    /// would then buzz for every bookmark on screen.
+    @State private var taps = 0
 
     var body: some View {
         // The toolbar keeps the system style so the bar's glass applies.
@@ -58,6 +62,7 @@ struct WishlistToggleButton: View {
     private var button: some View {
         let saved = wishlist.contains(candidate.tmdbID)
         return Button {
+            taps += 1
             Task { await wishlist.toggle(candidate) }
         } label: {
             switch style {
@@ -80,11 +85,12 @@ struct WishlistToggleButton: View {
                     .contentShape(Rectangle())
             }
         }
+        .frSymbolBounce(value: taps)
         // Until the list has loaded, a saved movie would read as unsaved.
         .disabled(wishlist.isSaving(candidate.tmdbID) || wishlist.state.value == nil)
         .accessibilityLabel(saved ? "Remove \(candidate.title) from wishlist" : "Add \(candidate.title) to wishlist")
         .accessibilityAddTraits(saved ? .isSelected : [])
-        .sensoryFeedback(.selection, trigger: saved)
+        .frHaptic(.wishlistToggled, trigger: taps)
     }
 }
 
