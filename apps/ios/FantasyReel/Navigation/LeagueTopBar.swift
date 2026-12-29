@@ -59,18 +59,30 @@ private struct LeagueTopBarModifier: ViewModifier {
 }
 
 /// The bell with an unread count ("9+" cap), opening Notifications in the menu
-/// sheet. This is the only way into Notifications; the menu has no row for it. The badge sits at top −2 / right −2 of the 44pt button (V2Home).
+/// sheet. This is the only way into Notifications; the menu has no row for it.
+/// The badge sits at top −2 / right −2 of the 44pt button (V2Home).
+///
+/// When the count goes up the bell swings once and the badge pops (delight
+/// plan M4). Going down, or the first read on launch, is silent. Reduce Motion
+/// keeps the count change and drops the movement.
 struct NotificationsButton: View {
     @Environment(ShellRouter.self) private var router
     @Environment(InboxStore.self) private var inbox
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var swings = 0
 
     var body: some View {
         Button {
             router.presentMenu(.notifications)
         } label: {
             Image(systemName: "bell")
+                .symbolEffect(.wiggle, options: .nonRepeating, value: swings)
                 .frame(width: FRMetrics.minTapTarget, height: FRMetrics.minTapTarget)
                 .iconButtonBadge(inbox.unreadCount)
+                .frAnimation(.change, value: inbox.unreadCount)
+        }
+        .onChange(of: inbox.unreadCount) { old, new in
+            if new > old, !reduceMotion { swings += 1 }
         }
         .accessibilityLabel(inbox.unreadCount > 0 ? "Notifications, \(inbox.unreadCount) unread" : "Notifications")
     }
