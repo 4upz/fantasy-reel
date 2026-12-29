@@ -170,6 +170,18 @@ width). Plan and measurements: `docs/IOS-DUO-PLAN.md`.
     Put the screen header in `leading`. If the compact order must differ from
     "all of leading, then all of trailing", read `\.frLayoutWidth` and move the
     section (League Home moves "Around the league").
+- **When a screen can't be an `FRPage`**, use the helpers in
+  `DesignSystem/Components/FRPageHelpers.swift`:
+  - `frReadableListContent()` on a `List`, or `frReadableScrollContent()` on a
+    sheet's own `ScrollView`, puts its rows in the same 640pt column. These set
+    side margins on the scroll content instead of a frame, so the gutters still
+    scroll. A List uses the larger of a content margin and the safe area, not
+    their sum, which is why it has its own version. A plain `List`'s section
+    headers ignore content margins, so they add `\.frScrollContentMargin` to
+    their row insets.
+  - `frReadableColumn()` is the frame-only cap, for content that doesn't scroll.
+  - `frCarouselBleed()` on a horizontal carousel lets it run to the screen edges
+    on a compact page and keeps it inside the column on a wide one.
 - **Decide from `\.frLayoutWidth`** (`.compact` / `.regular`, set by `FRPage`
   from the horizontal size class), never from the device, screen size,
   orientation or `UIScreen`. Outside an `FRPage`, read `\.horizontalSizeClass`.
