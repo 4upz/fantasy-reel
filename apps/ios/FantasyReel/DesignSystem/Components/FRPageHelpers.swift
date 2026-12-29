@@ -25,19 +25,50 @@ extension View {
     /// stays at the screen's edge. Apply to the scroll view itself; narrower
     /// than the column plus its margins it changes nothing.
     func frReadableScrollContent() -> some View {
-        modifier(FRReadableScrollContent())
+        modifier(FRReadableScrollContent(isList: false))
+    }
+
+    /// `frReadableScrollContent()` for a `List`. A List takes the larger of
+    /// a side's content margin and its safe area rather than their sum, so
+    /// beside the open Duo's side bar it needs the bar's inset added back.
+    func frReadableListContent() -> some View {
+        modifier(FRReadableScrollContent(isList: true))
     }
 }
 
+extension EnvironmentValues {
+    /// The side margin `frReadableScrollContent()` adds to its scroll view's
+    /// content. A plain `List`'s section headers don't take content margins,
+    /// so a header adds this to its own row insets to stay on the column.
+    @Entry var frScrollContentMargin: CGFloat = 0
+}
+
 private struct FRReadableScrollContent: ViewModifier {
-    @State private var margin: CGFloat = 0
+    let isList: Bool
+    @State private var margins = Margins()
+
+    struct Margins: Equatable {
+        var column: CGFloat = 0
+        var leading: CGFloat = 0
+        var trailing: CGFloat = 0
+    }
 
     func body(content: Content) -> some View {
         content
-            .contentMargins(.horizontal, margin, for: .scrollContent)
-            .onGeometryChange(for: CGFloat.self) { geometry in
-                max(0, (geometry.size.width - FRMetrics.readableWidth - 2 * FRMetrics.pageMargin) / 2).rounded(.down)
-            } action: { margin = $0 }
+            .contentMargins(.leading, margins.leading, for: .scrollContent)
+            .contentMargins(.trailing, margins.trailing, for: .scrollContent)
+            .environment(\.frScrollContentMargin, margins.column)
+            // The measured width is already inside the safe area, so on the
+            // open Duo the column centers beside the side bar, as FRPage's does.
+            .onGeometryChange(for: Margins.self) { geometry in
+                let column = max(0, (geometry.size.width - FRMetrics.readableWidth - 2 * FRMetrics.pageMargin) / 2).rounded(.down)
+                guard isList else { return Margins(column: column, leading: column, trailing: column) }
+                return Margins(
+                    column: column,
+                    leading: column + geometry.safeAreaInsets.leading,
+                    trailing: column + geometry.safeAreaInsets.trailing
+                )
+            } action: { margins = $0 }
     }
 }
 

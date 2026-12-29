@@ -49,12 +49,16 @@ struct BidPrioritiesView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .contentMargins(.horizontal, FRMetrics.pageMargin, for: .scrollContent)
         .scrollContentBackground(.hidden)
         // Rows slide to their new place when moved with VoiceOver's actions
         // or a refresh reorders them (M5); dragging animates on its own.
         .frAnimation(.change, value: pickupOrder + counterpickOrder)
-        .frReadableColumn()
+        // Capped on its scroll content, so the gutters scroll and the cards
+        // stay clear of the closed Duo's side bar. The page margin goes in as
+        // safe area: a List keeps only the larger of a side's content margin
+        // and its safe area, so a second content margin would replace these.
+        .frReadableListContent()
+        .safeAreaPadding(.horizontal, FRMetrics.pageMargin)
         .background(Color.frBackground)
         .environment(\.editMode, .constant(.active))
         .navigationTitle("Bid Priorities")
