@@ -103,19 +103,16 @@ struct PointsTrail: View {
     }
 
     var body: some View {
-        Group {
-            if let points {
-                TrailingValue(
-                    FantasyPoints.signed(points),
-                    caption: preRelease ? (caption ?? "at release") : caption,
-                    tone: preRelease ? .muted : PointsText.tone(for: points),
-                    role: valueRole,
-                    columnWidth: columnWidth
-                )
-            } else {
-                TrailingValue("Pending", caption: caption, tone: .muted, role: .meta, columnWidth: columnWidth)
-            }
-        }
+        // One view for both states, so a screen that animates a new score
+        // (`.frAnimation` around the row) rolls "Pending" into the number (M1).
+        TrailingValue(
+            points.map(FantasyPoints.signed) ?? "Pending",
+            caption: points != nil && preRelease ? (caption ?? "at release") : caption,
+            tone: points.map { preRelease ? .muted : PointsText.tone(for: $0) } ?? .muted,
+            role: points == nil ? .meta : valueRole,
+            columnWidth: columnWidth
+        )
+        .frNumericTransition(value: points ?? 0)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spokenLabel)
     }

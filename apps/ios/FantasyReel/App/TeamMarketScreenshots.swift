@@ -41,6 +41,19 @@ struct TeamMarketScreenshotView: View {
         .environment(fixture.history)
         .environment(\.leagueSelection, fixture.directory.selection)
         .environment(\.projectionStore, fixture.season.projections)
+        // The shell's sheets (Place Bid, trade actions, Drop…) open over the
+        // tabs as in the app, so the scenes can be used, not just looked at.
+        .sheet(item: Binding(get: { fixture.router.sheet }, set: { fixture.router.sheet = $0 })) { sheet in
+            ShellSheetView(sheet: sheet)
+                .environment(fixture.environment)
+                .environment(fixture.environment.session)
+                .environment(fixture.router)
+                .environment(fixture.directory)
+                .environment(fixture.inbox)
+                .environment(fixture.wishlist)
+                .environment(fixture.research)
+                .environment(fixture.history)
+        }
         .task {
             await fixture.prepare()
             fixture.route(to: scene)

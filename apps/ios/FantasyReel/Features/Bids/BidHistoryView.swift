@@ -31,9 +31,10 @@ struct BidHistoryContent: View {
             empty: {
                 EmptyStateView(
                     title: "No results yet",
-                    message: "Bids settle once a week. After the next round processes, this is where you'll see who won each movie, what they paid, and who they outbid.",
-                    systemImage: "clock.arrow.circlepath"
-                )
+                    message: "Bids settle once a week. After the next round processes, this is where you'll see who won each movie, what they paid, and who they outbid."
+                ) { settled in
+                    MarqueeArt(.bids, settled: settled)
+                }
             }
         )
         .task { await bids.loadHistory() }

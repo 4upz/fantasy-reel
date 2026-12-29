@@ -51,6 +51,10 @@ struct BidPrioritiesView: View {
         .listStyle(.insetGrouped)
         .contentMargins(.horizontal, FRMetrics.pageMargin, for: .scrollContent)
         .scrollContentBackground(.hidden)
+        // Rows slide to their new place when moved with VoiceOver's actions
+        // or a refresh reorders them (M5); dragging animates on its own.
+        .frAnimation(.change, value: pickupOrder + counterpickOrder)
+        .frReadableColumn()
         .background(Color.frBackground)
         .environment(\.editMode, .constant(.active))
         .navigationTitle("Bid Priorities")

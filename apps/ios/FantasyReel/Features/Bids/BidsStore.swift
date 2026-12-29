@@ -27,6 +27,10 @@ final class BidsStore {
     private let refresher = RefreshCoalescer()
     /// Cancels from the Bids tab, so one error shows above the list.
     let cancelling = AsyncAction()
+    /// My last bid placed or cancelled, confirmed on the Bids tab (M7).
+    private(set) var confirmation: ActionConfirmation?
+    /// Counts my cancelled bids, for the success haptic on the Bids tab.
+    private(set) var cancelledCount = 0
     /// My bids that were active at the last read, to announce a new outbid once.
     private var lastActiveBidIDs: Set<BidID>?
 
@@ -49,6 +53,7 @@ final class BidsStore {
             state = .idle
             history = .idle
             lastActiveBidIDs = nil
+            confirmation = nil
         }
         await refresh()
     }
@@ -170,12 +175,14 @@ final class BidsStore {
     func cancel(pickup bid: PickupBid) async throws {
         try await repository.cancelPickupBid(bid.id)
         Announcer.announce("Bid cancelled")
+        didCancel("Bid on \(bid.title) cancelled")
         await refresh()
     }
 
     func cancel(counterpick bid: CounterpickBid) async throws {
         try await repository.cancelCounterpickBid(bid.id)
         Announcer.announce("Counterpick bid cancelled")
+        didCancel("Counterpick bid on \(bid.title) cancelled")
         await refresh()
     }
 
@@ -184,6 +191,20 @@ final class BidsStore {
         if let pickups { try await repository.setPickupPriorities(league: leagueID, bidIDs: pickups) }
         if let counterpicks { try await repository.setCounterpickPriorities(league: leagueID, bidIDs: counterpicks) }
         await refresh()
+    }
+
+    /// Confirms a bid the bid sheet placed, once the sheet is closing.
+    func confirm(_ title: String) {
+        confirmation = ActionConfirmation(title: title)
+    }
+
+    func clearConfirmation() {
+        confirmation = nil
+    }
+
+    private func didCancel(_ title: String) {
+        cancelledCount += 1
+        confirm(title)
     }
 
     private func announceNewOutbids(in snapshot: Snapshot) {

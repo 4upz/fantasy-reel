@@ -45,6 +45,9 @@ struct SeasonOverviewView: View {
             }
         }
         .refreshable { await store.refresh() }
+        // The action banners ease in from the top of their slot (M6), and the
+        // page makes room for them in the same motion.
+        .frAnimation(.change, value: [store.trades.needingResponse.count, store.bids.outbidCount])
     }
 }
 
@@ -137,17 +140,19 @@ private struct OverviewContent: View {
                     Button {
                         router.push(.movie(holding.tmdbID))
                     } label: {
-                        MovieRow(
-                            title: holding.title,
-                            meta: SeasonFormat.releaseMeta(
-                                holding.releaseDate, rt: holding.combinedScore,
-                                suffix: holding.source == .pickup ? "Pickup" : nil
-                            ),
-                            posterURL: holding.posterURL,
-                            points: holding.fantasyPoints,
-                            preRelease: holding.isPreReleaseScore(),
-                            showsChevron: true
-                        )
+                        ScoreReveal(id: holding.holdingID.rawValue, points: holding.fantasyPoints) { points in
+                            MovieRow(
+                                title: holding.title,
+                                meta: SeasonFormat.releaseMeta(
+                                    holding.releaseDate, rt: holding.combinedScore,
+                                    suffix: holding.source == .pickup ? "Pickup" : nil
+                                ),
+                                posterURL: holding.posterURL,
+                                points: points,
+                                preRelease: holding.isPreReleaseScore(),
+                                showsChevron: true
+                            )
+                        }
                     }
                     .buttonStyle(.frRow)
                 }
@@ -205,7 +210,10 @@ private struct TeamCard: View {
                     }
                 }
                 FRHairline()
+                // Rank, points and budget roll when they change (M2).
                 StatColumns(stats)
+                    .frNumericTransition(value: team.totalPoints)
+                    .frAnimation(.change, value: stats.map(\.value))
             }
         }
         .accessibilityElement(children: .contain)
@@ -339,7 +347,7 @@ private struct AroundTheLeague: View {
                 }
                 if releases.count > Self.collapsedCount {
                     Button {
-                        withAnimation { showsAll.toggle() }
+                        frWithAnimation(.change) { showsAll.toggle() }
                     } label: {
                         Text(showsAll ? "Show less" : "Show all \(releases.count) releases")
                             .frFont(.label)
@@ -366,13 +374,19 @@ private struct AroundTheLeague: View {
 }
 
 /// Alerts that need the person: trade offers awaiting their answer and bids
-/// they've been outbid on.
+/// they've been outbid on. The page animates them in (`SeasonOverviewView`).
 private struct OverviewBanners: View {
     @Environment(LeagueSeasonStore.self) private var store
     @Environment(ShellRouter.self) private var router
 
     var body: some View {
         let offers = store.trades.needingResponse.count
+        tradeBanner(offers)
+        outbidBanner(store.bids.outbidCount)
+    }
+
+    @ViewBuilder
+    private func tradeBanner(_ offers: Int) -> some View {
         if offers > 0 {
             InlineBanner(
                 tone: .info,
@@ -381,8 +395,12 @@ private struct OverviewBanners: View {
                 actionTitle: "Review",
                 action: { router.select(.trades) }
             )
+            .frTransition(.move(edge: .top).combined(with: .opacity))
         }
-        let outbid = store.bids.outbidCount
+    }
+
+    @ViewBuilder
+    private func outbidBanner(_ outbid: Int) -> some View {
         if outbid > 0 {
             InlineBanner(
                 tone: .warning,
@@ -392,6 +410,7 @@ private struct OverviewBanners: View {
                 actionTitle: "Review",
                 action: { router.select(.bids) }
             )
+            .frTransition(.move(edge: .top).combined(with: .opacity))
         }
     }
 }

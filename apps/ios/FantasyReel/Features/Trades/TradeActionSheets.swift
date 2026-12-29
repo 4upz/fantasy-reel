@@ -2,48 +2,67 @@ import FantasyReelAPI
 import FantasyReelCore
 import SwiftUI
 
-/// The confirmations an offer card opens.
-enum TradeActionSheet: String, Identifiable {
+/// The confirmations an offer card opens, as `ShellSheet.tradeAction`.
+enum TradeActionSheet: String, Identifiable, Hashable {
     case accept, veto, approve, extend
     var id: String { rawValue }
 }
 
 /// Accept, veto, approve and extend: each confirms before it acts, since none
-/// can be undone.
+/// can be undone. Opened through the shell's sheet (`ShellSheet.tradeAction`)
+/// by the offer's id, so it reads the offer fresh from the season's store.
 struct TradeActionSheetView: View {
-    let offer: TradeOffer
+    let offerID: TradeOfferID
     let sheet: TradeActionSheet
 
     @Environment(LeagueSeasonStore.self) private var season
-    @Environment(\.dismiss) private var dismiss
+    @Environment(ShellRouter.self) private var router
     @State private var action = AsyncAction()
     @State private var reason = ""
     @State private var extendHours: Int?
+    /// Counts trades this sheet accepted, for the success haptic.
+    @State private var acceptedCount = 0
+    /// The offer as it was when the sheet opened, so a refresh that settles
+    /// it (accepted here, or by someone else) doesn't blank the sheet.
+    @State private var openedOffer: TradeOffer?
 
     private var trades: TradesStore { season.trades }
+    private var offer: TradeOffer? { trades.offer(offerID) ?? openedOffer }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: FRMetrics.sectionSpacing) {
-                content
-                if let message = action.errorMessage {
-                    InlineBanner(tone: .error, title: message)
+                if let offer {
+                    content(offer)
+                    if let message = action.errorMessage {
+                        InlineBanner(tone: .error, title: message)
+                    }
+                } else {
+                    EmptyStateView(
+                        title: "This offer is gone",
+                        message: "It was answered, cancelled or expired.",
+                        systemImage: "arrow.left.arrow.right"
+                    )
                 }
             }
             .padding(.horizontal, FRMetrics.pageMargin)
             .padding(.bottom, 24)
+            .frReadableColumn()
         }
         .background(Color.frSheetBackground)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("Cancel") { dismiss() }
+                Button("Cancel") { router.dismissSheet() }
                     .disabled(action.isRunning)
             }
         }
+        .presentationDetents([.medium, .large])
         .interactiveDismissDisabled(action.isRunning)
         .announcesError(action.errorMessage)
+        .frHaptic(.tradeSubmitted, trigger: acceptedCount)
+        .onAppear { if openedOffer == nil { openedOffer = trades.offer(offerID) } }
     }
 
     private var title: String {
@@ -56,18 +75,18 @@ struct TradeActionSheetView: View {
     }
 
     @ViewBuilder
-    private var content: some View {
+    private func content(_ offer: TradeOffer) -> some View {
         switch sheet {
-        case .accept: accept
-        case .veto: veto
-        case .approve: approve
-        case .extend: extend
+        case .accept: accept(offer)
+        case .veto: veto(offer)
+        case .approve: approve(offer)
+        case .extend: extend(offer)
         }
     }
 
     // MARK: Accept
 
-    private var accept: some View {
+    private func accept(_ offer: TradeOffer) -> some View {
         let mineIsInitiator = offer.initiatorTeamID == season.myTeam?.id
         let other = mineIsInitiator ? offer.recipientName : offer.initiatorName
         let reviewHours = season.season.tradeReviewEnabled && season.season.tradeVetoHours > 0 ? season.season.tradeVetoHours : nil
@@ -99,7 +118,9 @@ struct TradeActionSheetView: View {
                 action.run {
                     _ = try await trades.accept(offer)
                     Announcer.announce("You accepted the trade with \(other).")
-                    dismiss()
+                    acceptedCount += 1
+                    trades.confirm("You accepted the trade with \(other)")
+                    router.dismissSheet()
                 }
             }
             .buttonStyle(.fr(.primary, isLoading: action.isRunning))
@@ -108,7 +129,7 @@ struct TradeActionSheetView: View {
 
     // MARK: Veto
 
-    private var veto: some View {
+    private func veto(_ offer: TradeOffer) -> some View {
         VStack(alignment: .leading, spacing: FRMetrics.sectionSpacing) {
             Text("Veto the trade between \(offer.initiatorName) and \(offer.recipientName)?")
                 .frFont(.body)
@@ -133,7 +154,7 @@ struct TradeActionSheetView: View {
                 let trimmed = reason.trimmingCharacters(in: .whitespacesAndNewlines)
                 action.run {
                     try await trades.veto(offer, reason: trimmed.isEmpty ? nil : trimmed)
-                    dismiss()
+                    router.dismissSheet()
                 }
             }
             .buttonStyle(.fr(.destructive, isLoading: action.isRunning))
@@ -142,7 +163,7 @@ struct TradeActionSheetView: View {
 
     // MARK: Approve
 
-    private var approve: some View {
+    private func approve(_ offer: TradeOffer) -> some View {
         VStack(alignment: .leading, spacing: FRMetrics.sectionSpacing) {
             Text("Process the trade between \(offer.initiatorName) and \(offer.recipientName) now, without waiting for the review period to end?")
                 .frFont(.body)
@@ -161,7 +182,7 @@ struct TradeActionSheetView: View {
             Button(action.isRunning ? "Approving…" : "Approve & Process") {
                 action.run {
                     try await trades.approve(offer)
-                    dismiss()
+                    router.dismissSheet()
                     // Rosters and budgets moved; Realtime would catch up, but
                     // the commissioner expects to see it now.
                     Task { await season.refresh() }
@@ -174,7 +195,7 @@ struct TradeActionSheetView: View {
     // MARK: Extend
 
     @ViewBuilder
-    private var extend: some View {
+    private func extend(_ offer: TradeOffer) -> some View {
         let bounds = TradeExpiryBounds(league: season.season)
         if let current = offer.expiresAt {
             let presets = bounds.extendPresets(currentExpiry: current)
@@ -215,7 +236,7 @@ struct TradeActionSheetView: View {
                         let newExpiry = current.addingTimeInterval(TimeInterval(selected) * 3600)
                         action.run {
                             try await trades.extend(offer, until: newExpiry)
-                            dismiss()
+                            router.dismissSheet()
                         }
                     }
                     .buttonStyle(.fr(.primary, isLoading: action.isRunning))

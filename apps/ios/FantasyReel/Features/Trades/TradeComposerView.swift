@@ -142,6 +142,7 @@ private struct TradePartnerStep: View {
             }
             .padding(.horizontal, FRMetrics.pageMargin)
             .padding(.bottom, 24)
+            .frReadableColumn()
         }
         .navigationTitle("Select Trade Partner")
         .navigationBarTitleDisplayMode(.inline)
@@ -214,6 +215,7 @@ private struct TradeBuildStep: View {
             }
             .padding(.horizontal, FRMetrics.pageMargin)
             .padding(.bottom, 24)
+            .frReadableColumn()
         }
         .navigationTitle(counterOffer == nil ? "Trade with \(partner.name)" : "Counter \(partner.name)")
         .navigationBarTitleDisplayMode(.inline)
@@ -354,6 +356,8 @@ private struct TradeReviewStep: View {
     @Environment(LeagueSeasonStore.self) private var season
     @Environment(ShellRouter.self) private var router
     @State private var submit = AsyncAction()
+    /// Counts offers this sheet sent, for the success haptic.
+    @State private var sentCount = 0
     /// The expiry stopped fitting between choosing it and sending.
     @State private var expiryError: String?
 
@@ -396,12 +400,14 @@ private struct TradeReviewStep: View {
             }
             .padding(.horizontal, FRMetrics.pageMargin)
             .padding(.bottom, 24)
+            .frReadableColumn()
         }
         .navigationTitle(isCounter ? "Review Counter" : "Review Offer")
         .navigationBarTitleDisplayMode(.inline)
         .interactiveDismissDisabled(submit.isRunning)
         .announcesError(submit.errorMessage ?? expiryError)
         .onChange(of: draft.expiry) { expiryError = nil }
+        .frHaptic(.tradeSubmitted, trigger: sentCount)
     }
 
     private var messageField: some View {
@@ -464,10 +470,13 @@ private struct TradeReviewStep: View {
                     leagueID: leagueID, recipientTeamID: partner.id, give: give, receive: receive, message: message, expiry: expiry
                 ))
                 Announcer.announce("Trade proposed to \(partner.name).")
+                season.trades.confirm("Trade proposed to \(partner.name)")
             case .counter(let id):
                 try await season.trades.counter(CounterTrade(offerID: id, give: give, receive: receive, message: message, expiry: expiry))
                 Announcer.announce("Counter-offer sent to \(partner.name).")
+                season.trades.confirm("Counter-offer sent to \(partner.name)")
             }
+            sentCount += 1
             router.sheetHasUnsavedInput = false
             router.dismissSheet()
         }

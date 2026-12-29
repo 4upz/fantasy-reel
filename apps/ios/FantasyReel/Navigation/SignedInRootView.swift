@@ -225,6 +225,8 @@ struct ShellSheetView: View {
             NavigationStack { TradeComposerView(mode: .propose(teamID)) }
         case .counterTrade(let offerID):
             NavigationStack { TradeComposerView(mode: .counter(offerID)) }
+        case .tradeAction(let offerID, let action):
+            NavigationStack { TradeActionSheetView(offerID: offerID, sheet: action) }
         case .placeBid(let target):
             NavigationStack { PlaceBidView(target: target) }
         case .teamProjection(let teamID):
@@ -238,7 +240,7 @@ private extension ShellSheet {
     var needsSeason: Bool {
         switch self {
         case .menu, .createLeague, .joinLeague, .draftMoviePicker: false
-        case .editTeam, .dropMovie, .proposeTrade, .counterTrade, .placeBid, .teamProjection: true
+        case .editTeam, .dropMovie, .proposeTrade, .counterTrade, .tradeAction, .placeBid, .teamProjection: true
         }
     }
 }
