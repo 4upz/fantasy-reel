@@ -168,6 +168,10 @@ width). Plan and measurements: `docs/IOS-DUO-PLAN.md`.
     Put the screen header in `leading`. If the compact order must differ from
     "all of leading, then all of trailing", read `\.frLayoutWidth` and move the
     section (League Home moves "Around the league").
+- **Whether the columns are side by side right now** is `\.frColumnsSplit`
+  (two-column pages only). It is false when a regular-width page is too narrow
+  for two columns and stacks them (Split View, a sheet). Read it rather than
+  repeating the 320pt rule.
 - **Decide from `\.frLayoutWidth`** (`.compact` / `.regular`, set by `FRPage`
   from the horizontal size class), never from the device, screen size,
   orientation or `UIScreen`. Outside an `FRPage`, read `\.horizontalSizeClass`.
