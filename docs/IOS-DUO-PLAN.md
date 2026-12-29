@@ -197,9 +197,10 @@ Found while capturing the baseline, for thread 1A:
 right) reports a compact horizontal size class at about 670 pt wide, with
 ordinary top and bottom bars; only the book pose reports regular width. This
 differs from Apple's table above and is being confirmed. What the app does
-with it (decided by thread 1A): nothing special. `FRPage` gives its compact
-single column, which at about 638 pt of content is the same width the 640 pt
-regular cap would give, and two 320 pt columns would not fit anyway. The tab
+with it (decided by thread 1A): no special case. `FRPage` caps its single
+column at 640 pt in every size class, so the upright open screen gets the same
+readable column as the book pose (the measured width, 670 or 770 pt, is being
+confirmed). Two-column pages stack there. The tab
 bar sits at the bottom, as Apple says for this pose. Nothing branches on the
 pose; screens keep deciding from `\.frLayoutWidth` and `\.frColumnsSplit`.
 

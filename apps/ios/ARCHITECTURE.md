@@ -159,8 +159,9 @@ width). Plan and measurements: `docs/IOS-DUO-PLAN.md`.
   It owns the `ScrollView`, the 16pt margin, section spacing, bottom padding and
   background, so screens don't. Put `.refreshable`, `.toolbar` and
   `.bottomActionBar` on the `FRPage`.
-  - `FRPage { … }`: one column. Compact width: today's layout. Regular width:
-    centered and capped at `FRMetrics.readableWidth` (640pt). Use it for forms,
+  - `FRPage { … }`: one column, centered and capped at
+    `FRMetrics.readableWidth` (640pt) in every size class (no phone reaches
+    it, so compact phones get today's layout). Use it for forms,
     settings, detail pages and anything read top to bottom.
   - `FRPage { leading } trailing: { trailing }`: two equal columns at regular
     width, for pages made of independent cards (League Home is the reference).
@@ -177,7 +178,8 @@ width). Plan and measurements: `docs/IOS-DUO-PLAN.md`.
   orientation or `UIScreen`. Outside an `FRPage`, read `\.horizontalSizeClass`.
 - The Duo's open screen held upright reports **compact** width in the
   simulator (about 670pt, bars top and bottom); only the book pose is regular.
-  Don't special-case it: a compact column there is as wide as the regular cap.
+  Don't special-case it: `FRPage` caps its single column at `readableWidth`
+  in every size class, so it stays readable there.
   If a compact layout looks sparse at that width (a poster grid), decide from
   the width you're given, not the pose.
 - No fixed widths tied to a screen. Caps (`readableWidth`, `actionBarWidth`)
