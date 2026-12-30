@@ -344,6 +344,8 @@ struct ChampionBanner: View {
     @State private var revealCount = 0
     /// Bumped by a tap during the reveal: new identity, no animation in flight.
     @State private var cutShort = 0
+    /// When the points began counting; `nil` before and after.
+    @State private var countStartedAt: Date?
 
     private var isShared: Bool { champions.count > 1 }
 
@@ -414,9 +416,18 @@ struct ChampionBanner: View {
         .accessibilityLabel(accessibilityText)
         .onTapGesture {
             // Finishing early is the only thing a tap here does.
-            if revealCount > 0 { cutShort += 1 }
+            if revealCount > 0 {
+                cutShort += 1
+                countStartedAt = nil
+            }
         }
         .onAppear(perform: startRevealIfNeeded)
+        .task(id: countStartedAt) {
+            // Stops the clock once the count is done.
+            guard countStartedAt != nil else { return }
+            try? await Task.sleep(for: .seconds(FRMotion.countUpDuration))
+            if !Task.isCancelled { countStartedAt = nil }
+        }
         .frHaptic(.championRevealed, trigger: revealCount)
     }
 
@@ -432,6 +443,7 @@ struct ChampionBanner: View {
         Task { @MainActor in
             isArriving = false
             revealCount += 1
+            if !reduceMotion { countStartedAt = .now }
         }
     }
 
@@ -452,11 +464,9 @@ struct ChampionBanner: View {
             .foregroundStyle(Color.frTextSecondary)
         if let points {
             // With Reduce Motion on the total shows at once.
-            CountingPoints(value: arriving && !reduceMotion ? 0 : points, total: points)
+            CountingPoints(total: points, arriving: arriving && !reduceMotion, startedAt: countStartedAt)
                 .frFont(.number)
                 .foregroundStyle(Color.frGold)
-                .animation(reduceMotion ? nil : FRMotion.countUp, value: arriving)
-                .id(cutShort)
         }
     }
 

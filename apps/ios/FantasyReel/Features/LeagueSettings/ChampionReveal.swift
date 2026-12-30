@@ -49,7 +49,7 @@ struct ChampionRevealKey: Equatable {
 
 /// The I7 Marquee piece behind the champion: sunburst, winning card, stars.
 ///
-/// Arriving, the sunburst is folded shut at its base, the card sits lower and
+/// Arriving, the sunburst is folded shut at its base, the card is smaller and grows up from the base, and
 /// the stars are small; animating to settled opens the rays out, lifts the
 /// card into place and pops the stars. With Reduce Motion on, the arriving
 /// state only hides the layers, so the reveal is a cross-fade.
@@ -71,8 +71,7 @@ struct ChampionArt: View {
                 .scaleEffect(moves ? 0.3 : 1, anchor: Self.rayOrigin)
                 .rotationEffect(.degrees(moves ? -24 : 0), anchor: Self.rayOrigin)
             layer(layers[1])
-                .offset(y: moves ? 14 : 0)
-                .scaleEffect(moves ? 0.92 : 1, anchor: Self.rayOrigin)
+                .scaleEffect(moves ? 0.8 : 1, anchor: Self.rayOrigin)
             layer(layers[2])
                 .scaleEffect(moves ? 0.4 : 1)
         }
@@ -88,33 +87,33 @@ struct ChampionArt: View {
     }
 }
 
-/// "163 pts", counting up from 0 while `value` animates. The final figure's
-/// width is reserved, so the line doesn't shift as digits are added.
+/// "163 pts", counting up from 0 while a reveal runs (`startedAt` set), else
+/// the total. Driven by the clock, not by animating the value, so it always
+/// runs 0 → total once and never overshoots or merges with another
+/// animation. The final figure's width is reserved, so the line doesn't shift
+/// as digits are added.
 struct CountingPoints: View {
-    let value: Double
     let total: Double
+    /// Shows 0: the reveal is about to start.
+    var arriving = false
+    /// When the count began; `nil` once it is over.
+    var startedAt: Date?
 
     var body: some View {
         ZStack(alignment: .leading) {
             Text(verbatim: Self.label(total)).hidden()
-            CountingLabel(value: value)
+            if let startedAt {
+                TimelineView(.animation) { context in
+                    let progress = FRMotion.countUpProgress(elapsed: context.date.timeIntervalSince(startedAt))
+                    Text(verbatim: Self.label(total * progress))
+                }
+            } else {
+                Text(verbatim: Self.label(arriving ? 0 : total))
+            }
         }
     }
 
-    fileprivate static func label(_ points: Double) -> String {
+    private static func label(_ points: Double) -> String {
         "\(SeasonText.total(points)) pts"
-    }
-}
-
-private struct CountingLabel: View, Animatable {
-    var value: Double
-
-    nonisolated var animatableData: Double {
-        get { value }
-        set { value = newValue }
-    }
-
-    var body: some View {
-        Text(verbatim: CountingPoints.label(value))
     }
 }
