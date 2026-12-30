@@ -2,7 +2,7 @@ import SwiftUI
 
 /// How to Play (F-01), signed in (menu sheet) or out (from Welcome). The text
 /// is the web's `HowToPlayContent`, so the rules read the same everywhere;
-/// change both together. It shows no movie data, so it has no TMDb attribution.
+/// change both together. It has no TMDB attribution (movie search pages only).
 struct HowToPlayView: View {
     /// Signed out: ends with Create Account and Log In.
     var isPublic = false

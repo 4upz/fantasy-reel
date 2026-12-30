@@ -178,8 +178,9 @@ join link with no code) stays in the browser.
   ARCHITECTURE.md for which thread owns which).
 - TMDb attribution ("This product uses the TMDb API but is not endorsed or
   certified by TMDb.", with TMDb's logo) goes only on movie search: the
-  Search tab and Place Bid's movie search (Arik, 2026-12-30). League, roster,
-  bid, trade and standings screens show none.
+  Search tab, Place Bid's movie search and the draft's movie picker (Arik,
+  2026-12-30). League, roster, bid, trade, standings, draft board, movie
+  detail and wishlist screens show none.
 
 ## Release checklist (before the first TestFlight build)
 

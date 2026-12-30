@@ -82,7 +82,6 @@ private struct MovieDetailScreen: View {
                     doublePointsOver90: selection?.season.doublePointsOver90 ?? false
                 )
                 AboutSection(details: details)
-                TMDbAttribution()
             }
             .frAnimation(.change, value: wishlist.failure)
             .onScrollGeometryChange(for: Bool.self) { geometry in
