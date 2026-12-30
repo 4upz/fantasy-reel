@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// TMDb's required attribution, at the foot of every screen that shows movie
-/// data from TMDb (and only those).
+/// TMDB's attribution: logo plus notice. It goes only at the foot of movie
+/// search pages (the Search tab, Place Bid's search, the draft's movie picker),
+/// never on league, roster, draft-board or detail screens (Arik, 2026-12-30).
 struct TMDbAttribution: View {
     var body: some View {
         VStack(spacing: 8) {

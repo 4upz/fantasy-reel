@@ -35,7 +35,6 @@ struct LiveDraftSection: View {
             DraftCompleteOwnerControls(model: model, snapshot: snapshot)
         }
         DraftBoardList(snapshot: snapshot, userID: model.userID)
-        TMDbAttribution()
     }
 }
 
