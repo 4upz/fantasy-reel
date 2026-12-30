@@ -198,6 +198,23 @@ width). Plan and measurements: `docs/IOS-DUO-PLAN.md`.
 - No fixed widths tied to a screen. Caps (`readableWidth`, `actionBarWidth`)
   and the column minimum are the only width constants; add new ones to
   `FRMetrics` next to them.
+- **Side by side (Duo plan P3).** A screen that puts two independent scrolling
+  parts next to each other (the live draft room: board and movie picker) uses
+  `ArrangementView { primary } secondary: { secondary }` with
+  `.arrangementViewStyle(.split.axes(.horizontal))` behind
+  `if #available(iOS 27.1, *)`, and a plain `HStack` of the two before that.
+  Each part scrolls on its own; never put the `ArrangementView` inside a
+  `ScrollView` or a `NavigationSplitView` inside it. Split only when the size
+  class is regular **and** the width offered fits two
+  `FRMetrics.minColumnWidth` columns (`FRMetrics.splitColumnWidth`), the same
+  rule `FRPage` uses: the book pose splits, the upright open Duo and Split View
+  stay single. The draft room is the reference (`DraftRoomLayout` in
+  `Features/Draft/DraftView.swift`).
+- **State that must survive opening or closing the Duo** lives above the
+  layout switch. The draft picker's model belongs to the room
+  (`DraftRoomModel.picker`), shared by the compact sheet and the wide pane, so
+  the search, tab, filters and results stay put; a sheet whose content is now
+  on screen beside it is dismissed when the layout becomes split.
 - Keep the system bars standard (toolbar items, `TabView`, `safeAreaBar`). On the
   Duo they move into a vertical bar on the right edge on their own; a custom
   bar would not. The page's safe area already excludes that bar.

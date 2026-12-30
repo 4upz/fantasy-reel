@@ -23,6 +23,7 @@ struct MovieRow<Trailing: View>: View {
     private let metaLineLimit: Int
     private let accessibilityLabelOverride: String?
     private let accessory: AnyView?
+    private let posterTravel: FRTravelEnd?
     private let trailing: Trailing
 
     /// A movie row with any trailing view (a price, a Bid button, an RT score).
@@ -35,6 +36,7 @@ struct MovieRow<Trailing: View>: View {
         metaLineLimit: Int = 1,
         accessibilityLabel: String? = nil,
         accessory: AnyView? = nil,
+        posterTravel: FRTravelEnd? = nil,
         @ViewBuilder trailing: () -> Trailing
     ) {
         self.title = title
@@ -45,6 +47,7 @@ struct MovieRow<Trailing: View>: View {
         self.metaLineLimit = metaLineLimit
         self.accessibilityLabelOverride = accessibilityLabel
         self.accessory = accessory
+        self.posterTravel = posterTravel
         self.trailing = trailing()
     }
 
@@ -58,7 +61,12 @@ struct MovieRow<Trailing: View>: View {
             accessibilityLabel: accessibilityLabelOverride,
             accessory: accessory
         ) {
-            PosterImage(posterURL: posterURL, title: title)
+            if let posterTravel {
+                PosterImage(posterURL: posterURL, title: title)
+                    .frTravelEnd(posterTravel)
+            } else {
+                PosterImage(posterURL: posterURL, title: title)
+            }
         } trailing: {
             trailing
         }
@@ -95,8 +103,15 @@ extension MovieRow where Trailing == PointsTrail {
 
 extension MovieRow where Trailing == EmptyView {
     /// A movie row with nothing trailing (franchise history, search results).
-    init(title: String, meta: String?, posterURL: String?, showsChevron: Bool = false, accessory: AnyView? = nil) {
-        self.init(title: title, meta: meta, posterURL: posterURL, showsChevron: showsChevron, accessory: accessory) {
+    /// `posterTravel` makes the poster one end of a travel moment (`FRTravel`).
+    init(
+        title: String, meta: String?, posterURL: String?, showsChevron: Bool = false,
+        accessory: AnyView? = nil, posterTravel: FRTravelEnd? = nil
+    ) {
+        self.init(
+            title: title, meta: meta, posterURL: posterURL, showsChevron: showsChevron,
+            accessory: accessory, posterTravel: posterTravel
+        ) {
             EmptyView()
         }
     }

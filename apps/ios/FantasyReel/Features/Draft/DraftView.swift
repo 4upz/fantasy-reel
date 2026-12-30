@@ -20,6 +20,7 @@ private struct DraftRoomView: View {
     let selection: LeagueSelection
 
     @Environment(AppEnvironment.self) private var environment
+    @Environment(WishlistStore.self) private var wishlist
     @Environment(\.scenePhase) private var scenePhase
     @State private var model: DraftRoomModel?
 
@@ -45,7 +46,8 @@ private struct DraftRoomView: View {
                 leagues: environment.leagues,
                 lifecycle: environment.leagueLifecycle,
                 draft: environment.draft,
-                changeFeed: environment.changeFeed
+                changeFeed: environment.changeFeed,
+                picker: DraftMoviePickerModel(movies: environment.movies, wishlist: wishlist, seasonYear: selection.season.seasonYear)
             )
             self.model = model
             await model.refresh()
@@ -72,30 +74,97 @@ struct DraftRoomContent: View {
         case .empty:
             EmptyView()
         case .loaded(let snapshot):
-            // One reading-width column on a wide page too; the board and
-            // picker side by side is Duo thread 2A.
-            FRPage {
-                DraftHeader(model: model)
-                DraftConnectionNotice(model: model)
-                // Before the draft only: mid-draft it would push the board down.
-                if snapshot.league.status == .setup { PushPromptCard() }
-                switch snapshot.league.status {
-                case .setup:
-                    DraftSetupSection(model: model, snapshot: snapshot)
-                case .drafting:
-                    LiveDraftSection(model: model, snapshot: snapshot)
-                case .counterpicking:
-                    CounterpickRoundSection(model: model, snapshot: snapshot)
-                case .active, .completed, .unknown:
-                    DraftRecordSection(snapshot: snapshot, userID: model.userID)
-                }
-            }
-            .refreshable { await model.refresh() }
-            .frHaptic(.pickSaved, trigger: model.savedPickCount)
-            .frHaptic(.leagueMilestone, trigger: model.startedDraftCount)
-            // A light tap when this user goes on the clock.
-            .frHaptic(.yourTurn, trigger: model.myTurn?.overallPick) { _, new in new != nil }
+            DraftRoomLayout(model: model, snapshot: snapshot)
+                .frHaptic(.pickSaved, trigger: model.savedPickCount)
+                .frHaptic(.leagueMilestone, trigger: model.startedDraftCount)
+                // A light tap when this user goes on the clock.
+                .frHaptic(.yourTurn, trigger: model.myTurn?.overallPick) { _, new in new != nil }
         }
+    }
+}
+
+/// The loaded room. During the live draft on a page wide enough for two
+/// `FRMetrics.minColumnWidth` columns (the open iPhone Duo in the book pose),
+/// the board and the movie picker sit side by side, each scrolling on its
+/// own (Duo plan P3). Everywhere else, and in every other phase, it is one
+/// column with the picker in a sheet.
+private struct DraftRoomLayout: View {
+    let model: DraftRoomModel
+    let snapshot: DraftSnapshot
+
+    @Environment(ShellRouter.self) private var router
+    /// `FRPage`'s two-column rule, from the size class and the width offered,
+    /// never the device: Split View and the upright open Duo are regular but
+    /// too narrow, so they stay single.
+    @State private var pageSplits = false
+
+    private var isSideBySide: Bool {
+        pageSplits
+            && snapshot.league.status == .drafting
+            && snapshot.currentDraftTurn != nil
+            && model.picker != nil
+    }
+
+    var body: some View {
+        let moment = model.pickMoment
+        Group {
+            if isSideBySide {
+                sideBySide
+            } else {
+                page
+            }
+        }
+        .onPageSplitChange { pageSplits = $0 }
+        // The pane shows what the sheet did (one picker model), so the sheet goes.
+        .onChange(of: isSideBySide, initial: true) { _, beside in
+            if beside, case .draftMoviePicker = router.sheet { router.dismissSheet() }
+        }
+        .environment(\.draftPickMoment, moment)
+        .overlayPreferenceValue(FRTravelAnchors.self) { anchors in
+            DraftPickTravelOverlay(moment: moment, anchors: anchors)
+        }
+        // A tap anywhere during the moment ends it; the tap still goes through.
+        .simultaneousGesture(TapGesture().onEnded { moment.cutShort() })
+    }
+
+    @ViewBuilder
+    private var sideBySide: some View {
+        let pane = DraftMoviePickerView(room: model, presentation: .pane)
+        if #available(iOS 27.1, *) {
+            // Apple's two-part layout: it respects the fold. Never inside a
+            // scroll view; each part scrolls itself.
+            ArrangementView {
+                page
+            } secondary: {
+                pane
+            }
+            .arrangementViewStyle(.split.axes(.horizontal))
+        } else {
+            HStack(spacing: 0) {
+                page
+                pane
+            }
+        }
+    }
+
+    private var page: some View {
+        FRPage {
+            DraftHeader(model: model)
+            DraftConnectionNotice(model: model)
+            // Before the draft only: mid-draft it would push the board down.
+            if snapshot.league.status == .setup { PushPromptCard() }
+            switch snapshot.league.status {
+            case .setup:
+                DraftSetupSection(model: model, snapshot: snapshot)
+            case .drafting:
+                LiveDraftSection(model: model, snapshot: snapshot, pickerIsBeside: isSideBySide)
+            case .counterpicking:
+                CounterpickRoundSection(model: model, snapshot: snapshot)
+            case .active, .completed, .unknown:
+                DraftRecordSection(snapshot: snapshot, userID: model.userID)
+            }
+        }
+        .refreshable { await model.refresh() }
     }
 }
 
@@ -229,6 +298,8 @@ private struct UpNextRow: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
+        // The snake's back-to-back turns read "Bob ×2", not "Bob, Bob".
+        let runs = turns.collapsedRuns()
         // At accessibility sizes the names stack instead of truncating.
         let layout = dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
@@ -237,10 +308,10 @@ private struct UpNextRow: View {
             Text("Up next")
                 .frFont(.label)
                 .foregroundStyle(Color.frTextSecondary)
-            ForEach(turns, id: \.overallPick) { turn in
+            ForEach(runs, id: \.turn.overallPick) { run in
                 HStack(spacing: 6) {
-                    Avatar(name: turn.participant.teamName, imageURL: turn.participant.team?.avatarURL, size: .small)
-                    Text(name(turn))
+                    Avatar(name: run.turn.participant.teamName, imageURL: run.turn.participant.team?.avatarURL, size: .small)
+                    Text(run.count > 1 ? "\(name(run.turn)) ×\(run.count)" : name(run.turn))
                         .frFont(.label)
                         .foregroundStyle(Color.frText)
                         .lineLimit(1)
@@ -249,11 +320,20 @@ private struct UpNextRow: View {
             Spacer(minLength: 0)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Up next: " + turns.map(name).joined(separator: ", "))
+        .accessibilityLabel("Up next: " + runs.map(spoken).joined(separator: ", "))
     }
 
     private func name(_ turn: DraftTurn) -> String {
         turn.isMine(userID) ? "You" : turn.participant.firstName
+    }
+
+    /// "Bob, twice" for VoiceOver.
+    private func spoken(_ run: DraftTurnRun) -> String {
+        switch run.count {
+        case 1: name(run.turn)
+        case 2: "\(name(run.turn)), twice"
+        default: "\(name(run.turn)), \(run.count) times"
+        }
     }
 }
 

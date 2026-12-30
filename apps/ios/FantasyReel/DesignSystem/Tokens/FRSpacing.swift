@@ -35,6 +35,9 @@ nonisolated enum FRMetrics {
     static let rowPadding: CGFloat = 16
     /// Gap between a row's poster, text and trailing column.
     static let rowGap: CGFloat = 12
+    /// Corner radius of a ring drawn around one row of a row group (a draft
+    /// pick landing).
+    static let highlightRadius: CGFloat = 12
     /// Width of an empty-state illustration (`EmptyStateView(illustration:)`).
     /// The same on every iPhone and on both iPhone Duo screens: art is never
     /// stretched to the screen.

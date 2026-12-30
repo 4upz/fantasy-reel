@@ -302,3 +302,23 @@ public struct DraftOwnerActions: OptionSet, Sendable, Hashable {
     /// Counterpicking: end the remaining counterpicks, keeping saved ones.
     public static let endCounterpicks = DraftOwnerActions(rawValue: 1 << 4)
 }
+
+/// Consecutive turns of one team in the "Up next" queue, which the snake
+/// produces at every round's end: "Bob ×2" instead of "Bob, Bob".
+public struct DraftTurnRun: Sendable, Hashable {
+    public var turn: DraftTurn
+    public var count: Int
+}
+
+extension Array where Element == DraftTurn {
+    /// The turns with back-to-back turns of the same member merged.
+    public func collapsedRuns() -> [DraftTurnRun] {
+        reduce(into: []) { runs, turn in
+            if let last = runs.last, last.turn.participant.id == turn.participant.id {
+                runs[runs.count - 1].count += 1
+            } else {
+                runs.append(DraftTurnRun(turn: turn, count: 1))
+            }
+        }
+    }
+}

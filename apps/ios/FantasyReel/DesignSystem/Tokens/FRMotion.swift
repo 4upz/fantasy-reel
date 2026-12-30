@@ -100,10 +100,18 @@ extension View {
 /// ```swift
 /// frWithAnimation(.change) { showsAll.toggle() }
 /// ```
+///
+/// Pass `reduceMotion` from the view's `accessibilityReduceMotion` when you
+/// have it, so an environment override (a preview, a screenshot scene) holds;
+/// without it this reads the system setting.
 @MainActor
 @discardableResult
-func frWithAnimation<Result>(_ tier: FRMotion, _ body: () throws -> Result) rethrows -> Result {
-    try withAnimation(tier.animation(reduceMotion: UIAccessibility.isReduceMotionEnabled), body)
+func frWithAnimation<Result>(
+    _ tier: FRMotion,
+    reduceMotion: Bool = UIAccessibility.isReduceMotionEnabled,
+    _ body: () throws -> Result
+) rethrows -> Result {
+    try withAnimation(tier.animation(reduceMotion: reduceMotion), body)
 }
 
 private struct FRAnimationModifier<V: Equatable>: ViewModifier {

@@ -11,11 +11,14 @@ import SwiftUI
 /// VoiceOver reads the row as one element. Pass `accessibilityLabel` to replace
 /// the combined reading ("Rank 2, Reel Deal, your team, 113 points").
 ///
+/// `attributedMeta` replaces `meta` when part of the line takes its own color
+/// (the draft board's green "on the clock").
+///
 /// `accessory` sits at the end of the meta line (a projection chip, F-19), or
 /// on a line of its own under the meta when the two don't fit side by side.
 struct ListRow<Leading: View, Trailing: View>: View {
     private let title: String
-    private let meta: String?
+    private let meta: AttributedString?
     private let showsChevron: Bool
     private let isHero: Bool
     private let metaLineLimit: Int
@@ -29,6 +32,7 @@ struct ListRow<Leading: View, Trailing: View>: View {
     init(
         title: String,
         meta: String? = nil,
+        attributedMeta: AttributedString? = nil,
         showsChevron: Bool = false,
         isHero: Bool = false,
         metaLineLimit: Int = 1,
@@ -38,7 +42,7 @@ struct ListRow<Leading: View, Trailing: View>: View {
         @ViewBuilder trailing: () -> Trailing
     ) {
         self.title = title
-        self.meta = meta
+        self.meta = attributedMeta ?? meta.map { AttributedString($0) }
         self.showsChevron = showsChevron
         self.isHero = isHero
         self.metaLineLimit = metaLineLimit
@@ -88,7 +92,7 @@ struct ListRow<Leading: View, Trailing: View>: View {
 
     @ViewBuilder
     private var metaText: some View {
-        if let meta, !meta.isEmpty {
+        if let meta, !meta.characters.isEmpty {
             Text(meta)
                 .frFont(.meta)
                 .foregroundStyle(Color.frTextSecondary)

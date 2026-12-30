@@ -129,6 +129,21 @@ A moment (draft travel, champion sunburst) is the one place that may read
 movement and cross-fades (`FRMotion.fade`) instead. Its PR includes one
 screenshot with Reduce Motion on.
 
+**Travel moments (`Components/FRTravel.swift`).** When something goes from
+one place to another (the draft pick's poster, from the picker row to its
+board slot), one overlay above both ends draws the moving copy. Every row of a
+list that takes part gets `.frTravelEnd(_:)` (`MovieRow(posterTravel:)` for a
+row's poster), idle rows included, so joining or leaving the moment never
+rebuilds a poster. An end has an `id` only while the overlay measures it, so a
+long list reports nothing while it scrolls; `lifted` and `hidden` say whether
+it is picked up or stood in for. Read the ends with
+`.overlayPreferenceValue(FRTravelAnchors.self)`, draw the copy with
+`.frLifted` and hit testing off, hidden from VoiceOver, and skip the travel
+when an end isn't on screen. Have each row read the moment itself (the draft
+uses `DraftPickMomentReader`) so a phase change redraws one row, not the list.
+The draft's version is `DraftPickMoment` (`Features/Draft`), with its rules
+(travel, cross-fade, settle, ring) in `DraftPickLanding` in FantasyReelCore.
+
 **Once per visit (`Components/FRArrival.swift`).** Arrivals and moments play
 once, and never again on refresh, on returning to a tab, or on opening or
 closing an iPhone Duo. `FRArrival` and `.frOnArrival(id) { }` (for a one-time

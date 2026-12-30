@@ -16,6 +16,8 @@ import SwiftUI
 /// .frHaptic(.bidPlaced, trigger: model.placedBidCount)
 /// ```
 nonisolated enum FRHaptic: Sendable, CaseIterable {
+    /// You pressed Pick in the draft picker, before the server answers.
+    case pickPressed
     /// A draft pick or counterpick was saved.
     case pickSaved
     /// It became your turn in a live draft.
@@ -46,7 +48,7 @@ nonisolated enum FRHaptic: Sendable, CaseIterable {
         case .pickSaved, .bidSubmitted, .tradeSubmitted, .movieDropped,
              .copied, .leagueMilestone, .championRevealed:
             .success
-        case .yourTurn:
+        case .yourTurn, .pickPressed:
             .impact(weight: .light)
         case .wishlistToggled, .amountStepped:
             .selection

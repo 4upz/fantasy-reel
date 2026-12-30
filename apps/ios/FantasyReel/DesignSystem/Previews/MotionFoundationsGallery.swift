@@ -167,6 +167,7 @@ private extension FRMotion {
 private extension FRHaptic {
     var galleryLabel: String {
         switch self {
+        case .pickPressed: "Pick pressed"
         case .pickSaved: "Pick saved"
         case .yourTurn: "Your turn"
         case .wishlistToggled: "Wishlist save"
@@ -187,7 +188,7 @@ private extension FRHaptic {
         case .pickSaved, .bidSubmitted, .tradeSubmitted, .movieDropped,
              .copied, .leagueMilestone, .championRevealed:
             "Success"
-        case .yourTurn: "Light"
+        case .yourTurn, .pickPressed: "Light"
         case .wishlistToggled, .amountStepped: "Selection"
         case .limitReached: "Rigid"
         case .actionFailed: "Error"
