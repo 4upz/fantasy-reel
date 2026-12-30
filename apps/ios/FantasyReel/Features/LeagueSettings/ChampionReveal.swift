@@ -49,7 +49,7 @@ struct ChampionRevealKey: Equatable {
 
 /// The I7 Marquee piece behind the champion: sunburst, winning card, stars.
 ///
-/// Arriving, the sunburst is folded shut at its base, the card is smaller and grows up from the base, and
+/// Arriving, the sunburst is drawn small at its base, the card is smaller and grows up from the base, and
 /// the stars are small; animating to settled opens the rays out, lifts the
 /// card into place and pops the stars. With Reduce Motion on, the arriving
 /// state only hides the layers, so the reveal is a cross-fade.
@@ -68,8 +68,9 @@ struct ChampionArt: View {
         let width = MarqueeIllustration.champion.width
         ZStack {
             layer(layers[0])
+                // Scale only: rotating about the base would swing rays below
+                // it, over the label underneath.
                 .scaleEffect(moves ? 0.3 : 1, anchor: Self.rayOrigin)
-                .rotationEffect(.degrees(moves ? -24 : 0), anchor: Self.rayOrigin)
             layer(layers[1])
                 .scaleEffect(moves ? 0.8 : 1, anchor: Self.rayOrigin)
             layer(layers[2])
