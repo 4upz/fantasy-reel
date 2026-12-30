@@ -48,6 +48,18 @@ nonisolated enum FRMotion: Sendable {
     /// A cross-fade: the Reduce Motion stand-in for a moment, and for images
     /// fading in once loaded.
     static var fade: Animation { .easeInOut(duration: 0.2) }
+
+    /// How long a moment's number takes to count up (the champion's points):
+    /// the moment's length. With Reduce Motion on the number simply shows its
+    /// total.
+    static let countUpDuration: TimeInterval = 0.8
+
+    /// How far a count-up has got, 0 to 1, `elapsed` seconds in: an ease-out
+    /// with no bounce, so the number never overshoots its total.
+    static func countUpProgress(elapsed: TimeInterval) -> Double {
+        let t = min(max(elapsed / countUpDuration, 0), 1)
+        return 1 - pow(1 - t, 3)
+    }
 }
 
 extension View {
