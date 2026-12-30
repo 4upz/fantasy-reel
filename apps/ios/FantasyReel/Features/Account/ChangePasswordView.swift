@@ -23,22 +23,17 @@ struct ChangePasswordView: View {
     private enum Field { case current, password, confirmation }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: FRMetrics.sectionSpacing) {
-                ScreenHeader("Change Password")
-                    .padding(.bottom, 4)
-                LoadStateView(methods, emptyTitle: "No account found", retry: { Task { await load() } }) { methods in
-                    if methods.hasPassword {
-                        changeForm
-                    } else {
-                        noPassword(email: methods.email)
-                    }
+        FRPage {
+            ScreenHeader("Change Password")
+                .padding(.bottom, 4)
+            LoadStateView(methods, emptyTitle: "No account found", retry: { Task { await load() } }) { methods in
+                if methods.hasPassword {
+                    changeForm
+                } else {
+                    noPassword(email: methods.email)
                 }
             }
-            .padding(.horizontal, FRMetrics.pageMargin)
-            .padding(.bottom, 24)
         }
-        .background(Color.frBackground)
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle("Change Password")
         .navigationBarTitleDisplayMode(.inline)
@@ -48,7 +43,7 @@ struct ChangePasswordView: View {
             }
         }
         .task { await load() }
-        .announcesError(localError ?? save.errorMessage ?? sendLink.errorMessage)
+        .announcesFailure(localError ?? save.errorMessage ?? sendLink.errorMessage)
         .reportsUnsavedInput(!(current.isEmpty && password.isEmpty && confirmation.isEmpty) && !save.isRunning)
     }
 

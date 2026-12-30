@@ -25,18 +25,13 @@ struct SignUpView: View {
     private enum Field { case displayName, email, password, confirmation }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: FRMetrics.sectionSpacing) {
-                if let confirmationSentTo {
-                    CheckEmailView(email: confirmationSentTo)
-                } else {
-                    form
-                }
+        FRPage {
+            if let confirmationSentTo {
+                CheckEmailView(email: confirmationSentTo)
+            } else {
+                form
             }
-            .padding(.horizontal, FRMetrics.pageMargin)
-            .padding(.bottom, 24)
         }
-        .background(Color.frBackground)
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle("Create Account")
         .navigationBarTitleDisplayMode(.inline)
@@ -48,7 +43,8 @@ struct SignUpView: View {
                 Button("Log In") { navigation.switchTo(.logIn) }
             }
         }
-        .announcesError(errorMessage)
+        .announcesFailure(errorMessage)
+        .frAnimation(.change, value: errorMessage)
     }
 
     @ViewBuilder
@@ -108,6 +104,7 @@ struct SignUpView: View {
 
         if let message = errorMessage {
             InlineBanner(tone: .error, title: message)
+                .bannerArrival()
         }
 
         VStack(spacing: 8) {
@@ -203,6 +200,7 @@ private struct CheckEmailView: View {
 
             if let message = localError ?? resend.errorMessage {
                 InlineBanner(tone: .error, title: message)
+                    .bannerArrival()
             }
 
             Button(action: resendConfirmation) {
@@ -220,6 +218,8 @@ private struct CheckEmailView: View {
             AuthNote(systemImage: "server.rack", text: "Using local Supabase? Emails arrive in Mailpit at http://localhost:54324.")
             #endif
         }
+        .announcesFailure(localError ?? resend.errorMessage)
+        .frAnimation(.change, value: localError ?? resend.errorMessage)
     }
 
     private func resendConfirmation() {

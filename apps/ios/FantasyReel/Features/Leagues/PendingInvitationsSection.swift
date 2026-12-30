@@ -62,7 +62,7 @@ struct PendingInvitationsSection: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .task(id: session.account?.email) { await load() }
         .refreshOnForeground { await load() }
-        .announcesError(decline.errorMessage)
+        .announcesFailure(decline.errorMessage)
         .onChange(of: invitations.isEmpty, initial: true) { _, isEmpty in
             hasInvitations?.wrappedValue = !isEmpty
         }

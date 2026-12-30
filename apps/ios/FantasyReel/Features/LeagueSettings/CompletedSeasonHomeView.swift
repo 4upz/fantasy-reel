@@ -29,6 +29,8 @@ private struct CompletedSeasonContent: View {
     @Environment(ShellRouter.self) private var router
 
     @State private var startAction = AsyncAction()
+    /// Counts seasons started here, for the milestone haptic.
+    @State private var startedCount = 0
     @State private var isConfirmingStart = false
     @State private var showsAllStandings = false
     /// Who carries over, by name, for the confirmation (nil until loaded).
@@ -51,29 +53,24 @@ private struct CompletedSeasonContent: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: FRMetrics.sectionSpacing) {
-                if selection.seriesSeasons.count >= 2 {
-                    ScreenHeader(season.name, status: season.status) {
-                        seasonSwitcher
-                    }
-                } else {
-                    ScreenHeader(
-                        season.name,
-                        subtitle: SeasonText.seasonTitle(season.seasonYear),
-                        status: season.status
-                    )
+        FRPage {
+            if selection.seriesSeasons.count >= 2 {
+                ScreenHeader(season.name, status: season.status) {
+                    seasonSwitcher
                 }
-                ChampionBanner(seasonYear: season.seasonYear, champions: champions)
-                    .padding(.top, 8)
-                nextSeasonCard
-                standingsSection
+            } else {
+                ScreenHeader(
+                    season.name,
+                    subtitle: SeasonText.seasonTitle(season.seasonYear),
+                    status: season.status
+                )
             }
-            .padding(.horizontal, FRMetrics.pageMargin)
-            .padding(.bottom, 24)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            ChampionBanner(seasonYear: season.seasonYear, champions: champions)
+                .padding(.top, 8)
+            nextSeasonCard
+        } trailing: {
+            standingsSection
         }
-        .background(Color.frBackground)
         .alert(
             "Start the \(String(nextYear)) season?",
             isPresented: $isConfirmingStart,
@@ -86,7 +83,8 @@ private struct CompletedSeasonContent: View {
         .task(id: season.id) {
             await loadCarryOverNames()
         }
-        .announcesError(startAction.errorMessage)
+        .announcesFailure(startAction.errorMessage)
+        .frHaptic(.leagueMilestone, trigger: startedCount)
     }
 
     // MARK: - Season switcher
@@ -236,6 +234,8 @@ private struct CompletedSeasonContent: View {
                 }
                 throw apiError
             }
+            // Before the refresh: selecting the new season replaces this screen.
+            startedCount += 1
             await directory.refresh()
             if directory.select(next.leagueID) {
                 Announcer.announce(next.wasCreated ? "\(year) season created." : "Opened the \(year) season.")
