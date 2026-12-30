@@ -108,8 +108,9 @@ spring by hand. Pick a tier by what the animation is for:
 | `.change` | A value or list updating: score rolls, rows reorder, a banner appears | 0.35 s |
 | `.moment` | A celebration, played once: draft pick lands, champion reveal | 0.8 s |
 
-`FRMotion.press` (a pressed button dimming) and `FRMotion.fade` (images fading
-in) are the only other two.
+`FRMotion.press` (a pressed button dimming), `FRMotion.fade` (images fading
+in) and `FRMotion.countUp` (a moment's number counting up without
+overshooting, used by the champion reveal) are the only others.
 
 **Reduce Motion is handled for you** if every animation goes through one of
 these. Don't read `accessibilityReduceMotion` in a screen (moments aside, below).

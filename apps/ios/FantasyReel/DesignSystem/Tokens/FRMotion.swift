@@ -48,6 +48,12 @@ nonisolated enum FRMotion: Sendable {
     /// A cross-fade: the Reduce Motion stand-in for a moment, and for images
     /// fading in once loaded.
     static var fade: Animation { .easeInOut(duration: 0.2) }
+
+    /// A number counting up during a moment (the champion's points): the
+    /// moment's length on a curve with no bounce, so it never overshoots its
+    /// total. Only for a moment's count; with Reduce Motion on the number
+    /// simply shows its total.
+    static var countUp: Animation { .easeOut(duration: 0.8) }
 }
 
 extension View {

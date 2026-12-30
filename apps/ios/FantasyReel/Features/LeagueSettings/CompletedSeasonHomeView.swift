@@ -65,8 +65,12 @@ private struct CompletedSeasonContent: View {
                     status: season.status
                 )
             }
-            ChampionBanner(seasonYear: season.seasonYear, champions: champions)
-                .padding(.top, 8)
+            ChampionBanner(
+                seasonYear: season.seasonYear,
+                champions: champions,
+                reveal: ChampionRevealKey(userID: selection.userID.rawValue, seasonID: season.id.rawValue)
+            )
+            .padding(.top, 8)
             nextSeasonCard
         } trailing: {
             standingsSection
@@ -317,11 +321,29 @@ private struct CompletedSeasonContent: View {
 
 // MARK: - Champion banner
 
-/// The `.card` on `--goldbg` at the top of a completed season: crown, "2025
-/// Champion" (or "Co-champions" when tied), team, owner and final points.
+/// The `.card` on `--goldbg` at the top of a completed season: the Marquee
+/// sunburst and winning card (I7), "2025 Champion" (or "Co-champions" when
+/// tied), team, owner and final points.
+///
+/// The first time this account opens the finished season on this device, the
+/// champion is revealed once (a moment): the sunburst opens out, the card
+/// rises, the points count up from 0, and the phone gives one success tap.
+/// After that the card is still. With Reduce Motion on the art cross-fades in
+/// and the points simply show; the tap stays. Tapping the card during the
+/// reveal finishes it at once, and nothing else waits for it.
 struct ChampionBanner: View {
     let seasonYear: Int
     let champions: [FinalStandingRow]
+    /// `nil` draws the banner settled and never plays the reveal.
+    var reveal: ChampionRevealKey?
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// `nil` until the banner first appears and decides whether to play.
+    @State private var isArriving: Bool?
+    /// Bumped when the reveal starts, for its one haptic.
+    @State private var revealCount = 0
+    /// Bumped by a tap during the reveal: new identity, no animation in flight.
+    @State private var cutShort = 0
 
     private var isShared: Bool { champions.count > 1 }
 
@@ -340,15 +362,30 @@ struct ChampionBanner: View {
     /// Co-champions are tied, so there is one figure.
     private var points: Double? { champions.first?.totalPoints }
 
+    /// Whether the reveal is still to come: decided before the first frame, so
+    /// a banner about to reveal never flashes settled first.
+    private var arriving: Bool {
+        if let isArriving { return isArriving }
+        guard let reveal, !champions.isEmpty else { return false }
+        return !ChampionRevealMemory.forUser(reveal.userID).hasRevealed(reveal.seasonID)
+    }
+
     var body: some View {
+        let arriving = arriving
         FRCard(tone: .gold) {
             VStack(spacing: 0) {
-                Image(systemName: "crown.fill")
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(Color.frOnGold)
-                    .frame(width: 40, height: 40)
-                    .background(Color.frGold, in: Circle())
-                    .accessibilityHidden(true)
+                if champions.isEmpty {
+                    Image(systemName: "crown.fill")
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(Color.frOnGold)
+                        .frame(width: 40, height: 40)
+                        .background(Color.frGold, in: Circle())
+                        .accessibilityHidden(true)
+                } else {
+                    ChampionArt(arriving: arriving, reduceMotion: reduceMotion)
+                        .animation(reduceMotion ? FRMotion.fade : FRMotion.moment.animation, value: arriving)
+                        .id(cutShort)
+                }
                 Text(eyebrow)
                     .frFont(.overline)
                     .foregroundStyle(Color.frGold)
@@ -359,7 +396,7 @@ struct ChampionBanner: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 2)
                 if !champions.isEmpty {
-                    ownerLine
+                    ownerLine(arriving: arriving)
                         .padding(.top, 4)
                 }
                 if isShared, let points {
@@ -375,17 +412,38 @@ struct ChampionBanner: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
+        .onTapGesture {
+            // Finishing early is the only thing a tap here does.
+            if revealCount > 0 { cutShort += 1 }
+        }
+        .onAppear(perform: startRevealIfNeeded)
+        .frHaptic(.championRevealed, trigger: revealCount)
     }
 
-    private var ownerLine: some View {
+    private func startRevealIfNeeded() {
+        guard isArriving == nil else { return }
+        guard arriving, let reveal,
+              ChampionRevealMemory.forUser(reveal.userID).claim(reveal.seasonID) else {
+            isArriving = false
+            return
+        }
+        // Drawn arriving for one frame, then animated to settled.
+        isArriving = true
+        Task { @MainActor in
+            isArriving = false
+            revealCount += 1
+        }
+    }
+
+    private func ownerLine(arriving: Bool) -> some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) { ownerLineContent }
-            VStack(spacing: 4) { ownerLineContent }
+            HStack(spacing: 8) { ownerLineContent(arriving: arriving) }
+            VStack(spacing: 4) { ownerLineContent(arriving: arriving) }
         }
     }
 
     @ViewBuilder
-    private var ownerLineContent: some View {
+    private func ownerLineContent(arriving: Bool) -> some View {
         if champions.count == 1, let champion = champions.first {
             Avatar(name: champion.teamName, size: .small)
         }
@@ -393,9 +451,12 @@ struct ChampionBanner: View {
             .frFont(.label)
             .foregroundStyle(Color.frTextSecondary)
         if let points {
-            Text(verbatim: "\(SeasonText.total(points)) pts")
+            // With Reduce Motion on the total shows at once.
+            CountingPoints(value: arriving && !reduceMotion ? 0 : points, total: points)
                 .frFont(.number)
                 .foregroundStyle(Color.frGold)
+                .animation(reduceMotion ? nil : FRMotion.countUp, value: arriving)
+                .id(cutShort)
         }
     }
 
