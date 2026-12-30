@@ -146,7 +146,7 @@ struct DraftMoviePickerView: View {
         let fromSheet = presentation == .sheet
         Task {
             await room.draftWithMoment(movie, fromSheet: fromSheet, reduceMotion: reduceMotion) {
-                guard fromSheet else { return }
+                guard fromSheet, case .draftMoviePicker = router.sheet else { return }
                 router.dismissSheet()
                 // Land once the sheet is out of the way, on the row beneath it.
                 try? await Task.sleep(for: .milliseconds(350))

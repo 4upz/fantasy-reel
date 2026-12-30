@@ -100,6 +100,15 @@ struct DraftTurnOrderTests {
         #expect(snapshot.upcomingDraftTurns(limit: 2).map(\.participant.userID) == ["u1", "u1"])
     }
 
+    @Test func upNextMergesASnakeTurnsRepeats() {
+        // Three teams, pick 1 made, u2 on the clock: then u3, u3 (the snake turns), u2, u1.
+        let snapshot = Draft.snapshot(status: .drafting, picks: [Draft.pick(1, teams: 3, team: 1, tmdb: 1)])
+        let runs = snapshot.upcomingDraftTurns(limit: 4).collapsedRuns()
+        #expect(runs.map(\.turn.participant.userID) == ["u3", "u2", "u1"])
+        #expect(runs.map(\.count) == [2, 1, 1])
+        #expect(runs.map(\.turn.overallPick) == [3, 5, 6])
+    }
+
     @Test func boardKeepsSlotsOfAMemberWhoLeft() {
         // Drafted with 3 teams; one left after the season started.
         let full = (1...9).map { Draft.pick($0, teams: 3, team: 1, tmdb: $0) }

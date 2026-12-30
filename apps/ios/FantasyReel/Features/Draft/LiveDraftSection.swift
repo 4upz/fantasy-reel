@@ -172,13 +172,14 @@ struct DraftBoardList: View {
             let isCurrent = current == slot.overallPick
             let member = slot.turn?.participant
             let isMine = member?.userID == userID
-            BoardRow(label: slot.label) {
+            BoardRow(label: slot.label, isOnTheClock: isCurrent) {
                 ListRow(
                     title: member?.teamName ?? "Open pick",
-                    meta: [
+                    attributedMeta: openSlotMeta(
                         member?.displayName,
-                        isCurrent ? "on the clock" : (current.map { $0 + 1 } == slot.overallPick ? "up next" : nil),
-                    ].compactMap { $0 }.joined(separator: " · ")
+                        status: isCurrent ? "on the clock" : (current.map { $0 + 1 } == slot.overallPick ? "up next" : nil),
+                        isCurrent: isCurrent
+                    )
                 ) {
                     Avatar(name: member?.teamName ?? "?", imageURL: member?.team?.avatarURL, size: .custom(36), corners: .rounded, fill: isCurrent ? .brand : .neutral)
                 } trailing: {
@@ -191,6 +192,16 @@ struct DraftBoardList: View {
                 }
             }
         }
+    }
+
+    /// "Alice Spielberg · on the clock", the status green when it's on the clock.
+    private func openSlotMeta(_ name: String?, status: String?, isCurrent: Bool) -> AttributedString {
+        var meta = AttributedString(name ?? "")
+        guard let status else { return meta }
+        if name != nil { meta += AttributedString(" · ") }
+        var statusText = AttributedString(status)
+        if isCurrent { statusText.foregroundColor = Color.frSuccess }
+        return meta + statusText
     }
 
     private func teamLabel(_ teamID: TeamID) -> String {
@@ -224,6 +235,9 @@ private struct LandedRing: View {
 /// A board row: the "2.9" slot label, then the row.
 private struct BoardRow<Content: View>: View {
     let label: String
+    /// The open slot on the clock: a faint gold tint and a gold leading edge.
+    /// Its meta line says so in words too.
+    var isOnTheClock = false
     @ViewBuilder let content: () -> Content
 
     @ScaledMetric(relativeTo: .body) private var labelWidth: CGFloat = 44
@@ -245,6 +259,18 @@ private struct BoardRow<Content: View>: View {
                 .accessibilityLabel(spokenLabel)
             content()
                 .padding(.leading, -8)
+        }
+        .background {
+            if isOnTheClock {
+                Color.frGold.opacity(0.10)
+                    .overlay(alignment: .leading) {
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(Color.frGold)
+                            .frame(width: 3)
+                            .padding(.vertical, 10)
+                    }
+                    .accessibilityHidden(true)
+            }
         }
         .accessibilityElement(children: .combine)
     }

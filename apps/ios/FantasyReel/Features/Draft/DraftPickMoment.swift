@@ -40,6 +40,8 @@ final class DraftPickMoment {
     var ringDuration: Duration = .seconds(1.1)
 
     private(set) var phase: Phase = .idle
+    /// The view's Reduce Motion, from `begin`, for the moment's own animations.
+    private var reduceMotion = false
     /// Bumped on each press of Pick: names that pick, and triggers its light tap.
     private(set) var token = 0
 
@@ -55,18 +57,19 @@ final class DraftPickMoment {
     // MARK: Driving it
 
     /// Pick was confirmed: answer at once, before the server does.
-    func begin(tmdbID: TMDbID, overallPick: Int, title: String, posterURL: String?, fromSheet: Bool) {
+    func begin(tmdbID: TMDbID, overallPick: Int, title: String, posterURL: String?, fromSheet: Bool, reduceMotion: Bool) {
         token += 1
+        self.reduceMotion = reduceMotion
         let pick = Pick(
             token: token, tmdbID: tmdbID, overallPick: overallPick,
             title: title, posterURL: posterURL, fromSheet: fromSheet
         )
-        frWithAnimation(.feedback) { phase = .saving(pick) }
+        frWithAnimation(.feedback, reduceMotion: reduceMotion) { phase = .saving(pick) }
     }
 
     /// The pick saved. Sheets and Reduce Motion land at once; side by side,
     /// the overlay measures both ends first (`resolve`).
-    func saved(reduceMotion: Bool) {
+    func saved() {
         guard case .saving(let pick) = phase else { return }
         if reduceMotion {
             land(pick, .crossFade)
@@ -97,7 +100,7 @@ final class DraftPickMoment {
     /// banner says why.
     func failed() {
         guard case .saving = phase else { return }
-        frWithAnimation(.change) { phase = .idle }
+        frWithAnimation(.change, reduceMotion: reduceMotion) { phase = .idle }
     }
 
     /// A tap during the moment ends it where it would have finished.
@@ -110,7 +113,7 @@ final class DraftPickMoment {
 
     private func land(_ pick: Pick, _ landing: DraftPickLanding) {
         // `.moment` is a cross-fade with Reduce Motion on.
-        frWithAnimation(.moment) { phase = .settled(pick, landing) }
+        frWithAnimation(.moment, reduceMotion: reduceMotion) { phase = .settled(pick, landing) }
         let duration = ringDuration
         Task { [weak self] in
             try? await Task.sleep(for: duration)
@@ -186,13 +189,16 @@ extension DraftRoomModel {
         onSaved: @MainActor () async -> Void = {}
     ) async {
         guard let target = snapshot?.pickMomentTarget(userID: userID) else { return }
-        pickMoment.begin(tmdbID: movie.tmdbID, overallPick: target, title: movie.title, posterURL: movie.posterURL, fromSheet: fromSheet)
+        pickMoment.begin(
+            tmdbID: movie.tmdbID, overallPick: target, title: movie.title,
+            posterURL: movie.posterURL, fromSheet: fromSheet, reduceMotion: reduceMotion
+        )
         guard await submit(.movie(movie.tmdbID), title: movie.title) else {
             pickMoment.failed()
             return
         }
         await onSaved()
-        pickMoment.saved(reduceMotion: reduceMotion)
+        pickMoment.saved()
     }
 }
 

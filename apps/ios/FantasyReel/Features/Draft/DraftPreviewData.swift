@@ -310,8 +310,13 @@ struct DraftPreviewScreen: View {
     @State private var tab = 1
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(_ variant: Variant, projected: Bool = false) {
+    /// Plays the pick as Reduce Motion does whatever the system setting
+    /// (`accessibilityReduceMotion` can't be set from a scene).
+    private let forcesReduceMotion: Bool
+
+    init(_ variant: Variant, projected: Bool = false, reduceMotion: Bool = false) {
         self.variant = variant
+        self.forcesReduceMotion = reduceMotion
         let room: DraftPreviewData.Room = switch variant {
         case .setup: DraftPreviewData.setupRoom()
         case .offline: DraftPreviewData.liveRoom(projected: projected)
@@ -390,7 +395,7 @@ struct DraftPreviewScreen: View {
         // Let the picker's first page load and the screen settle first.
         try? await Task.sleep(for: variant == .autoPick ? .seconds(3) : .seconds(1.5))
         let result = MovieSearchResult(tmdbID: movie.tmdbID, title: movie.title, posterURL: movie.posterURL)
-        await model.draftWithMoment(result, fromSheet: false, reduceMotion: reduceMotion)
+        await model.draftWithMoment(result, fromSheet: false, reduceMotion: forcesReduceMotion || reduceMotion)
     }
 
     /// V2DraftOffline: a pick whose response was lost, then the connection drops.

@@ -47,6 +47,8 @@ enum ScreenshotScene: String, CaseIterable {
     case draftPickSaving
     case draftPickLanded
     case draftPickPlay
+    /// `draftPickPlay` as Reduce Motion plays it: a cross-fade, no travel.
+    case draftPickPlayReduceMotion
     case leagueHome
     case leagueHomePushPrompt
     case roster
@@ -183,6 +185,8 @@ private struct AuthScreenshotView: View {
                 DraftPreviewScreen(.landed)
             case .draftPickPlay:
                 DraftPreviewScreen(.autoPick)
+            case .draftPickPlayReduceMotion:
+                DraftPreviewScreen(.autoPick, reduceMotion: true)
             default:
                 NavigationStack(path: $navigation.path) {
                     WelcomeView()
@@ -206,7 +210,7 @@ private struct AuthScreenshotView: View {
             break
         case .draftSetup, .draftLive, .draftPicker, .draftCounterpick, .draftOffline,
              .draftPickerProjected, .draftCounterpickProjected,
-             .draftPickSaving, .draftPickLanded, .draftPickPlay:
+             .draftPickSaving, .draftPickLanded, .draftPickPlay, .draftPickPlayReduceMotion:
             // Seeded by `DraftPreviewScreen` itself.
             break
         case .logIn:

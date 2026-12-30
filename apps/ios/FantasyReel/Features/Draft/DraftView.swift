@@ -298,6 +298,8 @@ private struct UpNextRow: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
+        // The snake's back-to-back turns read "Bob ×2", not "Bob, Bob".
+        let runs = turns.collapsedRuns()
         // At accessibility sizes the names stack instead of truncating.
         let layout = dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
@@ -306,10 +308,10 @@ private struct UpNextRow: View {
             Text("Up next")
                 .frFont(.label)
                 .foregroundStyle(Color.frTextSecondary)
-            ForEach(turns, id: \.overallPick) { turn in
+            ForEach(runs, id: \.turn.overallPick) { run in
                 HStack(spacing: 6) {
-                    Avatar(name: turn.participant.teamName, imageURL: turn.participant.team?.avatarURL, size: .small)
-                    Text(name(turn))
+                    Avatar(name: run.turn.participant.teamName, imageURL: run.turn.participant.team?.avatarURL, size: .small)
+                    Text(run.count > 1 ? "\(name(run.turn)) ×\(run.count)" : name(run.turn))
                         .frFont(.label)
                         .foregroundStyle(Color.frText)
                         .lineLimit(1)
@@ -318,11 +320,20 @@ private struct UpNextRow: View {
             Spacer(minLength: 0)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Up next: " + turns.map(name).joined(separator: ", "))
+        .accessibilityLabel("Up next: " + runs.map(spoken).joined(separator: ", "))
     }
 
     private func name(_ turn: DraftTurn) -> String {
         turn.isMine(userID) ? "You" : turn.participant.firstName
+    }
+
+    /// "Bob, twice" for VoiceOver.
+    private func spoken(_ run: DraftTurnRun) -> String {
+        switch run.count {
+        case 1: name(run.turn)
+        case 2: "\(name(run.turn)), twice"
+        default: "\(name(run.turn)), \(run.count) times"
+        }
     }
 }
 

@@ -89,12 +89,14 @@ final class DraftMoviePickerModel {
     }
 
     /// Loads for the current tab, search and filters unless that is what's
-    /// on screen, so reopening the sheet or pane changes nothing. Typing waits
-    /// 300 ms like the web; a first load, or one after a failure or a load
-    /// cut off when the picker went away, starts at once.
+    /// on screen, so reopening the sheet or pane changes nothing. A changed
+    /// search waits 300 ms like the web, whatever the last load's state, so
+    /// typing during a load or after a failure sends one request, not one per
+    /// letter. A first load, a tab or filter change, or a retry of the same
+    /// search starts at once.
     func reloadIfNeeded(excluding drafted: Set<TMDbID>) async {
         guard phase != .loaded || loadedKey != reloadKey else { return }
-        if phase == .loaded, loadedKey?.query != reloadKey.query, !trimmedQuery.isEmpty {
+        if let loadedKey, loadedKey.query != reloadKey.query, !trimmedQuery.isEmpty {
             do { try await Task.sleep(for: MovieSearchModel.debounce) } catch { return }
         }
         await reload(excluding: drafted)
