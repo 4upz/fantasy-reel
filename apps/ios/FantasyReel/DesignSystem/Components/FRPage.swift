@@ -39,6 +39,10 @@ extension FRMetrics {
     static let minColumnWidth: CGFloat = 320
     /// Gap between the two columns of a wide page.
     static let columnGap: CGFloat = 16
+    /// Extra side inset on a regular-width screen (the open iPhone Duo), on
+    /// top of `pageMargin`, so content and titles clear its rounded corners.
+    /// Applied app-wide by `frWideScreenInset()`.
+    static let wideScreenInset: CGFloat = 8
     /// Widest the bottom action bar's buttons get together.
     static let actionBarWidth: CGFloat = 560
 

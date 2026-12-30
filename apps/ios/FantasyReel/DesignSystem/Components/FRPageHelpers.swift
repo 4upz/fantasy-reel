@@ -34,6 +34,25 @@ extension View {
     func frReadableListContent() -> some View {
         modifier(FRReadableScrollContent(isList: true))
     }
+
+    /// Moves everything on a regular-width screen (iPhone Duo's open display)
+    /// in from the side edges by `FRMetrics.wideScreenInset`, on top of the
+    /// usual page margin: titles, toolbar buttons, the tab bar and page
+    /// content all clear the display's large rounded corners. It adds to the
+    /// safe area, so backgrounds and scroll views still reach the edges.
+    /// Compact screens (every ordinary iPhone, the Duo closed) are unchanged.
+    /// Applied once, at the root of the app.
+    func frWideScreenInset() -> some View {
+        modifier(FRWideScreenInset())
+    }
+}
+
+private struct FRWideScreenInset: ViewModifier {
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    func body(content: Content) -> some View {
+        content.safeAreaPadding(.horizontal, sizeClass == .regular ? FRMetrics.wideScreenInset : 0)
+    }
 }
 
 extension EnvironmentValues {
