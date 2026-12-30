@@ -31,6 +31,7 @@ enum ScreenshotScene: String, CaseIterable {
     case pushSettings
     case pushSettingsDenied
     case discordBot
+    case about
     case movieSearch
     case movieSearchIdle
     case movieDetail
@@ -92,6 +93,7 @@ enum ScreenshotScene: String, CaseIterable {
         case .deleteAccount, .deleteAccountReauth, .deleteAccountDraft: .deleteAccount
         case .notifications, .notificationsEmpty: .notifications
         case .discordBot: .discordBot
+        case .about: .about
         case .pushSettings, .pushSettingsDenied: .pushSettings
         default: nil
         }
@@ -280,6 +282,7 @@ private struct ScreenshotMenuView: View {
                         default: DeleteAccountView()
                         }
                     case .discordBot: DiscordBotGuideScreen()
+                    case .about: AboutView()
                     case .pushSettings: PushSettingsView()
                     case .wishlist, .howToPlay, .growthDashboard, .sharedWishlist, .league: EmptyView()
                     }

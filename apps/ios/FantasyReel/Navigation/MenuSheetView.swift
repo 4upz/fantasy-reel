@@ -25,6 +25,7 @@ struct MenuSheetView: View {
                     case .deleteAccount: DeleteAccountView()
                     case .pushSettings: PushSettingsView()
                     case .discordBot: DiscordBotGuideScreen()
+                    case .about: AboutView()
                     case .growthDashboard: GrowthDashboardView()
                     case .sharedWishlist(let owner): SharedWishlistView(owner: owner)
                     case .league(let route):
