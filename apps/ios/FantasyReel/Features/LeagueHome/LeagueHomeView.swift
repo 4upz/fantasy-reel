@@ -45,6 +45,9 @@ struct SeasonOverviewView: View {
             }
         }
         .refreshable { await store.refresh() }
+        // The action banners ease in from the top of their slot (M6), and the
+        // page makes room for them in the same motion.
+        .frAnimation(.change, value: [store.trades.needingResponse.count, store.bids.outbidCount])
     }
 }
 
@@ -77,7 +80,6 @@ private struct OverviewContent: View {
             case .movies:
                 myMovies(team)
                 if layoutWidth == .compact { aroundTheLeague(team) }
-                if !snapshot.holdings.isEmpty { TMDbAttribution() }
             }
         } else if part == .summary {
             FRCard {
@@ -137,17 +139,19 @@ private struct OverviewContent: View {
                     Button {
                         router.push(.movie(holding.tmdbID))
                     } label: {
-                        MovieRow(
-                            title: holding.title,
-                            meta: SeasonFormat.releaseMeta(
-                                holding.releaseDate, rt: holding.combinedScore,
-                                suffix: holding.source == .pickup ? "Pickup" : nil
-                            ),
-                            posterURL: holding.posterURL,
-                            points: holding.fantasyPoints,
-                            preRelease: holding.isPreReleaseScore(),
-                            showsChevron: true
-                        )
+                        ScoreReveal(id: holding.holdingID.rawValue, points: holding.fantasyPoints) { points in
+                            MovieRow(
+                                title: holding.title,
+                                meta: SeasonFormat.releaseMeta(
+                                    holding.releaseDate, rt: holding.combinedScore,
+                                    suffix: holding.source == .pickup ? "Pickup" : nil
+                                ),
+                                posterURL: holding.posterURL,
+                                points: points,
+                                preRelease: holding.isPreReleaseScore(),
+                                showsChevron: true
+                            )
+                        }
                     }
                     .buttonStyle(.frRow)
                 }
@@ -171,6 +175,7 @@ private struct TeamCard: View {
 
     @Environment(LeagueSeasonStore.self) private var store
     @Environment(ShellRouter.self) private var router
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.leagueSelection) private var selection
 
     var body: some View {
@@ -205,7 +210,20 @@ private struct TeamCard: View {
                     }
                 }
                 FRHairline()
-                StatColumns(stats)
+                // Rank, points and budget roll when they change (M2).
+                // At accessibility sizes the columns are too narrow for a word
+                // like "Budget", so each stat takes its own row.
+                Group {
+                    if dynamicTypeSize.isAccessibilitySize {
+                        VStack(alignment: .leading, spacing: 12) {
+                            ForEach(stats) { StatColumns([$0]) }
+                        }
+                    } else {
+                        StatColumns(stats)
+                    }
+                }
+                .frNumericTransition(value: team.totalPoints)
+                .frAnimation(.change, value: stats.map(\.value))
             }
         }
         .accessibilityElement(children: .contain)
@@ -339,7 +357,7 @@ private struct AroundTheLeague: View {
                 }
                 if releases.count > Self.collapsedCount {
                     Button {
-                        withAnimation { showsAll.toggle() }
+                        frWithAnimation(.change) { showsAll.toggle() }
                     } label: {
                         Text(showsAll ? "Show less" : "Show all \(releases.count) releases")
                             .frFont(.label)
@@ -366,23 +384,40 @@ private struct AroundTheLeague: View {
 }
 
 /// Alerts that need the person: trade offers awaiting their answer and bids
-/// they've been outbid on.
+/// they've been outbid on. The page animates them in (`SeasonOverviewView`).
 private struct OverviewBanners: View {
     @Environment(LeagueSeasonStore.self) private var store
     @Environment(ShellRouter.self) private var router
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         let offers = store.trades.needingResponse.count
+        tradeBanner(offers)
+        outbidBanner(store.bids.outbidCount)
+    }
+
+    /// Beside a long title at accessibility sizes, "Review" would break mid-word.
+    private var actionPlacement: InlineBanner.ActionPlacement {
+        dynamicTypeSize.isAccessibilitySize ? .below : .trailing
+    }
+
+    @ViewBuilder
+    private func tradeBanner(_ offers: Int) -> some View {
         if offers > 0 {
             InlineBanner(
                 tone: .info,
                 title: offers == 1 ? "1 trade needs your response" : "\(offers) trades need your response",
                 systemImage: "arrow.left.arrow.right",
                 actionTitle: "Review",
+                actionPlacement: actionPlacement,
                 action: { router.select(.trades) }
             )
+            .frTransition(.move(edge: .top).combined(with: .opacity))
         }
-        let outbid = store.bids.outbidCount
+    }
+
+    @ViewBuilder
+    private func outbidBanner(_ outbid: Int) -> some View {
         if outbid > 0 {
             InlineBanner(
                 tone: .warning,
@@ -390,8 +425,10 @@ private struct OverviewBanners: View {
                 message: "Raise your bid before the cutoff to stay in the race.",
                 systemImage: "tag.fill",
                 actionTitle: "Review",
+                actionPlacement: actionPlacement,
                 action: { router.select(.bids) }
             )
+            .frTransition(.move(edge: .top).combined(with: .opacity))
         }
     }
 }

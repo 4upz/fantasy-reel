@@ -115,6 +115,7 @@ private struct PickupMoviePicker: View {
             }
             .padding(.horizontal, FRMetrics.pageMargin)
             .padding(.bottom, 24)
+            .frReadableColumn()
         }
         .navigationTitle(counterPhase ? "Counter a Bid" : "Place a Bid")
         // Projected scores (Beta) for what's listed, in one batch.
@@ -231,7 +232,6 @@ private struct PickupMoviePicker: View {
                     .buttonStyle(.frRow)
                 }
             }
-            TMDbAttribution()
         }
     }
 
@@ -315,7 +315,6 @@ private struct CounterpickMoviePicker: View {
                                 }
                             }
                         }
-                        TMDbAttribution()
                     },
                     empty: {
                         EmptyStateView(
@@ -328,6 +327,7 @@ private struct CounterpickMoviePicker: View {
             }
             .padding(.horizontal, FRMetrics.pageMargin)
             .padding(.bottom, 24)
+            .frReadableColumn()
         }
         .navigationTitle("Counterpick Bid")
         .task { await load() }
@@ -382,6 +382,11 @@ private struct BidAmountForm: View {
     @Environment(\.projectionStore) private var projections
     @State private var amount = 0
     @State private var didSetAmount = false
+    /// Each change of the amount by the person (stepper, quick buttons), for
+    /// the step and limit haptics; setting it on open doesn't count.
+    @State private var amountStep = AmountStep()
+    /// Counts bids this sheet placed, for the success haptic.
+    @State private var placedCount = 0
     @State private var dropID: HoldingID?
     @State private var submit = AsyncAction()
     /// A refusal or warning that isn't an error from the request itself.
@@ -436,6 +441,7 @@ private struct BidAmountForm: View {
             }
             .padding(.horizontal, FRMetrics.pageMargin)
             .padding(.bottom, 24)
+            .frReadableColumn()
         }
         .navigationTitle(title)
         .navigationBarBackButtonHidden()
@@ -456,7 +462,9 @@ private struct BidAmountForm: View {
             if newValue != BidAmountRule.initialAmount(highBid: highBid) { router.sheetHasUnsavedInput = true }
         }
         .onChange(of: dropID) { router.sheetHasUnsavedInput = true }
-        .announcesError(submit.errorMessage)
+        .announcesFailure(submit.errorMessage)
+        .frHaptic(trigger: amountStep) { _, step in step.atLimit ? .limitReached : .amountStepped }
+        .frHaptic(.bidSubmitted, trigger: placedCount)
         .onChange(of: notice) { _, newValue in
             if let newValue { Announcer.announce(newValue) }
         }
@@ -518,10 +526,14 @@ private struct BidAmountForm: View {
                     Text(SeasonFormat.budget(amount))
                         .frFont(.numberHero)
                         .foregroundStyle(Color.frGold)
-                        .contentTransition(.numericText(value: Double(amount)))
+                        .frNumericTransition(value: Double(amount))
+                        .frAnimation(.feedback, value: amount)
                         .accessibilityHidden(true)
                 }
-                Stepper("Bid amount", value: $amount, in: 0...max(maxAmount, 0))
+                Stepper("Bid amount", value: Binding(
+                    get: { amount },
+                    set: { step(to: $0, max: maxAmount) }
+                ), in: 0...max(maxAmount, 0))
                     .labelsHidden()
                     .accessibilityValue("\(amount) dollars")
                 // One row when it fits; two columns at large text sizes.
@@ -554,12 +566,21 @@ private struct BidAmountForm: View {
 
     @ViewBuilder
     private func quickButtons(min minAmount: Int, max maxAmount: Int) -> some View {
-        quickButton("+$1") { amount = Swift.min(amount + 1, maxAmount) }
-        quickButton("+$5") { amount = Swift.min(amount + 5, maxAmount) }
+        quickButton("+$1") { step(to: amount + 1, max: maxAmount) }
+        quickButton("+$5") { step(to: amount + 5, max: maxAmount) }
         if highBid != nil {
-            quickButton("High + $1") { amount = Swift.min(minAmount, maxAmount) }
+            quickButton("High + $1") { step(to: minAmount, max: maxAmount) }
         }
-        quickButton("Max \(SeasonFormat.budget(maxAmount))") { amount = maxAmount }
+        quickButton("Max \(SeasonFormat.budget(maxAmount))") { step(to: maxAmount, max: maxAmount) }
+    }
+
+    /// Sets an amount the person chose, capped at what they can bid. Landing
+    /// on the cap (their budget or the league's limit) knocks instead of
+    /// ticking.
+    private func step(to newAmount: Int, max maxAmount: Int) {
+        let capped = Swift.max(Swift.min(newAmount, maxAmount), 0)
+        amountStep = AmountStep(count: amountStep.count + 1, atLimit: capped == maxAmount && newAmount >= maxAmount)
+        amount = capped
     }
 
     private func quickButton(_ title: String, action: @escaping () -> Void) -> some View {
@@ -716,6 +737,8 @@ private struct BidAmountForm: View {
                 router.sheetHasUnsavedInput = false
                 return
             }
+            placedCount += 1
+            bids.confirm("\(isCounterpick ? "Counterpick bid" : "Bid") of \(SeasonFormat.budget(amount)) placed on \(subject.title)")
             if isCounterpick {
                 Announcer.announce("Counterpick bid of \(SeasonFormat.budget(amount)) placed on \(subject.title)")
             } else if let dropHolding {
@@ -727,4 +750,11 @@ private struct BidAmountForm: View {
             router.dismissSheet()
         }
     }
+}
+
+/// One change of the bid amount by the person: `atLimit` when it landed on
+/// the most they can bid.
+private struct AmountStep: Equatable {
+    var count = 0
+    var atLimit = false
 }

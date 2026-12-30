@@ -79,6 +79,8 @@ enum ShellSheet: Identifiable, Hashable {
     case proposeTrade(TeamID?)
     /// Counter an offer sent to my team (F-13).
     case counterTrade(TradeOfferID)
+    /// Accept, veto, approve or extend an offer (F-13).
+    case tradeAction(TradeOfferID, TradeActionSheet)
     /// Place, raise or counter a pickup or counterpick bid (F-12).
     case placeBid(BidTarget)
     /// How a team's projected finish adds up (Beta, F-19).

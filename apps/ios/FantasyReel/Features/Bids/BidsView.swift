@@ -23,40 +23,51 @@ struct BidsView: View {
     @Environment(LeagueSeasonStore.self) private var season
     @Environment(ShellRouter.self) private var router
     @State private var section: Section = .active
+    /// The page shows its two columns side by side (iPhone Duo open).
+    @State private var wide = false
 
     private var bids: BidsStore { season.bids }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: FRMetrics.sectionSpacing) {
-                ScreenHeader("Bids", eyebrow: season.season.name)
+        // Side by side (iPhone Duo open): active bids on the left, settled
+        // rounds on the right, so the Active / History switch goes away.
+        // Otherwise, stacked or compact, the switch picks one.
+        FRPage {
+            ScreenHeader("Bids", eyebrow: season.season.name)
+            if !wide {
                 FRSegmentedControl("Bids view", selection: $section, options: [.active, .history]) { option in
                     option == .active ? "Active" : "History"
                 }
-                switch section {
-                case .active:
-                    LoadStateView(
-                        bids.state,
-                        loadingLabel: "Loading active bids…",
-                        retry: { Task { await bids.refresh() } },
-                        content: { snapshot in ActiveBidsContent(snapshot: snapshot) },
-                        empty: { EmptyView() }
-                    )
-                case .history:
-                    BidHistoryContent()
-                }
             }
-            .padding(.horizontal, FRMetrics.pageMargin)
-            .padding(.bottom, 24)
+            if wide || section == .active {
+                LoadStateView(
+                    bids.state,
+                    loadingLabel: "Loading active bids…",
+                    retry: { Task { await bids.refresh() } },
+                    content: { snapshot in ActiveBidsContent(snapshot: snapshot) },
+                    empty: { EmptyView() }
+                )
+            } else {
+                BidHistoryContent()
+            }
+        } trailing: {
+            if wide {
+                SectionHeader("History")
+                // One illustration per screen: the active column keeps its art.
+                BidHistoryContent(showsArt: false)
+            }
         }
-        .background(Color.frBackground)
+        .onPageSplitChange { wide = $0 }
         .bottomActionBar(isPresented: bids.state.value != nil) {
             if let snapshot = bids.state.value { BidActions(snapshot: snapshot) }
         }
         .refreshable {
             await bids.refresh()
-            if section == .history { await bids.loadHistory() }
+            if wide || section == .history { await bids.loadHistory() }
         }
+        .frAnimation(.change, value: bids.confirmation?.id)
+        .frHaptic(.bidSubmitted, trigger: bids.cancelledCount)
+        .onDisappear { bids.clearConfirmation() }
     }
 }
 
@@ -81,6 +92,9 @@ private struct ActiveBidsContent: View {
         let leadingPickups = myPickups.filter { $0.status == .active }
         let leadingCounterpicks = myCounterpicks.filter { $0.status == .active }
 
+        if let confirmation = bids.confirmation, confirmation.isFresh {
+            ConfirmationBanner(confirmation: confirmation) { bids.clearConfirmation(confirmation.id) }
+        }
         BudgetCard(snapshot: snapshot)
         if let message = bids.cancelling.errorMessage {
             InlineBanner(tone: .error, title: message)
@@ -132,12 +146,11 @@ private struct ActiveBidsContent: View {
                 message: "Place a bid on upcoming movies to add them to your roster."
                     + (season.season.biddingCounterpickSlots > 0
                         ? " Or place a counterpick bid to bet against opponent movies."
-                        : " Movies are awarded to the highest bidder when bidding closes."),
-                systemImage: "tag"
-            )
+                        : " Movies are awarded to the highest bidder when bidding closes.")
+            ) { settled in
+                MarqueeArt(.bids, settled: settled)
+            }
         }
-
-        if !snapshot.pickupBids.isEmpty || !snapshot.counterpickBids.isEmpty { TMDbAttribution() }
     }
 
     private func canReorder(_ pickups: Int, _ counterpicks: Int) -> Bool {
@@ -166,9 +179,12 @@ private struct BudgetCard: View {
                 HStack(alignment: .firstTextBaseline) {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            // The budget rolls when it changes (M2).
                             Text(budget.map(SeasonFormat.budget) ?? "—")
                                 .frFont(.numberHero)
                                 .foregroundStyle(Color.frText)
+                                .frNumericTransition(value: Double(budget ?? 0))
+                                .frAnimation(.change, value: budget)
                             Text("available")
                                 .frFont(.meta)
                                 .foregroundStyle(Color.frTextSecondary)

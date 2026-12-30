@@ -4,6 +4,9 @@ import SwiftUI
 /// Settled bidding rounds, newest first: who won each movie, for how much,
 /// and who else bid (F-12 History). Five rounds at a time.
 struct BidHistoryContent: View {
+    /// False beside another column that may show its own empty-state art.
+    var showsArt = true
+
     @Environment(LeagueSeasonStore.self) private var season
     @State private var visibleRounds = 5
 
@@ -26,17 +29,20 @@ struct BidHistoryContent: View {
                     Button("Show earlier rounds") { visibleRounds += 5 }
                         .buttonStyle(.fr(.secondary, size: .medium, fullWidth: true))
                 }
-                TMDbAttribution()
             },
             empty: {
-                EmptyStateView(
-                    title: "No results yet",
-                    message: "Bids settle once a week. After the next round processes, this is where you'll see who won each movie, what they paid, and who they outbid.",
-                    systemImage: "clock.arrow.circlepath"
-                )
+                let title = "No results yet"
+                let message = "Bids settle once a week. After the next round processes, this is where you'll see who won each movie, what they paid, and who they outbid."
+                if showsArt {
+                    EmptyStateView(title: title, message: message) { settled in
+                        MarqueeArt(.bids, settled: settled)
+                    }
+                } else {
+                    EmptyStateView(title: title, message: message, systemImage: "clock.arrow.circlepath")
+                }
             }
         )
-        .task { await bids.loadHistory() }
+        .task { await bids.loadHistoryIfNeeded() }
     }
 }
 

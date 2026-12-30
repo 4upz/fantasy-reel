@@ -10,24 +10,20 @@ struct StandingsView: View {
     @Environment(LeagueSeasonStore.self) private var store
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: FRMetrics.sectionSpacing) {
-                ScreenHeader(
-                    "Standings",
-                    eyebrow: "\(store.season.name) · \(String(store.season.seasonYear)) Season"
-                )
-                LoadStateView(
-                    store.state,
-                    loadingLabel: "Loading standings…",
-                    retry: { Task { await store.refresh() } },
-                    content: { snapshot in StandingsContent(snapshot: snapshot) },
-                    empty: { EmptyView() }
-                )
-            }
-            .padding(.horizontal, FRMetrics.pageMargin)
-            .padding(.bottom, 24)
+        // One column even when wide: a ranked table reads top to bottom.
+        FRPage {
+            ScreenHeader(
+                "Standings",
+                eyebrow: "\(store.season.name) · \(String(store.season.seasonYear)) Season"
+            )
+            LoadStateView(
+                store.state,
+                loadingLabel: "Loading standings…",
+                retry: { Task { await store.refresh() } },
+                content: { snapshot in StandingsContent(snapshot: snapshot) },
+                empty: { EmptyView() }
+            )
         }
-        .background(Color.frBackground)
         .refreshable { await store.refresh() }
     }
 }
@@ -40,6 +36,11 @@ private struct StandingsContent: View {
     let snapshot: LeagueSeasonStore.Snapshot
 
     @Environment(LeagueSeasonStore.self) private var store
+    @Environment(\.frArrivalLog) private var arrivalLog
+    /// My rank when I last looked at this season's standings, read once per
+    /// visit (`FRArrivalLog`: opening a team and coming back is the same
+    /// visit); "▲ 2" shows beside my row when I've climbed since (M5).
+    @State private var rankAtLastVisit: Int?
 
     var body: some View {
         let season = store.season
@@ -103,14 +104,42 @@ private struct StandingsContent: View {
         } else {
             FRRowGroup(separatorInset: 108) {
                 ForEach(rows) { row in
-                    StandingRowView(row: row)
+                    StandingRowView(row: row, climbed: row.userID == store.userID ? climbed : nil)
                 }
             }
+            // Rows slide to their new places and totals roll (M5, M2).
+            .frAnimation(.change, value: rows.map { "\($0.teamID.rawValue):\($0.rank):\($0.totalPoints)" })
+            .onAppear {
+                rankAtLastVisit = StandingsRankMemory.rankBeforeVisit(
+                    key: rankKey, log: arrivalLog ?? .shared
+                )
+                remember(myRank)
+            }
+            .onChange(of: myRank) { _, rank in remember(rank) }
             Text("Points count from each movie's release day. Tied teams share a rank.")
                 .frFont(.caption)
                 .foregroundStyle(Color.frTextSecondary)
                 .padding(.horizontal, 16)
         }
+    }
+
+    private var myRank: Int? {
+        store.season.isCompleted ? nil : store.standings.first { $0.userID == store.userID }?.rank
+    }
+
+    /// Places climbed since the last visit, when I've climbed.
+    private var climbed: Int? {
+        guard let rankAtLastVisit, let myRank, myRank < rankAtLastVisit else { return nil }
+        return rankAtLastVisit - myRank
+    }
+
+    private var rankKey: String {
+        "fr.standingsRank.\(store.userID.rawValue).\(store.season.id.rawValue)"
+    }
+
+    private func remember(_ rank: Int?) {
+        guard let rank else { return }
+        UserDefaults.standard.set(rank, forKey: rankKey)
     }
 
     private func summaryLine(_ summary: StandingsSummary, completed: Bool) -> String {
@@ -122,6 +151,8 @@ private struct StandingsContent: View {
 /// One ranked team: rank, avatar, name, owner (or crown), points.
 private struct StandingRowView: View {
     let row: FinalStandingRow
+    /// Places my team climbed since I last looked, shown as "▲ 2".
+    var climbed: Int?
 
     @Environment(LeagueSeasonStore.self) private var store
     @Environment(ShellRouter.self) private var router
@@ -164,8 +195,15 @@ private struct StandingRowView: View {
                 }
             } trailing: {
                 HStack(spacing: 8) {
+                    if let climbed {
+                        Text("▲ \(climbed)")
+                            .frFont(.captionStrong)
+                            .foregroundStyle(Color.frSuccess)
+                            .fixedSize()
+                    }
                     if isMe { FRBadge("You", tone: .gold) }
                     TrailingValue(FantasyPoints.whole(row.totalPoints), tone: row.totalPoints < 0 ? .negative : .neutral)
+                        .frNumericTransition(value: row.totalPoints)
                 }
             }
             .background(isMe ? Color.frGoldTint : Color.clear)
@@ -189,6 +227,7 @@ private struct StandingRowView: View {
             owner,
         ]
         if isMe { parts.append("your team") }
+        if let climbed { parts.append("up \(climbed) \(climbed == 1 ? "place" : "places") since you last looked") }
         if let crown { parts.append("\(String(crown)) champion") }
         parts.append("\(FantasyPoints.whole(row.totalPoints)) points")
         return parts.joined(separator: ", ")
@@ -232,39 +271,38 @@ struct TeamDetailView: View {
     @Environment(ShellRouter.self) private var router
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: FRMetrics.sectionSpacing) {
-                if let team = store.team(teamID) {
-                    content(team)
-                } else if store.snapshot == nil {
-                    LoadStateView(
-                        store.state,
-                        loadingLabel: "Loading team…",
-                        retry: { Task { await store.refresh() } },
-                        content: { _ in EmptyView() },
-                        empty: { EmptyView() }
-                    )
-                } else {
-                    EmptyStateView(title: "Team not found", message: "This team is no longer in the season.", systemImage: "person.2")
-                }
+        // Wide: the team card on the left, its movies on the right.
+        FRPage {
+            if let team = store.team(teamID) {
+                header(team)
+            } else if store.snapshot == nil {
+                LoadStateView(
+                    store.state,
+                    loadingLabel: "Loading team…",
+                    retry: { Task { await store.refresh() } },
+                    content: { _ in EmptyView() },
+                    empty: { EmptyView() }
+                )
+            } else {
+                EmptyStateView(title: "Team not found", message: "This team is no longer in the season.", systemImage: "person.2")
             }
-            .padding(.horizontal, FRMetrics.pageMargin)
-            .padding(.bottom, 24)
+        } trailing: {
+            if let team = store.team(teamID) {
+                movies(team)
+            }
         }
-        .background(Color.frBackground)
         .navigationTitle(store.team(teamID)?.team.name ?? "Team")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await store.refresh() }
     }
 
     @ViewBuilder
-    private func content(_ team: SeasonTeam) -> some View {
+    private func movies(_ team: SeasonTeam) -> some View {
         let holdings = store.holdings(of: team.id)
         let drafted = holdings.filter { $0.source == .draft }
         let pickups = holdings.filter { $0.source != .draft }
         let counterpicks = store.counterpicks(by: team.id)
 
-        header(team)
         if holdings.isEmpty, counterpicks.isEmpty {
             EmptyRowsCard(message: "No movies drafted yet")
         } else {
@@ -288,7 +326,6 @@ struct TeamDetailView: View {
                     .foregroundStyle(Color.frTextSecondary)
                     .padding(.horizontal, 16)
             }
-            TMDbAttribution()
         }
     }
 
@@ -299,16 +336,18 @@ struct TeamDetailView: View {
                 Button {
                     router.push(.movie(holding.tmdbID))
                 } label: {
-                    MovieRow(
-                        title: holding.title,
-                        meta: SeasonFormat.rosterMeta(holding),
-                        posterURL: holding.posterURL,
-                        points: holding.fantasyPoints,
-                        preRelease: holding.isPreReleaseScore(),
-                        showsChevron: true,
-                        accessory: projection?.view,
-                        accessoryLabel: projection?.spokenLabel
-                    )
+                    ScoreReveal(id: holding.holdingID.rawValue, points: holding.fantasyPoints) { points in
+                        MovieRow(
+                            title: holding.title,
+                            meta: SeasonFormat.rosterMeta(holding),
+                            posterURL: holding.posterURL,
+                            points: points,
+                            preRelease: holding.isPreReleaseScore(),
+                            showsChevron: true,
+                            accessory: projection?.view,
+                            accessoryLabel: projection?.spokenLabel
+                        )
+                    }
                 }
                 .buttonStyle(.frRow)
             }
@@ -366,5 +405,21 @@ struct TeamDetailView: View {
             ))
         }
         return items
+    }
+}
+
+/// The rank I had before this visit to a season's standings, per stored key.
+/// It is read from storage on the visit's first appearance only, so a later
+/// appearance in the same visit (back from a team) still compares with it,
+/// after `remember` has already stored the current rank.
+@MainActor
+private enum StandingsRankMemory {
+    private static var rankBefore: [String: Int] = [:]
+
+    static func rankBeforeVisit(key: String, log: FRArrivalLog) -> Int? {
+        if log.claim("standings-rank:\(key)") {
+            rankBefore[key] = UserDefaults.standard.object(forKey: key) as? Int
+        }
+        return rankBefore[key]
     }
 }

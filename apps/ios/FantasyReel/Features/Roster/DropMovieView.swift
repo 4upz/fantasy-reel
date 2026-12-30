@@ -11,13 +11,15 @@ struct DropMovieView: View {
     @Environment(LeagueSeasonStore.self) private var store
     @Environment(ShellRouter.self) private var router
     @State private var action = AsyncAction()
+    /// Counts this sheet's drops, for the success haptic.
+    @State private var droppedCount = 0
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: FRMetrics.sectionSpacing) {
                 if let holding {
                     content(holding)
-                } else {
+                } else if droppedCount == 0 {
                     EmptyStateView(
                         title: "Movie not on your roster",
                         message: "It may already have been dropped or traded.",
@@ -27,6 +29,7 @@ struct DropMovieView: View {
             }
             .padding(.horizontal, FRMetrics.pageMargin)
             .padding(.bottom, 24)
+            .frReadableColumn()
         }
         .background(Color.frSheetBackground)
         .navigationTitle("Drop Movie")
@@ -36,7 +39,8 @@ struct DropMovieView: View {
                 Button("Close", systemImage: "xmark") { router.dismissSheet() }
             }
         }
-        .announcesError(action.errorMessage)
+        .announcesFailure(action.errorMessage)
+        .frHaptic(.movieDropped, trigger: droppedCount)
     }
 
     private var holding: TeamHolding? {
@@ -129,6 +133,7 @@ struct DropMovieView: View {
             Button {
                 action.run {
                     try await store.drop(holding)
+                    droppedCount += 1
                     router.dismissSheet()
                 }
             } label: {

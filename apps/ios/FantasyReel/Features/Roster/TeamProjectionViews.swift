@@ -156,11 +156,11 @@ struct TeamProjectionView: View {
                     .foregroundStyle(Color.frTextSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 16)
-                TMDbAttribution()
             }
             .padding(.horizontal, FRMetrics.pageMargin)
             .padding(.top, 8)
             .padding(.bottom, 24)
+            .frReadableColumn()
         }
         .toolbar {
             ToolbarItem(placement: .principal) {

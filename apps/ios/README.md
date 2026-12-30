@@ -177,8 +177,9 @@ join link with no code) stays in the browser.
 - Every feature screen beyond sign-in and the shell (see the folder table in
   ARCHITECTURE.md for which thread owns which).
 - TMDb attribution ("This product uses the TMDb API but is not endorsed or
-  certified by TMDb.", with TMDb's logo) goes on the screens that show movie
-  data, as the web does; the sign-in screens show none.
+  certified by TMDb.", with TMDb's logo) goes only on movie search: the
+  Search tab and Place Bid's movie search (Arik, 2026-12-30). League, roster,
+  bid, trade and standings screens show none.
 
 ## Release checklist (before the first TestFlight build)
 
