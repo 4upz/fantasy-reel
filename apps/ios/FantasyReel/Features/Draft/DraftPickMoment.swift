@@ -180,8 +180,10 @@ struct DraftPickMomentReader<Content: View>: View {
 
 extension DraftRoomModel {
     /// Drafts `movie` at your open turn with the pick moment: it answers at
-    /// once, shows the slot saving, and lands the pick once it's saved (after
-    /// `onSaved`, which closes the sheet). A refused pick drops back.
+    /// once, shows the slot saving, and lands the pick once it's saved and on
+    /// the board. `onSaved` (closing the sheet) runs alongside the board's
+    /// read, so the landing waits for whichever is slower, not both in turn.
+    /// A refused pick drops back.
     func draftWithMoment(
         _ movie: MovieSearchResult,
         fromSheet: Bool,
@@ -193,11 +195,10 @@ extension DraftRoomModel {
             tmdbID: movie.tmdbID, overallPick: target, title: movie.title,
             posterURL: movie.posterURL, fromSheet: fromSheet, reduceMotion: reduceMotion
         )
-        guard await submit(.movie(movie.tmdbID), title: movie.title) else {
+        guard await submit(.movie(movie.tmdbID), title: movie.title, whileRefreshing: onSaved) else {
             pickMoment.failed()
             return
         }
-        await onSaved()
         pickMoment.saved()
     }
 }
