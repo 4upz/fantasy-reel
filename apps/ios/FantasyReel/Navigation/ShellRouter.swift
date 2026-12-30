@@ -40,6 +40,8 @@ enum MenuRoute: Hashable {
     case pushSettings
     /// The Discord bot setup guide, from Account (F-17).
     case discordBot
+    /// About Fantasy Reel and its acknowledgements, from Account.
+    case about
     /// App administrators only (F-18); linked from Account.
     case growthDashboard
     /// A league-mate's shared wishlist (F-07).

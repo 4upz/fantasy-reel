@@ -5,7 +5,7 @@ import SwiftUI
 
 /// Account (mockup v2 "Account", F-03, F-02, L-01, L-02, D-11): profile photo
 /// and name, appearance, password, connected accounts, the Season recaps
-/// email, help and legal, support requests, Log Out and Delete Account.
+/// email, help, About and legal, support requests, Log Out and Delete Account.
 ///
 /// Pushed inside the menu sheet; its edit screens push on the same stack, so
 /// nothing here opens a second sheet. The photo menu's system pickers (Photos,
@@ -378,6 +378,10 @@ private struct AccountContent: View {
             .buttonStyle(.frRow)
             NavigationLink(value: MenuRoute.discordBot) {
                 SettingsRow("Discord Bot")
+            }
+            .buttonStyle(.frRow)
+            NavigationLink(value: MenuRoute.about) {
+                SettingsRow("About")
             }
             .buttonStyle(.frRow)
             Link(destination: SupportLinks.email) {
