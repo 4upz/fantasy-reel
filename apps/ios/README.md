@@ -129,7 +129,8 @@ mode, as `duo-outer-*.png`, in a second job on its own Mac, which then makes the
 commit, so a slow Duo capture can't time out the build. The commit only adds
 or updates the PNGs it captured; anything else in `docs/screenshots/` (such as
 hand-captured inner-screen sets) is kept, and a scene you remove needs its PNG
-deleted by hand. To refresh screenshots
+deleted by hand. Give hand captures names CI doesn't use (a folder of their own,
+or a prefix like `duo-inner-`), or the next labelled run overwrites them. To refresh screenshots
 later, remove the label and add it again. You can also run the workflow by hand
 from the Actions tab (artifacts only, no commit). To capture them yourself,
 boot an iPhone Duo simulator, build the app for it, and run from `apps/ios`:
