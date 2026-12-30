@@ -40,6 +40,9 @@ struct WishlistView: View {
         .listStyle(.plain)
         .listSectionSpacing(FRMetrics.sectionSpacing)
         .scrollContentBackground(.hidden)
+        // A List can't sit in an FRPage; on a wide page it takes the same
+        // reading width, centered (apps/ios/ARCHITECTURE.md, "Wide layouts").
+        .frReadableListContent()
         .background(Color.frBackground)
         .environment(\.defaultMinListRowHeight, 0)
         .navigationTitle("Wishlist")
@@ -62,7 +65,9 @@ struct WishlistView: View {
         .task(id: selection?.season.id) {
             if let selection { await research.load(selection) }
         }
-        .animation(.default, value: wishlist.failure)
+        .frAnimation(.change, value: wishlist.failure)
+        // A removed movie's row collapses; an added one opens in place.
+        .frAnimation(.change, value: wishlist.count)
     }
 
     @ViewBuilder
@@ -87,7 +92,7 @@ struct WishlistView: View {
                 EmptyStateView(
                     title: "Your wishlist is empty",
                     message: "Bookmark movies from search or a movie's page to keep track of ones you'd like to draft or bid on.",
-                    systemImage: "bookmark"
+                    illustration: { MarqueeArt(.wishlist, settled: $0) }
                 ) {
                     Button("Find Movies") { router.open(.movies, directory: directory) }
                         .buttonStyle(.fr(.primary, size: .medium, fullWidth: false))
@@ -147,7 +152,7 @@ struct WishlistView: View {
                 .accessibilityValue(sort.title)
                 .padding(.top, 12)
             }
-            .listRowInsets(EdgeInsets(top: 0, leading: FRMetrics.pageMargin, bottom: 4, trailing: FRMetrics.pageMargin))
+            .sectionHeaderInsets()
         }
         // Plain rows, not a section footer: a plain List paints footers with
         // a bar background.
@@ -233,7 +238,7 @@ private struct SharedWishlistsSection: View {
                 EmptyStateView(
                     title: "No shared wishlists yet",
                     message: "When league-mates in \(selection?.season.name ?? "this league") share their wishlists, they show up here.",
-                    systemImage: "person.2"
+                    illustration: { MarqueeArt(.wishlist, settled: $0) }
                 )
                 .padding(.top, 24)
                 .plainListRow()
@@ -258,7 +263,7 @@ private struct SharedWishlistsSection: View {
                     }
                 } header: {
                     SectionHeader("Shared with you", detail: "\(sharing.count)")
-                        .listRowInsets(EdgeInsets(top: 0, leading: FRMetrics.pageMargin, bottom: 4, trailing: FRMetrics.pageMargin))
+                        .sectionHeaderInsets()
                 }
                 if mates.count > sharing.count {
                     let hidden = mates.count - sharing.count
@@ -304,51 +309,46 @@ struct SharedWishlistView: View {
     @Environment(LeagueResearchStore.self) private var research
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: FRMetrics.sectionSpacing) {
-                HStack(spacing: 12) {
-                    Avatar(name: owner.displayName, imageURL: owner.avatarURL, size: .large)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(owner.displayName)
-                            .frFont(.panelTitle)
-                            .foregroundStyle(Color.frText)
-                            .accessibilityAddTraits(.isHeader)
-                        if let movies = state.value {
-                            Text(overlapText(movies))
-                                .frFont(.meta)
-                                .foregroundStyle(Color.frTextSecondary)
-                        }
-                    }
-                }
-                .padding(.top, 8)
-                WishlistFailureBanner()
-                LoadStateView(
-                    state,
-                    loadingLabel: "Loading wishlist…",
-                    emptyTitle: "Nothing here yet",
-                    emptyMessage: "\(owner.displayName) hasn't added any movies.",
-                    emptySystemImage: "bookmark",
-                    retry: { Task { await load() } }
-                ) { movies in
-                    VStack(spacing: FRMetrics.sectionSpacing) {
-                        LazyRowGroup(items: movies) { movie in
-                            ResearchMovieRow(
-                                title: movie.title,
-                                posterURL: movie.posterURL,
-                                detail: wishlist.contains(movie.tmdbID) ? "Also on yours" : nil,
-                                status: directory.selection.map { research.holdings(in: $0.season.id).status(of: movie.tmdbID) },
-                                candidate: WishlistCandidate(movie)
-                            )
-                        }
-                        TMDbAttribution()
+        FRPage {
+            HStack(spacing: 12) {
+                Avatar(name: owner.displayName, imageURL: owner.avatarURL, size: .large)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(owner.displayName)
+                        .frFont(.panelTitle)
+                        .foregroundStyle(Color.frText)
+                        .accessibilityAddTraits(.isHeader)
+                    if let movies = state.value {
+                        Text(overlapText(movies))
+                            .frFont(.meta)
+                            .foregroundStyle(Color.frTextSecondary)
                     }
                 }
             }
-            .padding(.horizontal, FRMetrics.pageMargin)
-            .padding(.bottom, 24)
-            .animation(.default, value: wishlist.failure)
+            .padding(.top, 8)
+            WishlistFailureBanner()
+            LoadStateView(
+                state,
+                loadingLabel: "Loading wishlist…",
+                emptyTitle: "Nothing here yet",
+                emptyMessage: "\(owner.displayName) hasn't added any movies.",
+                emptySystemImage: "bookmark",
+                retry: { Task { await load() } }
+            ) { movies in
+                VStack(spacing: FRMetrics.sectionSpacing) {
+                    LazyRowGroup(items: movies) { movie in
+                        ResearchMovieRow(
+                            title: movie.title,
+                            posterURL: movie.posterURL,
+                            detail: wishlist.contains(movie.tmdbID) ? "Also on yours" : nil,
+                            status: directory.selection.map { research.holdings(in: $0.season.id).status(of: movie.tmdbID) },
+                            candidate: WishlistCandidate(movie)
+                        )
+                    }
+                    TMDbAttribution()
+                }
+            }
         }
-        .background(Color.frBackground)
+        .frAnimation(.change, value: wishlist.failure)
         .navigationTitle("\(owner.displayName)'s Wishlist")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await load() }
@@ -375,7 +375,22 @@ struct SharedWishlistView: View {
 
 // MARK: - List styling
 
+/// A section header's row insets: the page margin, plus the reading-column
+/// margin on a wide page (plain List headers ignore content margins).
+private struct SectionHeaderInsets: ViewModifier {
+    @Environment(\.frScrollContentMargin) private var columnMargin
+
+    func body(content: Content) -> some View {
+        let side = FRMetrics.pageMargin + columnMargin
+        content.listRowInsets(EdgeInsets(top: 0, leading: side, bottom: 4, trailing: side))
+    }
+}
+
 private extension View {
+    func sectionHeaderInsets() -> some View {
+        modifier(SectionHeaderInsets())
+    }
+
     /// A full-width list row with no background or separator (controls,
     /// banners, empty states between the grouped rows).
     func plainListRow() -> some View {

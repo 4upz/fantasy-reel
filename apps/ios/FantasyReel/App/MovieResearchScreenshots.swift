@@ -8,9 +8,14 @@ import SwiftUI
 struct MovieResearchScreenshotView: View {
     let scene: ScreenshotScene
 
-    @State private var fixture = MovieResearchFixture()
+    @State private var fixture: MovieResearchFixture
     @State private var isReady = false
     @State private var detailPath: [LeagueRoute] = [.movie(MovieResearchFixture.streetFighter)]
+
+    init(scene: ScreenshotScene) {
+        self.scene = scene
+        _fixture = State(initialValue: MovieResearchFixture(emptyWishlist: scene == .wishlistEmpty))
+    }
 
     var body: some View {
         Group {
@@ -48,7 +53,7 @@ struct MovieResearchScreenshotView: View {
                 MovieSearchView(isSearchTabRoot: true)
                     .navigationDestination(for: LeagueRoute.self) { LeagueDestinationView(route: $0) }
             }
-        case .wishlist:
+        case .wishlist, .wishlistEmpty:
             stack { WishlistView() }
         case .sharedWishlists:
             stack { WishlistView(initialMode: .league) }
@@ -78,7 +83,9 @@ final class MovieResearchFixture {
     let research: LeagueResearchStore
     let history = MovieSearchHistory()
 
-    init() {
+    /// - Parameter emptyWishlist: Alice has saved nothing (the empty
+    ///   wishlist's illustration); league-mates keep theirs.
+    init(emptyWishlist: Bool = false) {
         let now = Date()
         let leagueID: LeagueID = "l-popcorn"
         let season = League(
@@ -185,7 +192,7 @@ final class MovieResearchFixture {
                 histories: [Self.streetFighter: franchise],
                 projections: .enabled(modelVersion: 3, projections: [Self.streetFighter: projection])
             ),
-            wishlists: InMemoryWishlistRepository(rows: wishlists, sharing: [Self.alice, "u-bob", "u-carol"]),
+            wishlists: InMemoryWishlistRepository(rows: emptyWishlist ? wishlists.filter { $0.userID != Self.alice } : wishlists, sharing: [Self.alice, "u-bob", "u-carol"]),
             leagueMovies: InMemoryLeagueMovieRepository(
                 holdings: holdings,
                 movies: [Movie(id: "m-1001", tmdbID: Self.streetFighter, title: "Street Fighter", releaseDate: date("2026-11-20"), combinedScore: 74, fantasyPoints: 14)]

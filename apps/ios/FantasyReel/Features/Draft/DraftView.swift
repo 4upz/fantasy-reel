@@ -63,42 +63,38 @@ struct DraftRoomContent: View {
         case .idle, .loading:
             LoadingView(label: "Loading the draft…")
         case .failed(let message):
-            ScrollView {
-                VStack(spacing: FRMetrics.sectionSpacing) {
-                    DraftHeader(model: model)
-                    ErrorStateView(title: "Draft didn't load", message: message, layout: .card) {
-                        Task { await model.refresh() }
-                    }
+            FRPage {
+                DraftHeader(model: model)
+                ErrorStateView(title: "Draft didn't load", message: message, layout: .card) {
+                    Task { await model.refresh() }
                 }
-                .padding(.horizontal, FRMetrics.pageMargin)
             }
         case .empty:
             EmptyView()
         case .loaded(let snapshot):
-            ScrollView {
-                VStack(spacing: FRMetrics.sectionSpacing) {
-                    DraftHeader(model: model)
-                    DraftConnectionNotice(model: model)
-                    // Before the draft only: mid-draft it would push the board down.
-                    if snapshot.league.status == .setup { PushPromptCard() }
-                    switch snapshot.league.status {
-                    case .setup:
-                        DraftSetupSection(model: model, snapshot: snapshot)
-                    case .drafting:
-                        LiveDraftSection(model: model, snapshot: snapshot)
-                    case .counterpicking:
-                        CounterpickRoundSection(model: model, snapshot: snapshot)
-                    case .active, .completed, .unknown:
-                        DraftRecordSection(snapshot: snapshot, userID: model.userID)
-                    }
+            // One reading-width column on a wide page too; the board and
+            // picker side by side is Duo thread 2A.
+            FRPage {
+                DraftHeader(model: model)
+                DraftConnectionNotice(model: model)
+                // Before the draft only: mid-draft it would push the board down.
+                if snapshot.league.status == .setup { PushPromptCard() }
+                switch snapshot.league.status {
+                case .setup:
+                    DraftSetupSection(model: model, snapshot: snapshot)
+                case .drafting:
+                    LiveDraftSection(model: model, snapshot: snapshot)
+                case .counterpicking:
+                    CounterpickRoundSection(model: model, snapshot: snapshot)
+                case .active, .completed, .unknown:
+                    DraftRecordSection(snapshot: snapshot, userID: model.userID)
                 }
-                .padding(.horizontal, FRMetrics.pageMargin)
-                .padding(.bottom, 24)
             }
             .refreshable { await model.refresh() }
-            .sensoryFeedback(.success, trigger: model.savedPickCount)
+            .frHaptic(.pickSaved, trigger: model.savedPickCount)
+            .frHaptic(.leagueMilestone, trigger: model.startedDraftCount)
             // A light tap when this user goes on the clock.
-            .sensoryFeedback(.impact(weight: .light), trigger: model.myTurn?.overallPick) { _, new in new != nil }
+            .frHaptic(.yourTurn, trigger: model.myTurn?.overallPick) { _, new in new != nil }
         }
     }
 }
@@ -330,13 +326,9 @@ struct DraftResultsView: View {
     var body: some View {
         Group {
             if let model, let snapshot = model.snapshot {
-                ScrollView {
-                    VStack(spacing: FRMetrics.sectionSpacing) {
-                        DraftBoardList(snapshot: snapshot, userID: model.userID)
-                        TMDbAttribution()
-                    }
-                    .padding(.horizontal, FRMetrics.pageMargin)
-                    .padding(.bottom, 24)
+                FRPage {
+                    DraftBoardList(snapshot: snapshot, userID: model.userID)
+                    TMDbAttribution()
                 }
                 .refreshable { await model.refresh() }
             } else if let message = model?.state.errorMessage {

@@ -55,19 +55,27 @@ nonisolated enum MarqueeIllustration: String, CaseIterable, Sendable {
 struct MarqueeArt: View {
     let illustration: MarqueeIllustration
     var width: CGFloat?
+    var settled: Bool
 
-    init(_ illustration: MarqueeIllustration, width: CGFloat? = nil) {
+    /// - Parameter settled: `false` draws the arriving state of M9: each
+    ///   layer lower and fainter than the one behind it, so animating to
+    ///   `true` (through `FRArrival` or an empty state's `illustration:
+    ///   { settled in … }`) builds the piece back to front.
+    init(_ illustration: MarqueeIllustration, width: CGFloat? = nil, settled: Bool = true) {
         self.illustration = illustration
         self.width = width
+        self.settled = settled
     }
 
     var body: some View {
         let width = width ?? illustration.width
         ZStack {
-            ForEach(illustration.layers, id: \.self) { layer in
+            ForEach(Array(illustration.layers.enumerated()), id: \.element) { index, layer in
                 Image(layer)
                     .resizable()
                     .scaledToFit()
+                    .offset(y: settled ? 0 : CGFloat(8 + 6 * index))
+                    .opacity(settled ? 1 : 0)
             }
         }
         .frame(width: width, height: width / MarqueeIllustration.aspectRatio)

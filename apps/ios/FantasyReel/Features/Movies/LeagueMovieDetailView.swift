@@ -47,47 +47,44 @@ private struct MovieDetailScreen: View {
 
     var body: some View {
         LoadStateView(model.state, loadingLabel: "Loading movie…", emptyTitle: "Movie not found", retry: reload) { details in
-            ScrollView {
-                VStack(alignment: .leading, spacing: FRMetrics.sectionSpacing) {
-                    MovieHeader(details: details)
-                    WishlistFailureBanner(tmdbIDs: [model.tmdbID])
-                    if let error = model.leagueError {
-                        InlineBanner(tone: .warning, title: "Some details are missing", message: error, actionTitle: "Retry", action: reload)
-                    }
-                    ScoreCard(
-                        // Our row's date is what the server's release gate uses.
-                        releaseDate: model.holding?.releaseDate ?? model.movie?.releaseDate ?? details.releaseDate,
-                        movie: model.movie,
-                        holding: model.holding,
-                        season: selection?.season
-                    )
-                    if let selection {
-                        OwnershipSection(selection: selection, holding: model.holding, isUnknown: model.holdingUnknown, myTeamID: myTeamID)
-                        LeagueMovieActions(context: LeagueMovieContext(
-                            selection: selection,
-                            details: details,
-                            holding: model.holding,
-                            movie: model.movie,
-                            myTeamID: myTeamID,
-                            reload: { await model.load(league: selection.season) }
-                        ))
-                    }
-                    // The server serves none once a released movie is scored.
-                    if let projection = model.projection {
-                        ProjectionCard(projection: projection)
-                    }
-                    FranchiseSection(
-                        history: model.franchise,
-                        error: model.franchiseError,
-                        doublePointsOver90: selection?.season.doublePointsOver90 ?? false
-                    )
-                    AboutSection(details: details)
-                    TMDbAttribution()
+            // A detail page reads top to bottom: one reading-width column.
+            FRPage {
+                MovieHeader(details: details)
+                WishlistFailureBanner(tmdbIDs: [model.tmdbID])
+                if let error = model.leagueError {
+                    InlineBanner(tone: .warning, title: "Some details are missing", message: error, actionTitle: "Retry", action: reload)
                 }
-                .padding(.horizontal, FRMetrics.pageMargin)
-                .padding(.bottom, 24)
-                .animation(.default, value: wishlist.failure)
+                ScoreCard(
+                    // Our row's date is what the server's release gate uses.
+                    releaseDate: model.holding?.releaseDate ?? model.movie?.releaseDate ?? details.releaseDate,
+                    movie: model.movie,
+                    holding: model.holding,
+                    season: selection?.season
+                )
+                if let selection {
+                    OwnershipSection(selection: selection, holding: model.holding, isUnknown: model.holdingUnknown, myTeamID: myTeamID)
+                    LeagueMovieActions(context: LeagueMovieContext(
+                        selection: selection,
+                        details: details,
+                        holding: model.holding,
+                        movie: model.movie,
+                        myTeamID: myTeamID,
+                        reload: { await model.load(league: selection.season) }
+                    ))
+                }
+                // The server serves none once a released movie is scored.
+                if let projection = model.projection {
+                    ProjectionCard(projection: projection)
+                }
+                FranchiseSection(
+                    history: model.franchise,
+                    error: model.franchiseError,
+                    doublePointsOver90: selection?.season.doublePointsOver90 ?? false
+                )
+                AboutSection(details: details)
+                TMDbAttribution()
             }
+            .frAnimation(.change, value: wishlist.failure)
             .onScrollGeometryChange(for: Bool.self) { geometry in
                 geometry.contentOffset.y + geometry.contentInsets.top > Self.headerHeight
             } action: { _, scrolledPast in
@@ -492,10 +489,9 @@ private struct AboutSection: View {
                         .accessibilityElement(children: .combine)
                     }
                 }
-                .padding(.horizontal, FRMetrics.pageMargin)
             }
             .scrollIndicators(.hidden)
-            .padding(.horizontal, -FRMetrics.pageMargin)
+            .frCarouselBleed()
         }
         if let imdb = details.imdbURL {
             FRRowGroup(separatorInset: FRMetrics.plainSeparatorInset) {
