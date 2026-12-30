@@ -107,44 +107,46 @@ private struct DraftRoomLayout: View {
 
     var body: some View {
         let moment = model.pickMoment
-        Group {
-            if isSideBySide {
-                sideBySide
-            } else {
-                page
+        arrangement
+            .onPageSplitChange { pageSplits = $0 }
+            // The pane shows what the sheet did (one picker model), so the sheet goes.
+            .onChange(of: isSideBySide, initial: true) { _, beside in
+                if beside, case .draftMoviePicker = router.sheet { router.dismissSheet() }
             }
-        }
-        .onPageSplitChange { pageSplits = $0 }
-        // The pane shows what the sheet did (one picker model), so the sheet goes.
-        .onChange(of: isSideBySide, initial: true) { _, beside in
-            if beside, case .draftMoviePicker = router.sheet { router.dismissSheet() }
-        }
-        .environment(\.draftPickMoment, moment)
-        .overlayPreferenceValue(FRTravelAnchors.self) { anchors in
-            DraftPickTravelOverlay(moment: moment, anchors: anchors)
-        }
-        // A tap anywhere during the moment ends it; the tap still goes through.
-        .simultaneousGesture(TapGesture().onEnded { moment.cutShort() })
+            .environment(\.draftPickMoment, moment)
+            .overlayPreferenceValue(FRTravelAnchors.self) { anchors in
+                DraftPickTravelOverlay(moment: moment, anchors: anchors)
+            }
+            // A tap anywhere during the moment ends it; the tap still goes through.
+            .simultaneousGesture(TapGesture().onEnded { moment.cutShort() })
     }
 
+    /// The page sits in the same container whether or not the pane is beside
+    /// it; only the pane comes and goes. Swapping containers would rebuild the
+    /// page's scroll view, so folding or unfolding the Duo would throw the
+    /// board back to the top.
     @ViewBuilder
-    private var sideBySide: some View {
-        let pane = DraftMoviePickerView(room: model, presentation: .pane)
+    private var arrangement: some View {
         if #available(iOS 27.1, *) {
             // Apple's two-part layout: it respects the fold. Never inside a
-            // scroll view; each part scrolls itself.
+            // scroll view; each part scrolls itself. An empty secondary still
+            // keeps its share, so with no pane the page claims all of it.
             ArrangementView {
-                page
+                page.splitArrangementLayoutRatio(isSideBySide ? nil : 1)
             } secondary: {
-                pane
+                if isSideBySide { pane }
             }
             .arrangementViewStyle(.split.axes(.horizontal))
         } else {
             HStack(spacing: 0) {
                 page
-                pane
+                if isSideBySide { pane }
             }
         }
+    }
+
+    private var pane: some View {
+        DraftMoviePickerView(room: model, presentation: .pane)
     }
 
     private var page: some View {

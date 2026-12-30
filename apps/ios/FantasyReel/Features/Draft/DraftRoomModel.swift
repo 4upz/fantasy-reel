@@ -264,9 +264,9 @@ final class DraftRoomModel {
 
     /// Draft a TMDb movie, or counterpick an opponent's movie, at the open
     /// turn. Returns true once the pick is saved (or found saved).
-    @discardableResult
     /// `whileRefreshing` runs once the pick is saved, alongside the read that
     /// puts it on the board (the picker sheet closes then, not after the read).
+    @discardableResult
     func submit(
         _ selection: DraftSelection,
         title: String,
