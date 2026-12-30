@@ -189,7 +189,9 @@ jobs:
           if-no-files-found: error
 
       # With the ios-screenshots label on a PR from this repo, commit smaller
-      # copies to the PR branch so the description can show them. Pushes made
+      # copies to the PR branch so the description can show them. Files it
+      # didn't capture are left alone, so a scene removed from
+      # ScreenshotScenes.swift needs its PNG deleted by hand. Pushes made
       # with GITHUB_TOKEN don't start another run.
       - name: Commit screenshots to the PR branch
         if: >-
@@ -205,15 +207,20 @@ jobs:
             echo "::error::Not committing: these screenshots stayed blank: $BLANK"
             exit 1
           fi
-          DEST=docs/screenshots
-          rm -rf "$DEST" && mkdir -p "$DEST"
-          for f in build/screenshots/*.png build/duo/*.png; do
-            sips --resampleWidth 600 "$f" --out "$DEST/$(basename "$f")" >/dev/null
-          done
+          # Check out the branch first so the copies land on its own files
+          # (build/ is ignored, so the checkout leaves the captures alone).
           git config user.name "github-actions[bot]"
           git config user.email "41898+github-actions[bot]@users.noreply.github.com"
           git fetch --depth=1 origin "$HEAD_REF"
           git checkout -B "$HEAD_REF" "origin/$HEAD_REF"
+          # Only add or update the scenes this run captured. Anything else in
+          # docs/screenshots (hand-captured Duo inner-screen sets, recordings)
+          # was committed from a Mac and must survive the capture.
+          DEST=docs/screenshots
+          mkdir -p "$DEST"
+          for f in build/screenshots/*.png build/duo/*.png; do
+            sips --resampleWidth 600 "$f" --out "$DEST/$(basename "$f")" >/dev/null
+          done
           git add "$DEST"
           if git diff --cached --quiet; then echo "Screenshots unchanged"; exit 0; fi
           git commit -m "iOS: update PR screenshots"
