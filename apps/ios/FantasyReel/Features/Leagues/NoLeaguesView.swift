@@ -11,36 +11,35 @@ struct NoLeaguesView: View {
     @State private var hasInvitations = false
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: FRMetrics.sectionSpacing) {
-                ScreenHeader("Leagues")
-                PendingInvitationsSection(hasInvitations: $hasInvitations)
-                EmptyStateView(
-                    title: "You're not in a league yet",
-                    message: "Start one with friends, or join with the code your commissioner shared.",
-                    systemImage: "film.stack"
-                ) {
-                    Button("Create League") { router.present(.createLeague) }
-                        .buttonStyle(.fr(hasInvitations ? .secondary : .primary))
-                    Button("Join with Code") { router.present(.joinLeague(.manual)) }
-                        .buttonStyle(.frSecondary)
+        FRPage {
+            ScreenHeader("Leagues")
+            PendingInvitationsSection(hasInvitations: $hasInvitations)
+            EmptyStateView(
+                title: "You're not in a league yet",
+                message: "Start one with friends, or join with the code your commissioner shared.",
+                illustration: { settled in
+                    MarqueeArt(.entrance)
+                        .offset(y: settled ? 0 : 12)
+                        .opacity(settled ? 1 : 0)
                 }
-                FRRowGroup(separatorInset: FRMetrics.plainSeparatorInset) {
-                    // How to Play lives in the menu sheet's stack, not in
-                    // LeagueRoute, so open the menu there.
-                    Button {
-                        router.presentMenu(.howToPlay)
-                    } label: {
-                        HowScoringWorksRow()
-                    }
-                    .buttonStyle(.frRow)
-                }
-                .padding(.top, 12)
+            ) {
+                Button("Create League") { router.present(.createLeague) }
+                    .buttonStyle(.fr(hasInvitations ? .secondary : .primary))
+                Button("Join with Code") { router.present(.joinLeague(.manual)) }
+                    .buttonStyle(.frSecondary)
             }
-            .padding(.horizontal, FRMetrics.pageMargin)
-            .padding(.bottom, 24)
+            FRRowGroup(separatorInset: FRMetrics.plainSeparatorInset) {
+                // How to Play lives in the menu sheet's stack, not in
+                // LeagueRoute, so open the menu there.
+                Button {
+                    router.presentMenu(.howToPlay)
+                } label: {
+                    HowScoringWorksRow()
+                }
+                .buttonStyle(.frRow)
+            }
+            .padding(.top, 12)
         }
-        .background(Color.frBackground)
     }
 }
 

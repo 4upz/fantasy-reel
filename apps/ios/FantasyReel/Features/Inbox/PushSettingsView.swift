@@ -67,17 +67,12 @@ private struct PushSettingsContent: View {
     private var push: PushCenter { environment.push }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                ScreenHeader("Push Notifications")
-                    .padding(.bottom, 4)
-                permission
-                categories
-            }
-            .padding(.horizontal, FRMetrics.pageMargin)
-            .padding(.bottom, 32)
+        FRPage(spacing: 16) {
+            ScreenHeader("Push Notifications")
+                .padding(.bottom, 4)
+            permission
+            categories
         }
-        .background(Color.frBackground)
         .navigationTitle("Push Notifications")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -90,7 +85,7 @@ private struct PushSettingsContent: View {
             await model.load()
         }
         .refreshable { await model.load() }
-        .announcesError(model.save.errorMessage)
+        .announcesFailure(model.save.errorMessage)
     }
 
     // MARK: Permission

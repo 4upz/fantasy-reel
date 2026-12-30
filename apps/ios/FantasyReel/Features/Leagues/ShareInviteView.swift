@@ -10,27 +10,22 @@ struct ShareInviteView: View {
     @Environment(\.leagueSelection) private var selection
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: FRMetrics.sectionSpacing) {
-                if let selection, selection.isOwner {
-                    ScreenHeader(
-                        "Invite Players",
-                        eyebrow: "\(selection.season.name) · \(String(selection.season.seasonYear)) Season"
-                    )
-                    LeagueInviteTools(season: selection.season)
-                } else {
-                    EmptyStateView(
-                        title: "Only the commissioner can invite players",
-                        message: "Ask your commissioner for the league's join code.",
-                        systemImage: "person.badge.plus"
-                    )
-                    .padding(.top, 32)
-                }
+        FRPage {
+            if let selection, selection.isOwner {
+                ScreenHeader(
+                    "Invite Players",
+                    eyebrow: "\(selection.season.name) · \(String(selection.season.seasonYear)) Season"
+                )
+                LeagueInviteTools(season: selection.season)
+            } else {
+                EmptyStateView(
+                    title: "Only the commissioner can invite players",
+                    message: "Ask your commissioner for the league's join code.",
+                    systemImage: "person.badge.plus"
+                )
+                .padding(.top, 32)
             }
-            .padding(.horizontal, FRMetrics.pageMargin)
-            .padding(.bottom, 24)
         }
-        .background(Color.frBackground)
         .headerScreenTitle("Invite Players")
     }
 }
@@ -91,6 +86,8 @@ struct JoinCodeCard: View {
     @State private var generate = AsyncAction()
     @State private var confirmsRegenerate = false
     @State private var copiedCode: String?
+    /// Counts copies, so each one plays the copied haptic.
+    @State private var copyCount = 0
 
     init(season: League) {
         self.season = season
@@ -127,7 +124,7 @@ struct JoinCodeCard: View {
         } message: {
             Text("The current code will stop working immediately. Anyone who already has the old link won't be able to use it.")
         }
-        .announcesError(generate.errorMessage)
+        .announcesFailure(generate.errorMessage)
     }
 
     static let regenerateHint = "Regenerating replaces the link and code. The old ones stop working."
@@ -230,11 +227,13 @@ struct JoinCodeCard: View {
         Button {
             UIPasteboard.general.string = code
             copiedCode = code
+            copyCount += 1
             Announcer.announce("Code copied")
         } label: {
             Text(copiedCode == code ? "Copied" : "Copy")
         }
         .buttonStyle(.fr(.neutral, size: .medium))
+        .frHaptic(.copied, trigger: copyCount)
         .accessibilityLabel(copiedCode == code ? "Join code copied" : "Copy join code")
     }
 
@@ -319,6 +318,8 @@ private struct LeagueInvitationsList: View {
     @State private var action = AsyncAction()
     @State private var busyID: InvitationID?
     @State private var notice: String?
+    /// Counts copied invite links, so each one plays the copied haptic.
+    @State private var copyCount = 0
     @State private var pendingCancel: LeagueInvitation?
 
     var body: some View {
@@ -385,7 +386,8 @@ private struct LeagueInvitationsList: View {
         } message: { invitation in
             Text("\(invitation.recipient) won't be able to join with this invitation.")
         }
-        .announcesError(action.errorMessage)
+        .announcesFailure(action.errorMessage)
+        .frHaptic(.copied, trigger: copyCount)
     }
 
     private var invitations: [LeagueInvitation] { state.value ?? [] }
@@ -435,6 +437,7 @@ private struct LeagueInvitationsList: View {
         UIPasteboard.general.string = url.absoluteString
         action.clearError()
         notice = "Invite link copied"
+        copyCount += 1
         Announcer.announce("Invite link copied")
     }
 

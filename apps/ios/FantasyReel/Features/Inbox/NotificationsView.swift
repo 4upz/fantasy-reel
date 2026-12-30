@@ -13,16 +13,11 @@ struct NotificationsView: View {
     @State private var markAll = AsyncAction()
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: FRMetrics.sectionSpacing) {
-                ScreenHeader("Notifications", eyebrow: inbox.unreadCount > 0 ? "\(inbox.unreadCount) unread" : nil)
-                    .padding(.bottom, 4)
-                content
-            }
-            .padding(.horizontal, FRMetrics.pageMargin)
-            .padding(.bottom, 32)
+        FRPage {
+            ScreenHeader("Notifications", eyebrow: inbox.unreadCount > 0 ? "\(inbox.unreadCount) unread" : nil)
+                .padding(.bottom, 4)
+            content
         }
-        .background(Color.frBackground)
         .navigationTitle("Notifications")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -60,7 +55,11 @@ struct NotificationsView: View {
             EmptyStateView(
                 title: "No notifications yet",
                 message: "Your picks, scores, bids, trades and season news land here.",
-                systemImage: "bell"
+                illustration: { settled in
+                    MarqueeArt(.notifications)
+                        .offset(y: settled ? 0 : 12)
+                        .opacity(settled ? 1 : 0)
+                }
             )
             .padding(.top, 24)
         } else {
@@ -153,8 +152,11 @@ private struct NotificationRow: View {
                     .frame(width: 8, height: 8)
                     .offset(x: 8, y: 26)
                     .accessibilityHidden(true)
+                    .transition(.opacity)
             }
         }
+        // Opening one fades its dot out rather than snapping it away.
+        .frAnimation(.change, value: notification.isUnread)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText(spokenTime: time.spoken))

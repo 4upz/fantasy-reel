@@ -34,20 +34,15 @@ struct DeleteAccountView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: FRMetrics.sectionSpacing) {
-                ScreenHeader("Delete Account")
-                    .padding(.bottom, 4)
-                if blocker == .reauth {
-                    reauth
-                } else {
-                    form
-                }
+        FRPage {
+            ScreenHeader("Delete Account")
+                .padding(.bottom, 4)
+            if blocker == .reauth {
+                reauth
+            } else {
+                form
             }
-            .padding(.horizontal, FRMetrics.pageMargin)
-            .padding(.bottom, 24)
         }
-        .background(Color.frBackground)
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle("Delete Account")
         .navigationBarTitleDisplayMode(.inline)
@@ -66,7 +61,7 @@ struct DeleteAccountView: View {
                 }
             }
         }
-        .announcesError(delete.errorMessage ?? signInAgain.errorMessage)
+        .announcesFailure(delete.errorMessage ?? signInAgain.errorMessage)
         .reportsUnsavedInput(!confirmation.isEmpty)
         .interactiveDismissDisabled(delete.isRunning)
         .navigationBarBackButtonHidden(delete.isRunning)
