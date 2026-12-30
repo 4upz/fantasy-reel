@@ -161,8 +161,9 @@ width). Plan and measurements: `docs/IOS-DUO-PLAN.md`.
   It owns the `ScrollView`, the 16pt margin, section spacing, bottom padding and
   background, so screens don't. Put `.refreshable`, `.toolbar` and
   `.bottomActionBar` on the `FRPage`.
-  - `FRPage { … }`: one column. Compact width: today's layout. Regular width:
-    centered and capped at `FRMetrics.readableWidth` (640pt). Use it for forms,
+  - `FRPage { … }`: one column, centered and capped at
+    `FRMetrics.readableWidth` (640pt) in every size class (no phone reaches
+    it, so compact phones get today's layout). Use it for forms,
     settings, detail pages and anything read top to bottom.
   - `FRPage { leading } trailing: { trailing }`: two equal columns at regular
     width, for pages made of independent cards (League Home is the reference).
@@ -170,9 +171,18 @@ width). Plan and measurements: `docs/IOS-DUO-PLAN.md`.
     Put the screen header in `leading`. If the compact order must differ from
     "all of leading, then all of trailing", read `\.frLayoutWidth` and move the
     section (League Home moves "Around the league").
+- **Whether the columns are side by side right now** is `\.frColumnsSplit`
+  (two-column pages only). It is false when a regular-width page is too narrow
+  for two columns and stacks them (Split View, a sheet). Read it rather than
+  repeating the 320pt rule.
 - **Decide from `\.frLayoutWidth`** (`.compact` / `.regular`, set by `FRPage`
   from the horizontal size class), never from the device, screen size,
   orientation or `UIScreen`. Outside an `FRPage`, read `\.horizontalSizeClass`.
+- The Duo's open screen is regular width both ways up (951 × 669 pt book
+  pose, 669 × 951 pt upright). Upright is too narrow for two columns, so
+  two-column pages stack (`\.frColumnsSplit` is false). While the device
+  turns the size class briefly reads compact; don't start work on that change.
+  `FRPage` caps its single column at `readableWidth` in every size class.
 - No fixed widths tied to a screen. Caps (`readableWidth`, `actionBarWidth`)
   and the column minimum are the only width constants; add new ones to
   `FRMetrics` next to them.
