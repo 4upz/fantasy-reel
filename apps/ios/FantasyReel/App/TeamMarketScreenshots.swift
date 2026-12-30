@@ -298,9 +298,9 @@ final class TeamMarketFixture {
         await season.load()
         await environment.push.refreshAuthorization()
         router.seasonStore = season
-        // Point the tab stacks at the season, as the shell does, so a tapped
-        // row pushes onto the tab on screen.
-        router.showSeason(season.season.id, defaultTab: .home)
+        // As the signed-in root does, so pushes from the scene land on the
+        // selected tab's stack instead of the no-league one.
+        router.showSeason(directory.selectedSeasonID, defaultTab: directory.selection?.defaultTab ?? .home)
         // Let the season's projection request answer before the capture.
         var waits = 0
         while season.projections.status == .unknown, waits < 20 {
