@@ -384,9 +384,12 @@ struct ChampionBanner: View {
                         .background(Color.frGold, in: Circle())
                         .accessibilityHidden(true)
                 } else {
-                    ChampionArt(arriving: arriving, reduceMotion: reduceMotion)
-                        .animation(reduceMotion ? FRMotion.fade : FRMotion.moment.animation, value: arriving)
-                        .id(cutShort)
+                    ChampionArt(
+                        arriving: arriving,
+                        reduceMotion: reduceMotion,
+                        animation: reduceMotion ? FRMotion.fade : FRMotion.moment.animation
+                    )
+                    .id(cutShort)
                 }
                 Text(eyebrow)
                     .frFont(.overline)

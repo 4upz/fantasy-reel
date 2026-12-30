@@ -49,13 +49,19 @@ struct ChampionRevealKey: Equatable {
 
 /// The I7 Marquee piece behind the champion: sunburst, winning card, stars.
 ///
-/// Arriving, the sunburst is drawn small at its base, the card is smaller and grows up from the base, and
-/// the stars are small; animating to settled opens the rays out, lifts the
-/// card into place and pops the stars. With Reduce Motion on, the arriving
-/// state only hides the layers, so the reveal is a cross-fade.
+/// Arriving, each layer is hidden and drawn small about the sunburst's base
+/// (the stars about their own center); animating to settled opens the rays
+/// out, grows the card up from the base and pops the stars. With Reduce Motion
+/// on, the arriving state only hides the layers, so the reveal is a
+/// cross-fade.
+///
+/// `animation` applies to those scale and opacity changes only, never to the
+/// art's position: a layout shift in the same update (the screen settling as
+/// it opens) must not slide the art over the label below it.
 struct ChampionArt: View {
     var arriving = false
     var reduceMotion = false
+    var animation: Animation?
 
     /// The sunburst's center on the 240 × 132 canvas (120, 127): the shared
     /// baseline in `generate.mjs`.
@@ -67,24 +73,25 @@ struct ChampionArt: View {
         let layers = MarqueeIllustration.champion.layers
         let width = MarqueeIllustration.champion.width
         ZStack {
-            layer(layers[0])
-                // Scale only: rotating about the base would swing rays below
-                // it, over the label underneath.
-                .scaleEffect(moves ? 0.3 : 1, anchor: Self.rayOrigin)
-            layer(layers[1])
-                .scaleEffect(moves ? 0.8 : 1, anchor: Self.rayOrigin)
-            layer(layers[2])
-                .scaleEffect(moves ? 0.4 : 1)
+            // Scale only: rotating about the base would swing rays below it,
+            // over the label underneath.
+            layer(layers[0], scale: 0.3, anchor: Self.rayOrigin)
+            layer(layers[1], scale: 0.8, anchor: Self.rayOrigin)
+            layer(layers[2], scale: 0.4, anchor: .center)
         }
         .frame(width: width, height: width / MarqueeIllustration.aspectRatio)
         .accessibilityHidden(true)
     }
 
-    private func layer(_ name: String) -> some View {
+    private func layer(_ name: String, scale: CGFloat, anchor: UnitPoint) -> some View {
         Image(name)
             .resizable()
             .scaledToFit()
-            .opacity(arriving ? 0 : 1)
+            .animation(animation) { content in
+                content
+                    .scaleEffect(moves ? scale : 1, anchor: anchor)
+                    .opacity(arriving ? 0 : 1)
+            }
     }
 }
 
