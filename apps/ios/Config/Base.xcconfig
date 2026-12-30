@@ -2,9 +2,13 @@
 // this file, then Local.xcconfig (gitignored) so you can override anything below
 // without touching tracked files. Start from Local.example.xcconfig.
 
-// Bundle identifier. The final value (and the Apple Developer team) is an owner
-// decision (requirements §11); change it here once it is chosen.
+// Bundle identifier, registered as an App ID in the Fantasy Reel Apple
+// Developer team (Sign in with Apple, Push, Time Sensitive, Associated Domains).
 FR_BUNDLE_IDENTIFIER = com.fantasyreel.ios
+
+// The Apple Developer team that signs device, TestFlight and App Store builds.
+// A team ID isn't secret. Override it in Local.xcconfig to sign with your own.
+DEVELOPMENT_TEAM = TQC372U58U
 
 // Custom URL scheme for sign-in callbacks (OAuth and email links come back to
 // fantasyreel://auth/callback). Supabase must list that URL as an allowed redirect.
@@ -26,4 +30,4 @@ CODE_SIGN_ENTITLEMENTS = Config/FantasyReel.entitlements
 // Discord" link in league settings and the bot guide (the web's
 // NEXT_PUBLIC_DISCORD_CLIENT_ID).
 // Empty hides the button, as on the web.
-FR_DISCORD_CLIENT_ID =
+FR_DISCORD_CLIENT_ID = 1462948505789399080

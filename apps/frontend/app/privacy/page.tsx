@@ -15,8 +15,9 @@ const SECTIONS: LegalSection[] = [
       <ul>
         <li>
           <strong>Account information:</strong> your email, account ID, display name, profile image, sign-in
-          details, and preferences. Google or Discord sign-in shares basic profile information with us, but not
-          your password. Your initial display name may come from your provider or email address.
+          details, and preferences. Google, Discord or Apple sign-in shares basic profile information with us, but
+          not your password. If you use Apple&apos;s Hide My Email, we receive a private address that forwards to
+          you. Your initial display name may come from your provider or email address.
         </li>
         <li>
           <strong>Game information:</strong> leagues, teams, uploaded images, picks, bids, trades and messages,
@@ -90,8 +91,10 @@ const SECTIONS: LegalSection[] = [
           our iPhone app.
         </p>
         <p>
-          Google and Discord process information when you use their sign-in or connected features, under their
-          own policies. The Movie Database and MDBList supply movie information. Movie searches go to The Movie
+          Google, Discord and Apple process information when you use their sign-in or connected features, under
+          their own policies. Cloudflare Turnstile runs a security check when you sign up, log in or reset your
+          password, to block automated abuse. Cloudflare processes technical information from your browser or
+          device to do this, under its own policy. The Movie Database and MDBList supply movie information. Movie searches go to The Movie
           Database, and external image hosts receive technical request information.
         </p>
         <p>
@@ -108,7 +111,9 @@ const SECTIONS: LegalSection[] = [
       <>
         <p>
           We use cookies to keep you signed in and browser storage to remember preferences. Clearing or blocking
-          them may affect sign-in and saved settings. Vercel Analytics and Speed Insights help us understand
+          them may affect sign-in and saved settings. In our iPhone app, your sign-in session is kept in the
+          iPhone&apos;s Keychain and your preferences in the app&apos;s storage on your device; deleting the app
+          removes the preferences. Vercel Analytics and Speed Insights help us understand
           visits, feature use, and website performance.
         </p>
         <p>
@@ -234,7 +239,7 @@ export default function PrivacyPage(): React.ReactElement {
   return (
     <LegalPage
       title="Privacy policy"
-      effectiveDate="2026-10-18"
+      effectiveDate="2026-12-30"
       intro={
         <>
           <p>
