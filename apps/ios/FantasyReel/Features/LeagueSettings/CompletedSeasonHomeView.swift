@@ -418,8 +418,8 @@ struct ChampionBanner: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
         .onTapGesture {
-            // Finishing early is the only thing a tap here does.
-            if revealCount > 0 {
+            // Only while the reveal is running; afterwards a tap does nothing.
+            if countStartedAt != nil {
                 cutShort += 1
                 countStartedAt = nil
             }
