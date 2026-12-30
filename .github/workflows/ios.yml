@@ -19,10 +19,11 @@ on:
 permissions:
   contents: read
 
-# A newer push to a PR supersedes its running build. A push to main doesn't,
-# so every merge keeps the Mac it was given: hosted xcode-27 machines can take
-# a long time to come free, and GitHub drops a job it can't place after about
-# 15 minutes.
+# A newer push to a PR supersedes its running build. A push to main doesn't
+# cancel a main build that is already running, so it keeps the Mac it was
+# given: hosted xcode-27 machines can take a long time to come free, and GitHub
+# drops a job it can't place after about 15 minutes. (A main push still
+# replaces one that is only waiting, which is fine: the newest main matters.)
 concurrency:
   group: ios-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
