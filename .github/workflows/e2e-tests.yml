@@ -16,7 +16,10 @@ concurrency:
 jobs:
   e2e-tests:
     name: E2E Tests (Chromium)
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest moved to 26.04, which Playwright 1.58.1 can't
+    # install Chromium on ("does not support chromium on ubuntu26.04-x64").
+    # Move to 26.04 together with a Playwright upgrade that supports it.
+    runs-on: ubuntu-24.04
     # Database, API, and browser suites run sequentially on this fresh runner.
     timeout-minutes: 60
 
