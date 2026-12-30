@@ -83,7 +83,7 @@ struct BidPrioritiesView: View {
         }
         .onChange(of: bids.myPickupBids.map(\.id)) { _, _ in reconcile() }
         .onChange(of: bids.myCounterpickBids.map(\.id)) { _, _ in reconcile() }
-        .announcesError(save.errorMessage == nil ? nil : Self.saveFailedMessage)
+        .announcesFailure(save.errorMessage == nil ? nil : Self.saveFailedMessage)
     }
 
     // MARK: Pickups

@@ -405,7 +405,7 @@ private struct TradeReviewStep: View {
         .navigationTitle(isCounter ? "Review Counter" : "Review Offer")
         .navigationBarTitleDisplayMode(.inline)
         .interactiveDismissDisabled(submit.isRunning)
-        .announcesError(submit.errorMessage ?? expiryError)
+        .announcesFailure(submit.errorMessage ?? expiryError)
         .onChange(of: draft.expiry) { expiryError = nil }
         .frHaptic(.tradeSubmitted, trigger: sentCount)
     }

@@ -60,7 +60,7 @@ struct TradeActionSheetView: View {
         }
         .presentationDetents([.medium, .large])
         .interactiveDismissDisabled(action.isRunning)
-        .announcesError(action.errorMessage)
+        .announcesFailure(action.errorMessage)
         .frHaptic(.tradeSubmitted, trigger: acceptedCount)
         .onAppear { if openedOffer == nil { openedOffer = trades.offer(offerID) } }
     }

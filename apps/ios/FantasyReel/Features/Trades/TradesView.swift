@@ -243,7 +243,7 @@ struct TradeOfferCard: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Trade offer from \(offer.initiatorName) to \(offer.recipientName)")
-        .announcesError(action.errorMessage)
+        .announcesFailure(action.errorMessage)
     }
 
     // MARK: Parts

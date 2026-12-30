@@ -464,7 +464,7 @@ private struct BidAmountForm: View {
             if newValue != BidAmountRule.initialAmount(highBid: highBid) { router.sheetHasUnsavedInput = true }
         }
         .onChange(of: dropID) { router.sheetHasUnsavedInput = true }
-        .announcesError(submit.errorMessage)
+        .announcesFailure(submit.errorMessage)
         .frHaptic(trigger: amountStep) { _, step in step.atLimit ? .limitReached : .amountStepped }
         .frHaptic(.bidSubmitted, trigger: placedCount)
         .onChange(of: notice) { _, newValue in

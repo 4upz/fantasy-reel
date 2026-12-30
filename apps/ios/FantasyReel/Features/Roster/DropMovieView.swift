@@ -39,7 +39,7 @@ struct DropMovieView: View {
                 Button("Close", systemImage: "xmark") { router.dismissSheet() }
             }
         }
-        .announcesError(action.errorMessage)
+        .announcesFailure(action.errorMessage)
         .frHaptic(.movieDropped, trigger: droppedCount)
     }
 
