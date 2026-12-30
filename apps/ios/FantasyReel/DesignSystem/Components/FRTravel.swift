@@ -45,6 +45,6 @@ extension View {
     /// The look of something picked up to travel.
     func frLifted(_ lifted: Bool) -> some View {
         scaleEffect(lifted ? 1.08 : 1)
-            .shadow(color: .black.opacity(lifted ? 0.35 : 0), radius: 8, y: 4)
+            .shadow(color: .black.opacity(lifted ? 0.35 : 0), radius: lifted ? 8 : 0, y: lifted ? 4 : 0)
     }
 }
