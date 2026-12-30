@@ -6,8 +6,9 @@ import SwiftUI
 ///
 /// - `compact`: an ordinary iPhone, the Duo's outer display, or a narrow
 ///   slice of the inner display in Split View. Today's single-column design.
-/// - `regular`: the Duo's inner display (either way up). Content is capped at
-///   a reading width, or split into two columns of cards.
+/// - `regular`: the Duo's inner display, either way up. Content is capped at
+///   a reading width, or split into two columns of cards where they fit
+///   (the book pose; upright is too narrow, see `frColumnsSplit`).
 ///
 /// `FRPage` sets it for everything inside the page. Read it from a component
 /// that changes shape on a wide page: `@Environment(\.frLayoutWidth)`.
@@ -22,6 +23,12 @@ enum FRLayoutWidth: Sendable, Equatable {
 
 extension EnvironmentValues {
     @Entry var frLayoutWidth: FRLayoutWidth = .compact
+    /// Whether this two-column `FRPage` is showing its columns side by side
+    /// right now. False on a compact page, on a single-column page, and on a
+    /// regular-width page too narrow for two `minColumnWidth` columns (Split
+    /// View, a sheet), where the columns stack. Read it instead of repeating
+    /// the width rule, e.g. to drop a switch that only matters when stacked.
+    @Entry var frColumnsSplit = false
 }
 
 extension FRMetrics {
@@ -34,6 +41,14 @@ extension FRMetrics {
     static let columnGap: CGFloat = 16
     /// Widest the bottom action bar's buttons get together.
     static let actionBarWidth: CGFloat = 560
+
+    /// Each column's width when `width` fits two side by side, else nil. The
+    /// one copy of the rule `FRPage` splits by. Inside an `FRPage`, read
+    /// `\.frColumnsSplit` instead.
+    static func splitColumnWidth(for width: CGFloat) -> CGFloat? {
+        let column = (width - columnGap) / 2
+        return column >= minColumnWidth ? column : nil
+    }
 }
 
 /// The shared scrolling page every screen is built on (iPhone Duo plan, P2).
@@ -70,6 +85,7 @@ struct FRPage<Leading: View, Trailing: View>: View {
     private let trailing: Trailing?
 
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @State private var columnsSplit = false
 
     /// A single-column page.
     init(spacing: CGFloat = FRMetrics.sectionSpacing, @ViewBuilder content: () -> Leading) where Trailing == EmptyView {
@@ -91,6 +107,7 @@ struct FRPage<Leading: View, Trailing: View>: View {
 
     var body: some View {
         let width = FRLayoutWidth(sizeClass)
+        let canSplit = trailing != nil && width == .regular
         ScrollView {
             // One layout for every width, so opening or closing an iPhone Duo
             // moves the columns without rebuilding them: scroll position and
@@ -98,16 +115,22 @@ struct FRPage<Leading: View, Trailing: View>: View {
             FRPageLayout(
                 spacing: spacing,
                 splits: width == .regular,
-                maxSingleColumnWidth: width == .regular ? FRMetrics.readableWidth : nil
+                // Capped in every size class: no phone reaches it, and a
+                // compact reading mid-rotation on the Duo stays capped.
+                maxSingleColumnWidth: FRMetrics.readableWidth
             ) {
                 column { leading }
                 if let trailing { column { trailing } }
             }
+            .onGeometryChange(for: Bool.self) { proxy in
+                canSplit && FRMetrics.splitColumnWidth(for: proxy.size.width) != nil
+            } action: { columnsSplit = $0 }
             .padding(.horizontal, FRMetrics.pageMargin)
             .padding(.bottom, 24)
         }
         .background(Color.frBackground)
         .environment(\.frLayoutWidth, width)
+        .environment(\.frColumnsSplit, columnsSplit)
     }
 
     private func column<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
@@ -129,8 +152,7 @@ private struct FRPageLayout: Layout {
 
     private func columnWidth(_ width: CGFloat, _ count: Int) -> CGFloat? {
         guard splits, count == 2 else { return nil }
-        let column = (width - FRMetrics.columnGap) / 2
-        return column >= FRMetrics.minColumnWidth ? column : nil
+        return FRMetrics.splitColumnWidth(for: width)
     }
 
     private func stackWidth(_ width: CGFloat) -> CGFloat {

@@ -119,15 +119,19 @@ struct GlassPillLabel: View {
 
 extension View {
     /// The `.cnt` badge on a 44pt icon button: `CountBadge(size: .small)` at
-    /// top −2 / right −2 (V2Home bell). Hidden when `count` is 0. Apply to the
+    /// top −2 / right −2 (V2Home bell). Hidden when `count` is 0. Under an
+    /// animation (`.frAnimation(.change, value: count)`) the badge pops in and
+    /// out and its digits roll. Apply to the
     /// 44pt frame, not the glyph. The badge is decorative; state the count in
     /// the button's accessibility label or value.
     func iconButtonBadge(_ count: Int) -> some View {
         overlay(alignment: .topTrailing) {
             if count > 0 {
                 CountBadge(count: count, size: .small)
+                    .frNumericTransition(value: Double(count))
                     .offset(x: 2, y: -2)
                     .allowsHitTesting(false)
+                    .frTransition(.scale.combined(with: .opacity))
             }
         }
     }
