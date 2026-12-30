@@ -47,6 +47,10 @@ final class DraftMoviePickerModel {
     private(set) var hasMore = false
     private(set) var isLoadingMore = false
     private(set) var loadMoreError: String?
+    /// What the movies on screen were loaded for. The model outlives the
+    /// sheet and the pane, so reopening either shows them again instead of
+    /// starting over.
+    private(set) var loadedKey: ReloadKey?
 
     private let repository: any MovieRepository
     private let wishlist: WishlistStore
@@ -56,6 +60,14 @@ final class DraftMoviePickerModel {
     private var generation = 0
 
     static let automaticPageLimit = 3
+
+    /// What a reload depends on; any change starts over from page one.
+    struct ReloadKey: Hashable {
+        let tab: CatalogTab
+        let query: String
+        let window: MovieBrowseRequest.ReleaseWindow
+        let genres: Set<Int>
+    }
 
     init(movies: any MovieRepository, wishlist: WishlistStore, seasonYear: Int) {
         self.repository = movies
@@ -72,8 +84,25 @@ final class DraftMoviePickerModel {
         (tab == .all && window != .year ? 1 : 0) + genres.count
     }
 
+    var reloadKey: ReloadKey {
+        ReloadKey(tab: tab, query: trimmedQuery, window: window, genres: genres)
+    }
+
+    /// Loads for the current tab, search and filters unless that is what's
+    /// on screen, so reopening the sheet or pane changes nothing. Typing waits
+    /// 300 ms like the web; a first load, or one after a failure or a load
+    /// cut off when the picker went away, starts at once.
+    func reloadIfNeeded(excluding drafted: Set<TMDbID>) async {
+        guard phase != .loaded || loadedKey != reloadKey else { return }
+        if phase == .loaded, loadedKey?.query != reloadKey.query, !trimmedQuery.isEmpty {
+            do { try await Task.sleep(for: MovieSearchModel.debounce) } catch { return }
+        }
+        await reload(excluding: drafted)
+    }
+
     /// Starts over for the current tab, search and filters.
     func reload(excluding drafted: Set<TMDbID>) async {
+        loadedKey = reloadKey
         generation += 1
         let current = generation
         movies = []

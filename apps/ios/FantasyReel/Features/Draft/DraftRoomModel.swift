@@ -44,6 +44,12 @@ final class DraftRoomModel {
     /// Owner phase calls and draft-order edits, each double-tap protected.
     let phaseAction = AsyncAction()
     let orderAction = AsyncAction()
+    /// The movie picker's catalog, owned once per room so the sheet and the
+    /// side-by-side pane share one query, tab, filters and results (nil in
+    /// Draft Results, which has no picker).
+    let picker: DraftMoviePickerModel?
+    /// Your own pick from Pick to the ring on the board.
+    let pickMoment = DraftPickMoment()
 
     private let leagues: any LeagueRepository
     private let lifecycle: any LeagueLifecycleRepository
@@ -67,9 +73,11 @@ final class DraftRoomModel {
         leagues: any LeagueRepository,
         lifecycle: any LeagueLifecycleRepository,
         draft: any DraftRepository,
-        changeFeed: ChangeFeed?
+        changeFeed: ChangeFeed?,
+        picker: DraftMoviePickerModel? = nil
     ) {
         self.selection = selection
+        self.picker = picker
         self.leagueID = selection.season.id
         self.userID = selection.userID
         self.leagues = leagues

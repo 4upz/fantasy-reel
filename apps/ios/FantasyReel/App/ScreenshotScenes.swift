@@ -44,6 +44,9 @@ enum ScreenshotScene: String, CaseIterable {
     case draftOffline
     case draftPickerProjected
     case draftCounterpickProjected
+    case draftPickSaving
+    case draftPickLanded
+    case draftPickPlay
     case leagueHome
     case leagueHomePushPrompt
     case roster
@@ -174,6 +177,12 @@ private struct AuthScreenshotView: View {
                 DraftPreviewScreen(.picker, projected: true)
             case .draftCounterpickProjected:
                 DraftPreviewScreen(.counterpick, projected: true)
+            case .draftPickSaving:
+                DraftPreviewScreen(.saving)
+            case .draftPickLanded:
+                DraftPreviewScreen(.landed)
+            case .draftPickPlay:
+                DraftPreviewScreen(.autoPick)
             default:
                 NavigationStack(path: $navigation.path) {
                     WelcomeView()
@@ -196,7 +205,8 @@ private struct AuthScreenshotView: View {
         case .welcome, .chooseNewPassword, .appleRelayNotice:
             break
         case .draftSetup, .draftLive, .draftPicker, .draftCounterpick, .draftOffline,
-             .draftPickerProjected, .draftCounterpickProjected:
+             .draftPickerProjected, .draftCounterpickProjected,
+             .draftPickSaving, .draftPickLanded, .draftPickPlay:
             // Seeded by `DraftPreviewScreen` itself.
             break
         case .logIn:

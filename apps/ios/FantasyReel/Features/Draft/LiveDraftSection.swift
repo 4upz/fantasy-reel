@@ -6,6 +6,9 @@ import SwiftUI
 struct LiveDraftSection: View {
     let model: DraftRoomModel
     let snapshot: DraftSnapshot
+    /// The picker is the pane beside the board (`DraftRoomLayout`), so the
+    /// turn card points at it instead of opening a sheet.
+    var pickerIsBeside = false
 
     @Environment(ShellRouter.self) private var router
 
@@ -17,7 +20,9 @@ struct LiveDraftSection: View {
             userID: model.userID,
             isPaused: model.connection == .offline
         ) {
-            if snapshot.currentDraftTurn != nil {
+            if pickerIsBeside, model.myTurn != nil {
+                PickBesideHint()
+            } else if !pickerIsBeside, snapshot.currentDraftTurn != nil {
                 Button(model.myTurn == nil ? "Browse Movies" : "Choose a Movie") {
                     router.present(.draftMoviePicker(DraftRoomHandle(model)))
                 }
@@ -31,6 +36,23 @@ struct LiveDraftSection: View {
         }
         DraftBoardList(snapshot: snapshot, userID: model.userID)
         TMDbAttribution()
+    }
+}
+
+/// "Pick from the list on the right": the side-by-side room's turn card.
+private struct PickBesideHint: View {
+    @Environment(\.layoutDirection) private var layoutDirection
+
+    var body: some View {
+        // The picker is the trailing pane: on the left in a right-to-left language.
+        HStack(spacing: 4) {
+            Text("Pick from the list on the \(layoutDirection == .rightToLeft ? "left" : "right")")
+            Image(systemName: "chevron.forward")
+                .imageScale(.small)
+                .accessibilityHidden(true)
+        }
+        .frFont(.label)
+        .foregroundStyle(Color.frSuccess)
     }
 }
 
@@ -85,6 +107,7 @@ struct DraftBoardList: View {
     let userID: UserID
 
     @Environment(ShellRouter.self) private var router
+    @Environment(\.draftPickMoment) private var moment
 
     var body: some View {
         let rounds = snapshot.draftBoardRounds
@@ -98,7 +121,14 @@ struct DraftBoardList: View {
                     SectionHeader("Round \(round.round)", detail: round.pickRange.map { "Picks \($0.lowerBound)–\($0.upperBound)" } ?? "")
                     FRRowGroup(separatorInset: 108) {
                         ForEach(round.slots) { slot in
-                            slotRow(slot)
+                            // Read inside the reader, so a moment phase redraws this slot only.
+                            DraftPickMomentReader(phase: { moment?.phase(atSlot: slot.overallPick) }) { phase in
+                                slotRow(slot, moment: phase)
+                                    .scaleEffect(phase.map(isSettling) == true ? 0.97 : 1)
+                                    .overlay {
+                                        if case .settled = phase { LandedRing() }
+                                    }
+                            }
                         }
                     }
                 }
@@ -106,8 +136,14 @@ struct DraftBoardList: View {
         }
     }
 
+    /// A pick from the sheet waits slightly small, and settles once it lands.
+    private func isSettling(_ phase: DraftPickMoment.Phase) -> Bool {
+        if case .saving(let pick) = phase { pick.fromSheet } else { false }
+    }
+
+    /// `moment` is the pick moment's phase when it is filling this slot.
     @ViewBuilder
-    private func slotRow(_ slot: DraftBoardSlot) -> some View {
+    private func slotRow(_ slot: DraftBoardSlot, moment phase: DraftPickMoment.Phase?) -> some View {
         if let pick = slot.pick, let movie = pick.movie {
             Button {
                 router.push(.movie(movie.tmdbID))
@@ -117,11 +153,21 @@ struct DraftBoardList: View {
                         title: movie.title,
                         meta: [DateOnly.display(movie.releaseDate, style: .medium), teamLabel(pick.teamID)].joined(separator: " · "),
                         posterURL: movie.posterURL,
-                        showsChevron: true
+                        showsChevron: true,
+                        // Only the live room's board takes part in the moment.
+                        posterTravel: moment == nil ? nil : (phase?.slotEnd ?? FRTravelEnd())
                     )
                 }
             }
             .buttonStyle(.frRow)
+        } else if case .saving(let pending) = phase {
+            BoardRow(label: slot.label) {
+                ListRow(title: pending.title, meta: "Saving your pick…") {
+                    SavingPosterPlaceholder()
+                } trailing: {
+                    EmptyView()
+                }
+            }
         } else {
             let current = snapshot.currentDraftTurn?.overallPick
             let isCurrent = current == slot.overallPick
@@ -152,6 +198,27 @@ struct DraftBoardList: View {
         let member = snapshot.participant(forTeam: teamID)
         let name = snapshot.teamName(teamID)
         return member?.userID == userID ? "\(name) (you)" : name
+    }
+}
+
+/// Where a pick being saved will go: a dashed poster outline.
+private struct SavingPosterPlaceholder: View {
+    var body: some View {
+        RoundedRectangle(cornerRadius: FRMetrics.posterThumbRadius, style: .continuous)
+            .strokeBorder(Color.frGold, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+            .frame(width: FRMetrics.posterThumb.width, height: FRMetrics.posterThumb.height)
+            .accessibilityHidden(true)
+    }
+}
+
+/// The gold ring a landed pick settles with; it fades after about a second.
+private struct LandedRing: View {
+    var body: some View {
+        RoundedRectangle(cornerRadius: FRMetrics.highlightRadius, style: .continuous)
+            .strokeBorder(Color.frGold, lineWidth: 2)
+            .padding(2)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 
