@@ -152,7 +152,6 @@ private struct ActiveBidsContent: View {
             }
         }
 
-        if !snapshot.pickupBids.isEmpty || !snapshot.counterpickBids.isEmpty { TMDbAttribution() }
     }
 
     private func canReorder(_ pickups: Int, _ counterpicks: Int) -> Bool {

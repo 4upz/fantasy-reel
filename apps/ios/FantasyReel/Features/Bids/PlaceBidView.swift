@@ -232,7 +232,6 @@ private struct PickupMoviePicker: View {
                     .buttonStyle(.frRow)
                 }
             }
-            TMDbAttribution()
         }
     }
 
@@ -316,7 +315,6 @@ private struct CounterpickMoviePicker: View {
                                 }
                             }
                         }
-                        TMDbAttribution()
                     },
                     empty: {
                         EmptyStateView(

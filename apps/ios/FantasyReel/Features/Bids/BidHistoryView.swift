@@ -29,7 +29,6 @@ struct BidHistoryContent: View {
                     Button("Show earlier rounds") { visibleRounds += 5 }
                         .buttonStyle(.fr(.secondary, size: .medium, fullWidth: true))
                 }
-                TMDbAttribution()
             },
             empty: {
                 let title = "No results yet"

@@ -146,7 +146,6 @@ struct TradesView: View {
 
     @ViewBuilder
     private func attribution(_ offers: [TradeOffer]) -> some View {
-        if offers.contains(where: { !$0.allMovies.isEmpty }) { TMDbAttribution() }
     }
 
     @ViewBuilder

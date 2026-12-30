@@ -211,7 +211,6 @@ private struct TradeBuildStep: View {
                         .foregroundStyle(Color.frTextSecondary)
                         .frame(maxWidth: .infinity)
                 }
-                if !(mine.isEmpty && theirs.isEmpty) { TMDbAttribution() }
             }
             .padding(.horizontal, FRMetrics.pageMargin)
             .padding(.bottom, 24)

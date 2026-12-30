@@ -97,7 +97,6 @@ private struct RosterContent: View {
                 .padding(.horizontal, 16)
         }
         counterpickSection(counterpicks)
-        if !holdings.isEmpty || !counterpicks.isEmpty { TMDbAttribution() }
     }
 
     @ViewBuilder

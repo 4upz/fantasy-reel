@@ -80,7 +80,6 @@ private struct OverviewContent: View {
             case .movies:
                 myMovies(team)
                 if layoutWidth == .compact { aroundTheLeague(team) }
-                if !snapshot.holdings.isEmpty { TMDbAttribution() }
             }
         } else if part == .summary {
             FRCard {

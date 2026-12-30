@@ -326,7 +326,6 @@ struct TeamDetailView: View {
                     .foregroundStyle(Color.frTextSecondary)
                     .padding(.horizontal, 16)
             }
-            TMDbAttribution()
         }
     }
 
