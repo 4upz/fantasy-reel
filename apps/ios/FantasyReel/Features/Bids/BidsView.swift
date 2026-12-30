@@ -257,10 +257,6 @@ private struct BidActions: View {
             }
             .buttonStyle(.fr(.secondary, size: .large))
             .accessibilityLabel("Place counterpick bid")
-            // Beside Place Bid on a narrow screen (the closed Duo), shrink
-            // rather than break the word.
-            .lineLimit(1)
-            .minimumScaleFactor(0.75)
         }
     }
 }
