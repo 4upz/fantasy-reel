@@ -313,7 +313,6 @@ private struct DraftRecordSection: View {
         .foregroundStyle(Color.frTextSecondary)
         .frame(maxWidth: .infinity, alignment: .leading)
         DraftBoardList(snapshot: snapshot, userID: userID)
-        TMDbAttribution()
     }
 }
 
@@ -328,7 +327,6 @@ struct DraftResultsView: View {
             if let model, let snapshot = model.snapshot {
                 FRPage {
                     DraftBoardList(snapshot: snapshot, userID: model.userID)
-                    TMDbAttribution()
                 }
                 .refreshable { await model.refresh() }
             } else if let message = model?.state.errorMessage {

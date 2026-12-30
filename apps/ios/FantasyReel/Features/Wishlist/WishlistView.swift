@@ -154,11 +154,6 @@ struct WishlistView: View {
             }
             .sectionHeaderInsets()
         }
-        // Plain rows, not a section footer: a plain List paints footers with
-        // a bar background.
-        TMDbAttribution()
-            .padding(.top, 8)
-            .plainListRow()
     }
 }
 
@@ -344,7 +339,6 @@ struct SharedWishlistView: View {
                             candidate: WishlistCandidate(movie)
                         )
                     }
-                    TMDbAttribution()
                 }
             }
         }
