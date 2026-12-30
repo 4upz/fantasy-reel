@@ -71,9 +71,8 @@ to add a screen.
   which is iOS 26. iPad can come later.
 - **SwiftUI + Observation**, no third-party UI libraries. The only dependency is
   the official Supabase client.
-- **Bundle ID `com.fantasyreel.ios`** and URL scheme `fantasyreel` are
-  placeholders until the Apple Developer account is set up (requirements §11).
-  Change them in `Config/Base.xcconfig`.
+- **Bundle ID `com.fantasyreel.ios`** (registered in team `TQC372U58U`) and
+  URL scheme `fantasyreel`, both in `Config/Base.xcconfig`.
 - **Production uses the custom domain** `https://api.fantasyreel.com`
   (Release.xcconfig), also when a Debug build points at production through
   Local.xcconfig. iOS shows the sign-in host in the Google/Discord prompt, so
@@ -198,17 +197,17 @@ Done (checked 2026-12-30):
   production has the `APNS_KEY_P8`, `APNS_KEY_ID` and `APNS_TEAM_ID` secrets.
   Pushes have reached a real iPhone. Xcode signs TestFlight builds with the
   production `aps-environment` by itself.
-- **Supabase redirect URLs.** `fantasyreel://auth/callback` is allowed in
-  production, and the branded **Reset password** template passes
-  `{{ .RedirectTo }}` on (see "Auth emails" in `docs/DEPLOYMENT.md`). Check
-  that `fantasyreel://auth/callback?flow=recovery` is listed too; without it a
-  reset asked for in the app opens the website.
+- **Supabase redirect URLs.** `fantasyreel://auth/callback` and
+  `fantasyreel://auth/callback?flow=recovery` are allowed in production, and
+  the branded **Reset password** template passes `{{ .RedirectTo }}` on (see
+  "Auth emails" in `docs/DEPLOYMENT.md`).
+- **Sign in with Apple provider.** Enabled in production Supabase with
+  `com.fantasyreel.ios` as its Client ID (2026-12-30). The app's native
+  sign-in needs no Apple secret there.
 
 Still to do:
 
-- **Sign in with Apple.** Enable the Apple provider in production Supabase
-  with the bundle ID (`com.fantasyreel.ios`) as a Client ID, then test it on a
-  real iPhone, including Hide My Email (the app warns that a new account was
+- **Sign in with Apple.** Test it on a real iPhone, including Hide My Email (the app warns that a new account was
   made) and a first sign-in that shares the person's name. The custom Apple
   button draws the system `apple.logo` symbol; Apple's design rules ask custom
   buttons to use the logo-only artwork from Apple Design Resources, so swap

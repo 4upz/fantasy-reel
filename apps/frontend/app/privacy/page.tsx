@@ -94,8 +94,9 @@ const SECTIONS: LegalSection[] = [
           Google, Discord and Apple process information when you use their sign-in or connected features, under
           their own policies. Cloudflare Turnstile runs a security check when you sign up, log in or reset your
           password, to block automated abuse. Cloudflare processes technical information from your browser or
-          device to do this, under its own policy. The Movie Database and MDBList supply movie information. Movie searches go to The Movie
-          Database, and external image hosts receive technical request information.
+          device to do this, under its own policy. The Movie Database and MDBList supply movie information.
+          Movie searches go to The Movie Database, and external image hosts receive technical request
+          information.
         </p>
         <p>
           We may also disclose information to comply with law, address abuse, protect people or the service, or
