@@ -68,6 +68,13 @@ extension View {
         modifier(FRTransitionModifier(transition: transition))
     }
 
+    /// A symbol swaps to its new form (a bookmark filling) with one bounce
+    /// each time `value` changes (M3). With Reduce Motion on it just swaps.
+    /// Applies to every SF Symbol inside the view.
+    func frSymbolBounce(value: Int) -> some View {
+        modifier(FRSymbolBounceModifier(value: value))
+    }
+
     /// Digits roll to their new value (`contentTransition(.numericText)`);
     /// with Reduce Motion on they swap.
     func frNumericTransition(value: Double) -> some View {
@@ -112,5 +119,16 @@ private struct FRNumericTransitionModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content.contentTransition(reduceMotion ? .identity : .numericText(value: value))
+    }
+}
+
+private struct FRSymbolBounceModifier: ViewModifier {
+    let value: Int
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
+            .symbolEffect(.bounce, options: .nonRepeating, value: reduceMotion ? 0 : value)
     }
 }

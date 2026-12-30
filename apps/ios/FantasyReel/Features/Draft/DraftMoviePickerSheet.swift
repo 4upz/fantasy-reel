@@ -96,6 +96,10 @@ struct DraftMoviePickerView: View {
             .padding(.horizontal, FRMetrics.pageMargin)
             .padding(.bottom, 24)
         }
+        // Not an FRPage: the sheet keeps its own background. A sheet on the
+        // Duo's open screen can be wider than a phone, so the list takes the
+        // same reading width, centered (no effect on a phone).
+        .frReadableScrollContent()
         .searchable(text: $bindable.query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search movies")
         // One reload per settled change; typing waits 300 ms like the web.
         .task(id: ReloadKey(picker)) { [picker] in

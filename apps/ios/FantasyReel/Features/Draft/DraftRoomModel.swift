@@ -39,6 +39,8 @@ final class DraftRoomModel {
     private(set) var submissionStatus: SubmissionStatus = .idle
     /// Bumped each time this user's pick is saved (or found saved), for haptics.
     private(set) var savedPickCount = 0
+    /// Bumped when this user starts the draft, for its haptic.
+    private(set) var startedDraftCount = 0
     /// Owner phase calls and draft-order edits, each double-tap protected.
     let phaseAction = AsyncAction()
     let orderAction = AsyncAction()
@@ -347,6 +349,7 @@ final class DraftRoomModel {
     func startDraft() {
         runThenRefresh(phaseAction) { [self] in
             try await draft.startDraft(leagueID)
+            startedDraftCount += 1
             Announcer.announce("The draft has started.")
         }
     }

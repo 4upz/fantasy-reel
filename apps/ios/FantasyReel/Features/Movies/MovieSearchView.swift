@@ -48,21 +48,18 @@ private struct MovieSearchScreen: View {
 
     var body: some View {
         @Bindable var model = model
-        ScrollView {
-            VStack(alignment: .leading, spacing: FRMetrics.sectionSpacing) {
-                if isSearchTabRoot {
-                    ScreenHeader("Movies", eyebrow: selection?.season.name)
-                }
-                YearFilterMenu(year: $model.filter.year)
-                WishlistFailureBanner()
-                content
+        // One reading-width column on a wide page; side-by-side results and
+        // movie is Duo phase 2 (2C).
+        FRPage {
+            if isSearchTabRoot {
+                ScreenHeader("Movies", eyebrow: selection?.season.name)
             }
-            .padding(.horizontal, FRMetrics.pageMargin)
-            .padding(.bottom, 24)
-            .animation(.default, value: wishlist.failure)
+            YearFilterMenu(year: $model.filter.year)
+            WishlistFailureBanner()
+            content
         }
+        .frAnimation(.change, value: wishlist.failure)
         .scrollDismissesKeyboard(.immediately)
-        .background(Color.frBackground)
         .modifier(SearchChrome(isSearchTabRoot: isSearchTabRoot && selection != nil, query: $model.filter.query))
         .onSubmit(of: .search) {
             history.record(model.filter.query)
@@ -234,7 +231,7 @@ private struct SearchIdleContent: View {
             }
             if !wishlist.movies.isEmpty {
                 SectionHeader("Your wishlist", actionTitle: "See all") { router.presentMenu(.wishlist) }
-                WishlistCarousel(movies: Array(wishlist.movies.prefix(12)))
+                WishlistPosters(movies: Array(wishlist.movies.prefix(12)))
                 TMDbAttribution()
             } else if history.queries.isEmpty {
                 EmptyStateView(
@@ -263,10 +260,9 @@ private struct RecentSearchChips: View {
                     RecentChip(query: query) { searchAgain(query) }
                 }
             }
-            .padding(.horizontal, FRMetrics.pageMargin)
         }
         .scrollIndicators(.hidden)
-        .padding(.horizontal, -FRMetrics.pageMargin)
+        .frCarouselBleed()
     }
 }
 
@@ -291,39 +287,106 @@ private struct RecentChip: View {
     }
 }
 
+/// Wishlist posters: a carousel on a phone-width column, and a grid with an
+/// even number of columns once four or more posters fit across (the iPhone
+/// Duo's open screen, held either way). Decided from the width given, not the
+/// size class, so it is right in any pose, in Split View and in a sheet.
+private struct WishlistPosters: View {
+    let movies: [WishlistedMovie]
+
+    @State private var grid: PosterGrid.Shape?
+
+    var body: some View {
+        Group {
+            if let grid {
+                // Two rows keep it a preview; "See all" opens the rest.
+                PosterGrid(movies: Array(movies.prefix(grid.columns * 2)), shape: grid)
+            } else {
+                WishlistCarousel(movies: movies)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: PosterGrid.Shape?.self) { geometry in
+            PosterGrid.Shape(fitting: geometry.size.width)
+        } action: { grid = $0 }
+    }
+}
+
+/// Poster cards in rows that fill the column: an even number of columns
+/// (as many as fit at the carousel's card width, rounded down), with the
+/// cards widened a little so the last one meets the column's edge.
+private struct PosterGrid: View {
+    struct Shape: Equatable {
+        let columns: Int
+        let cardWidth: CGFloat
+
+        /// `nil` below four columns: a phone keeps the carousel. The reading
+        /// width (640pt) fits five cards, so it gets four, each ~151pt wide.
+        init?(fitting width: CGFloat) {
+            let fitting = Int((width + PosterCard.spacing) / (PosterCard.size.width + PosterCard.spacing))
+            let columns = fitting - fitting % 2
+            guard columns >= 4 else { return nil }
+            self.columns = columns
+            cardWidth = ((width - PosterCard.spacing * CGFloat(columns - 1)) / CGFloat(columns)).rounded(.down)
+        }
+    }
+
+    let movies: [WishlistedMovie]
+    let shape: Shape
+
+    var body: some View {
+        LazyVGrid(
+            columns: Array(repeating: GridItem(.fixed(shape.cardWidth), spacing: PosterCard.spacing), count: shape.columns),
+            alignment: .leading,
+            spacing: 16
+        ) {
+            ForEach(movies) { movie in
+                PosterCard(
+                    title: movie.title, posterURL: movie.posterURL, candidate: WishlistCandidate(movie),
+                    showsBookmark: false, width: shape.cardWidth
+                )
+            }
+        }
+    }
+}
+
 /// A row of poster cards (title and release under each, bookmark on top).
-struct WishlistCarousel: View {
+private struct WishlistCarousel: View {
     let movies: [WishlistedMovie]
 
     var body: some View {
         ScrollView(.horizontal) {
-            LazyHStack(alignment: .top, spacing: 12) {
+            LazyHStack(alignment: .top, spacing: PosterCard.spacing) {
                 ForEach(movies) { movie in
                     // Every card here is saved; a bookmark on each would only
                     // invite an accidental removal.
                     PosterCard(title: movie.title, posterURL: movie.posterURL, candidate: WishlistCandidate(movie), showsBookmark: false)
                 }
             }
-            .padding(.horizontal, FRMetrics.pageMargin)
         }
         .scrollIndicators(.hidden)
-        .padding(.horizontal, -FRMetrics.pageMargin)
+        .frCarouselBleed()
     }
 }
 
 struct PosterCard: View {
     static let size = CGSize(width: 110, height: 165)
+    /// Between cards in a carousel or grid.
+    static let spacing: CGFloat = 12
 
     let title: String
     let posterURL: String?
     var subtitle: String?
     let candidate: WishlistCandidate
     var showsBookmark = true
+    /// Wider than `size` only in a grid that fills its column; the poster
+    /// keeps its 2:3 shape.
+    var width = PosterCard.size.width
 
     var body: some View {
         LeagueLink(route: .movie(candidate.tmdbID)) {
             VStack(alignment: .leading, spacing: 6) {
-                PosterImage(posterURL: posterURL, title: title, size: Self.size, cornerRadius: 14)
+                PosterImage(posterURL: posterURL, title: title, size: CGSize(width: width, height: width * 1.5), cornerRadius: 14)
                 Text(title)
                     .frFont(.label)
                     .foregroundStyle(Color.frText)
@@ -335,7 +398,7 @@ struct PosterCard: View {
                         .lineLimit(1)
                 }
             }
-            .frame(width: Self.size.width, alignment: .leading)
+            .frame(width: width, alignment: .leading)
             .contentShape(Rectangle())
             .accessibilityElement(children: .combine)
         }
