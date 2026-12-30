@@ -15,32 +15,27 @@ struct InvitePlayerView: View {
     @Environment(AppEnvironment.self) private var environment
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: FRMetrics.sectionSpacing) {
-                if let selection, selection.isOwner {
-                    if selection.season.status == .setup {
-                        InvitePlayerForm(leagueID: selection.season.id, invitations: environment.invitations)
-                    } else {
-                        InlineBanner(
-                            tone: .info,
-                            title: "Invitations closed when the draft started",
-                            message: "Joining, inviting and join links work only during setup."
-                        )
-                    }
+        FRPage {
+            if let selection, selection.isOwner {
+                if selection.season.status == .setup {
+                    InvitePlayerForm(leagueID: selection.season.id, invitations: environment.invitations)
                 } else {
-                    EmptyStateView(
-                        title: "Only the commissioner can invite players",
-                        message: "Ask your commissioner for the league's join code.",
-                        systemImage: "person.badge.plus"
+                    InlineBanner(
+                        tone: .info,
+                        title: "Invitations closed when the draft started",
+                        message: "Joining, inviting and join links work only during setup."
                     )
-                    .padding(.top, 32)
                 }
+            } else {
+                EmptyStateView(
+                    title: "Only the commissioner can invite players",
+                    message: "Ask your commissioner for the league's join code.",
+                    systemImage: "person.badge.plus"
+                )
+                .padding(.top, 32)
             }
-            .padding(.horizontal, FRMetrics.pageMargin)
-            .padding(.top, 8)
-            .padding(.bottom, 24)
         }
-        .background(Color.frBackground)
+        .contentMargins(.top, 8, for: .scrollContent)
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle("Invite Player")
         .navigationBarTitleDisplayMode(.inline)
@@ -80,7 +75,7 @@ private struct InvitePlayerForm: View {
         // Keyed by the trimmed text, so spaces don't restart the wait.
         .task(id: model.trimmedQuery) { await model.search(model.trimmedQuery) }
         .onChange(of: model.mode) { model.modeDidChange() }
-        .announcesError(model.localError ?? model.sendError)
+        .announcesFailure(model.localError ?? model.sendError)
     }
 
     private func send() {

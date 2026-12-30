@@ -64,16 +64,14 @@ private struct SettingsScreen<Content: View>: View {
                         .background(Color.frBackground)
                 }
             } else {
-                ScrollView {
+                FRPage {
                     EmptyStateView(
                         title: "Only the commissioner can change settings",
                         message: "Ask the league's commissioner if something needs to change.",
                         systemImage: "lock"
                     )
-                    .padding(.horizontal, FRMetrics.pageMargin)
                     .padding(.top, 48)
                 }
-                .background(Color.frBackground)
             }
         }
         .headerScreenTitle(title)
@@ -110,33 +108,28 @@ private struct SettingsContent: View {
     private var season: League { selection.season }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: FRMetrics.sectionSpacing) {
-                ScreenHeader("Settings", eyebrow: "\(season.name) · \(String(season.seasonYear)) Season", status: season.status)
+        FRPage {
+            ScreenHeader("Settings", eyebrow: "\(season.name) · \(String(season.seasonYear)) Season", status: season.status)
 
-                SettingsGeneralSection(season: season, model: model)
-                SettingsSeasonSection(season: season, model: model)
-                SettingsScoringSection(season: season, model: model)
-                SettingsRosterSection(season: season, model: model)
-                SettingsCounterpickSection(season: season, model: model)
-                SettingsTradingSection(season: season, model: model)
-                SettingsDraftOrderSection(selection: selection)
-                SettingsParticipantsSection(season: season, currentUserID: selection.userID, model: model)
+            SettingsGeneralSection(season: season, model: model)
+            SettingsSeasonSection(season: season, model: model)
+            SettingsScoringSection(season: season, model: model)
+            SettingsRosterSection(season: season, model: model)
+            SettingsCounterpickSection(season: season, model: model)
+            SettingsTradingSection(season: season, model: model)
+            SettingsDraftOrderSection(selection: selection)
+            SettingsParticipantsSection(season: season, currentUserID: selection.userID, model: model)
 
-                discordBotSection
-                discordSection
-                SettingsJoiningSection(season: season, model: model)
+            discordBotSection
+            discordSection
+            SettingsJoiningSection(season: season, model: model)
 
-                if season.status == .completed {
-                    SettingsNextSeasonSection(season: season)
-                }
-
-                SettingsDangerZoneSection(season: season)
+            if season.status == .completed {
+                SettingsNextSeasonSection(season: season)
             }
-            .padding(.horizontal, FRMetrics.pageMargin)
-            .padding(.bottom, 32)
+
+            SettingsDangerZoneSection(season: season)
         }
-        .background(Color.frBackground)
         .scrollDismissesKeyboard(.interactively)
         .task {
             guard !model.hasLoadedMembers else { return }
