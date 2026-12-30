@@ -71,9 +71,8 @@ to add a screen.
   which is iOS 26. iPad can come later.
 - **SwiftUI + Observation**, no third-party UI libraries. The only dependency is
   the official Supabase client.
-- **Bundle ID `com.fantasyreel.ios`** and URL scheme `fantasyreel` are
-  placeholders until the Apple Developer account is set up (requirements §11).
-  Change them in `Config/Base.xcconfig`.
+- **Bundle ID `com.fantasyreel.ios`** (registered in team `TQC372U58U`) and
+  URL scheme `fantasyreel`, both in `Config/Base.xcconfig`.
 - **Production uses the custom domain** `https://api.fantasyreel.com`
   (Release.xcconfig), also when a Debug build points at production through
   Local.xcconfig. iOS shows the sign-in host in the Google/Discord prompt, so
@@ -184,56 +183,53 @@ join link with no code) stays in the browser.
 
 ## Release checklist (before the first TestFlight build)
 
-- **Privacy policy.** Add this approved sentence (Arik, 2026-10-16) to the
-  "Cookies, analytics, and session replay" section of
-  `apps/frontend/app/privacy/page.tsx`, after the cookies sentence, and update
-  its `effectiveDate`: *"In our iPhone app, your sign-in session is kept in the
-  iPhone's Keychain and your preferences in the app's storage on your device;
-  deleting the app removes the preferences."* If the app adds analytics, crash
-  reporting or push by then, the policy needs more than this sentence.
-- **Push notifications (O-01).** In the Apple Developer account, turn on Push
-  Notifications and Time Sensitive Notifications for the bundle ID, create an
-  APNs auth key (.p8), and set three Supabase Edge Function secrets: `APNS_KEY_P8`
-  (the whole file), `APNS_KEY_ID` and `APNS_TEAM_ID`. Until they are set,
-  `send-push-notifications` sends nothing and reports `apns_not_configured`.
-  Test on a real iPhone: the simulator can't receive a remote push from APNs.
-- **Supabase redirect URLs.** Add `fantasyreel://auth/callback` and
-  `fantasyreel://auth/callback?flow=recovery` in the production dashboard under
-  Authentication → URL Configuration. Without them Supabase falls back to the
-  Site URL: Google and Discord sign-in end on fantasyreel.com inside the
-  sign-in sheet instead of returning to the app, and reset emails open the
-  website. The **Reset password** email template must also
-  pass `{{ .RedirectTo }}` on (`supabase/templates/recovery.html` does), or a reset
-  asked for in the app opens the website; see "Auth emails" in `docs/DEPLOYMENT.md`.
-- **Sign in with Apple.** Register the bundle ID with the capability, enable
-  the Apple provider in production Supabase with the bundle ID as a Client ID,
-  and test it on a real iPhone, including Hide My Email (the app warns that a
-  new account was made) and a first sign-in that shares the person's name.
-  The custom Apple button draws the system `apple.logo` symbol; Apple's design
-  rules ask custom buttons to use the logo-only artwork from Apple Design
-  Resources, so swap that PDF into the asset catalog (vector data preserved)
-  in `ProviderSignInButton.Provider.logo`.
+Done (checked 2026-12-30):
+
+- **Release configuration.** `Release.xcconfig` holds production's public
+  values: the custom-domain URL, the anon key and the Turnstile site key (the
+  same values the website ships). `Base.xcconfig` sets the signing team
+  (`DEVELOPMENT_TEAM`) and the Discord bot's public application ID, which shows
+  "Add to Discord" in the guide. `ITSAppUsesNonExemptEncryption` is `false` in
+  `Info.plist`, so uploads skip the export-compliance question.
+- **Privacy policy.** The approved iPhone storage, Apple sign-in (Hide My
+  Email) and Cloudflare Turnstile wording is on `/privacy`.
+- **Push notifications (O-01).** The App ID has Push and Time Sensitive, and
+  production has the `APNS_KEY_P8`, `APNS_KEY_ID` and `APNS_TEAM_ID` secrets.
+  Pushes have reached a real iPhone. Xcode signs TestFlight builds with the
+  production `aps-environment` by itself.
+- **Supabase redirect URLs.** `fantasyreel://auth/callback` and
+  `fantasyreel://auth/callback?flow=recovery` are allowed in production, and
+  the branded **Reset password** template passes `{{ .RedirectTo }}` on (see
+  "Auth emails" in `docs/DEPLOYMENT.md`).
+- **Sign in with Apple provider.** Enabled in production Supabase with
+  `com.fantasyreel.ios` as its Client ID (2026-12-30). The app's native
+  sign-in needs no Apple secret there.
+
+Still to do:
+
+- **Sign in with Apple.** Test it on a real iPhone, including Hide My Email (the app warns that a new account was
+  made) and a first sign-in that shares the person's name. The custom Apple
+  button draws the system `apple.logo` symbol; Apple's design rules ask custom
+  buttons to use the logo-only artwork from Apple Design Resources, so swap
+  that PDF into the asset catalog (vector data preserved) in
+  `ProviderSignInButton.Provider.logo` before App Store review.
 - **Apple token revocation on account deletion** (App Review 5.1.1(v)). Set
   the `delete-account` Edge Function secrets `APPLE_TEAM_ID`, `APPLE_KEY_ID`,
   `APPLE_PRIVATE_KEY` (a Sign in with Apple key from the developer portal, the
   `.p8` contents) and `APPLE_CLIENT_ID` (the bundle ID). Without them deletion
   still works and logs a warning, but Apple keeps the app listed under the
   person's Apple ID.
-- **Discord bot install link.** Put the bot's public application ID (the web's
-  `NEXT_PUBLIC_DISCORD_CLIENT_ID`) in `FR_DISCORD_CLIENT_ID`; empty hides the
-  "Add to Discord" button in the guide.
-- **Security check.** Put the web's public Turnstile site key
-  (`NEXT_PUBLIC_TURNSTILE_SITE_KEY`) in `TURNSTILE_SITE_KEY` for Release, and
-  make sure the key's allowed hostnames include `fantasyreel.com` (the app's
-  challenge page uses the website's origin). Release refuses to launch while
-  the placeholder is there.
-- **Privacy policy for Apple sign-in and the security check.** Approved
-  wording (Arik, 2026-10-17): in "Information we collect", *"Google, Discord
-  or Apple sign-in shares basic profile information with us, but not your
-  password. If you use Apple's Hide My Email, we receive a private address
-  that forwards to you."*; in "Service providers", *"Google, Discord and Apple
-  process information when you use their sign-in or connected features, under
-  their own policies."* and *"Cloudflare Turnstile runs a security check when
-  you sign up, log in or reset your password, to block automated abuse.
-  Cloudflare processes technical information from your browser or device to
-  do this, under its own policy."*
+- **App Store Connect app record.** Create the app (bundle ID
+  `com.fantasyreel.ios`, name, primary language, SKU) so Xcode has somewhere
+  to upload.
+- **Upload.** In Xcode choose the "Any iOS Device" destination, Product →
+  Archive, then Distribute App → TestFlight & App Store. Automatic signing
+  creates the distribution certificate and profile. Raise
+  `CURRENT_PROJECT_VERSION` for every upload after the first.
+- **Testers.** Internal testers (people on the App Store Connect team) can
+  install as soon as a build finishes processing. External testers need a
+  Beta App Review first, which asks for a test account, contact details and a
+  short "what to test" note.
+- **Device checks.** On a TestFlight build: password reset from the app
+  (the email link should open the app), a `www.fantasyreel.com` league link
+  tapped in Notes (should open the app), and a push.
