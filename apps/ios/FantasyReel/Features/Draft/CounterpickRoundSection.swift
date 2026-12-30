@@ -68,7 +68,6 @@ struct CounterpickRoundSection: View {
         if model.ownerActions.contains(.endCounterpicks) {
             endControl
         }
-        TMDbAttribution()
     }
 
     /// The commissioner's way out when nobody can pick: a quiet row, since

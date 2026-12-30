@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// Signed-out welcome (mockup v2 "Welcome"): what the game is, Create Account,
-/// Log In, and legal/support links (F-01). It shows no movie data, so it has
-/// no TMDb attribution; that goes on the screens that do.
+/// Log In, and legal/support links (F-01). It has no TMDB attribution, which
+/// goes only on movie search pages (see `TMDbAttribution`).
 struct WelcomeView: View {
     @Environment(AppEnvironment.self) private var environment
 
