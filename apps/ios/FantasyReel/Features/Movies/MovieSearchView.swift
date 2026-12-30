@@ -370,9 +370,9 @@ private struct WishlistCarousel: View {
 }
 
 struct PosterCard: View {
-    static let size = CGSize(width: 110, height: 165)
+    nonisolated static let size = CGSize(width: 110, height: 165)
     /// Between cards in a carousel or grid.
-    static let spacing: CGFloat = 12
+    nonisolated static let spacing: CGFloat = 12
 
     let title: String
     let posterURL: String?

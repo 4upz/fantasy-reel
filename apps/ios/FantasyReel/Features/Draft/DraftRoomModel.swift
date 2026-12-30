@@ -264,8 +264,14 @@ final class DraftRoomModel {
 
     /// Draft a TMDb movie, or counterpick an opponent's movie, at the open
     /// turn. Returns true once the pick is saved (or found saved).
+    /// `whileRefreshing` runs once the pick is saved, alongside the read that
+    /// puts it on the board (the picker sheet closes then, not after the read).
     @discardableResult
-    func submit(_ selection: DraftSelection, title: String) async -> Bool {
+    func submit(
+        _ selection: DraftSelection,
+        title: String,
+        whileRefreshing: @MainActor () async -> Void = {}
+    ) async -> Bool {
         guard submissionStatus != .submitting,
               let turn = myTurn, turn.kind == selection.kind
         else { return false }
@@ -279,7 +285,9 @@ final class DraftRoomModel {
             submissionStatus = .idle
             savedPickCount += 1
             Announcer.announce(selection.kind == .draft ? "You drafted \(title)." : "You counterpicked \(title).")
-            await refresh()
+            async let refreshed: Void = refresh()
+            await whileRefreshing()
+            await refreshed
             return true
         } catch {
             if error.isCancellation {
@@ -302,7 +310,10 @@ final class DraftRoomModel {
                 submissionStatus = .failed(error.userMessage)
             }
             await refresh()
-            return pendingAttempt == nil && submissionStatus == .idle
+            // The read found the uncertain pick saved after all.
+            guard pendingAttempt == nil, submissionStatus == .idle else { return false }
+            await whileRefreshing()
+            return true
         }
     }
 
