@@ -10,7 +10,9 @@
  * that rosters the movie; for those, and for any rostered movie still
  * missing a poster, it refreshes poster artwork from TMDb. Release dates are
  * the US date, or the home country's for an international movie
- * (`movieReleaseDate`), the same one draft-pick and place-bid store.
+ * (`movieReleaseDate`), the same one draft-pick and place-bid store. A movie
+ * that has released and has a score never moves back to a future date: its
+ * points already count, and one bad TMDb edit would take them away.
  *
  * The candidate set is bounded on purpose. Completed seasons stay in
  * team_holdings forever, so the job skips them (as score_update_candidates
@@ -35,6 +37,7 @@ import { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { sendDiscordNotification, DISCORD_COLORS, DISCORD_MAX_EMBED_FIELDS, buildLeagueUrl, buildEmbedAuthor, formatShortDate, getLeagueName } from '../_shared/discord.ts'
 import { groupHoldingsByMovie } from '../_shared/roster-holdings.ts'
 import { fetchWithRetry } from '../_shared/http.ts'
+import { hasReleased } from '../_shared/utils.ts'
 import { createLogger, serializeError } from '../_shared/logger.ts'
 import { movieReleaseDate, type TMDbReleaseDates } from '../_shared/us-release-date.ts'
 
@@ -95,6 +98,7 @@ interface MovieRow {
   title: string
   release_date: string | null
   poster_url: string | null
+  fantasy_points: number | null
 }
 
 interface HoldingRow {
@@ -105,6 +109,7 @@ interface HoldingRow {
   title: string
   release_date: string | null
   poster_url: string | null
+  fantasy_points: number | null
 }
 
 interface TmdbMovie {
@@ -154,7 +159,7 @@ async function fetchCandidateHoldings(serviceClient: SupabaseClient, cutoffDate:
   for (let offset = 0; ; offset += HOLDINGS_PAGE_SIZE) {
     const { data, error } = await serviceClient
       .from('team_holdings')
-      .select('movie_id, league_id, team_name, tmdb_id, title, release_date, poster_url')
+      .select('movie_id, league_id, team_name, tmdb_id, title, release_date, poster_url, fantasy_points')
       .gt('tmdb_id', 0)
       .or(`release_date.gte.${cutoffDate},poster_url.is.null`)
       .order('movie_id')
@@ -241,6 +246,7 @@ export async function runSyncReleaseDates(
   const timeBudgetMs = options.timeBudgetMs ?? TIME_BUDGET_MS
   const startedAt = now()
 
+  const today = new Date().toISOString().split('T')[0]
   const recentCutoff = new Date()
   recentCutoff.setUTCDate(recentCutoff.getUTCDate() - RECENT_DAYS)
   const cutoffDate = recentCutoff.toISOString().split('T')[0]
@@ -266,6 +272,7 @@ export async function runSyncReleaseDates(
       title: row.title,
       release_date: row.release_date,
       poster_url: row.poster_url,
+      fantasy_points: row.fantasy_points,
     })
   }
 
@@ -317,8 +324,16 @@ export async function runSyncReleaseDates(
 
     const previousDate = movie.release_date
     const newDate = movieReleaseDate(lookup.movie)
-    const dateChanged = previousDate !== null && previousDate >= cutoffDate
+    const dateDiffers = previousDate !== null && previousDate >= cutoffDate
       && typeof newDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(newDate) && newDate !== previousDate
+    const wouldUnrelease = dateDiffers && movie.fantasy_points !== null
+      && hasReleased(previousDate, today) && !hasReleased(newDate, today)
+    if (wouldUnrelease) {
+      log.warn('Kept the release date of a released, scored movie', {
+        ...movieRef, release_date: previousDate, tmdb_release_date: newDate,
+      })
+    }
+    const dateChanged = dateDiffers && !wouldUnrelease
     const posterPath = lookup.movie.poster_path
     const posterChanged = typeof posterPath === 'string' && /^\/[^/?#\s]+\.(?:jpg|jpeg|png|webp)$/i.test(posterPath)
       && posterPath !== storedPosterPath(movie.poster_url)

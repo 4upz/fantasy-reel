@@ -109,7 +109,7 @@ function createSyncClient(db: MockDb, failure?: 'holdings' | 'leagues' | 'update
       let rows: Row[] = query.select().data.flatMap((holding: Row) => {
         const movie = movies.get(holding.movie_id)
         return movie
-          ? [{ ...holding, tmdb_id: movie.tmdb_id, title: movie.title, release_date: movie.release_date, poster_url: movie.poster_url }]
+          ? [{ ...holding, tmdb_id: movie.tmdb_id, title: movie.title, release_date: movie.release_date, poster_url: movie.poster_url, fantasy_points: movie.fantasy_points ?? null }]
           : []
       })
       const sortKeys: string[] = []
@@ -270,6 +270,47 @@ Deno.test('sync-release-dates', async (t) => {
       const result = await runSyncReleaseDates(client, TMDB_TOKEN)
       assertEquals(result, runResult({ movies_checked: 1, dates_changed: 1, leagues_notified: 1 }))
       assertEquals(db.movies[0].release_date, today)
+    } finally {
+      restore()
+    }
+  })
+
+  await t.step('keeps a released, scored movie released when TMDb moves it to a future date', async () => {
+    const db = baseDb()
+    db.movies[0].fantasy_points = -17.75
+    const { client } = createSyncClient(db)
+    // A US movie whose origin country was edited on TMDb to one it opens in later.
+    const { calls, restore } = stubFetch((url) => url.includes('api.themoviedb.org')
+      ? new Response(JSON.stringify({
+        id: TMDB_ID, title: 'Fight Club', release_date: today, poster_path: '/new.jpg', origin_country: ['BR'],
+        release_dates: { results: [
+          { iso_3166_1: 'BR', release_dates: [{ type: 3, release_date: '2099-01-01T00:00:00.000Z', certification: '' }] },
+          { iso_3166_1: 'US', release_dates: [{ type: 3, release_date: `${today}T00:00:00.000Z`, certification: 'PG' }] },
+        ] },
+      }), { status: 200 })
+      : undefined)
+
+    try {
+      const result = await runSyncReleaseDates(client, TMDB_TOKEN)
+      assertEquals(result, runResult({ movies_checked: 1, posters_updated: 1 }))
+      assertEquals(db.movies[0].release_date, today)
+      assertEquals(calls.filter((c) => c.url.includes('discord.com')).length, 0)
+    } finally {
+      restore()
+    }
+  })
+
+  await t.step('still moves the date of a scored movie that has not released', async () => {
+    const db = baseDb()
+    db.movies[0].release_date = '2099-01-01'
+    db.movies[0].fantasy_points = 24
+    const { client } = createSyncClient(db)
+    const { restore } = stubFetch(tmdbResponder('2099-02-01'))
+
+    try {
+      const result = await runSyncReleaseDates(client, TMDB_TOKEN)
+      assertEquals(result, runResult({ movies_checked: 1, dates_changed: 1, leagues_notified: 1 }))
+      assertEquals(db.movies[0].release_date, '2099-02-01')
     } finally {
       restore()
     }
