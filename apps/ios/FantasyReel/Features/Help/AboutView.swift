@@ -29,13 +29,7 @@ struct AboutView: View {
                 }
             }
         }
-        .navigationTitle("About")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                Text(verbatim: "").accessibilityHidden(true)
-            }
-        }
+        .headerScreenTitle("About")
     }
 
     private var header: some View {
@@ -75,12 +69,7 @@ private struct TMDbCredit: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Link(destination: TMDbAttribution.siteURL) {
-                Image("TMDbLogo")
-                    .resizable()
-                    .aspectRatio(TMDbAttribution.logoAspectRatio, contentMode: .fit)
-                    .frame(height: 16)
-                    .frame(minHeight: FRMetrics.minTapTarget)
-                    .accessibilityLabel("The Movie Database")
+                TMDbLogo(height: 16)
             }
             .accessibilityHint("Opens themoviedb.org.")
             Text("Movie titles, release dates, posters and credits come from The Movie Database (TMDB).")

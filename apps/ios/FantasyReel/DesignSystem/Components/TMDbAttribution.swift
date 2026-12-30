@@ -8,18 +8,11 @@ import SwiftUI
 struct TMDbAttribution: View {
     static let siteURL = URL(string: "https://www.themoviedb.org")!
     static let notice = "This product uses the TMDb API but is not endorsed or certified by TMDb."
-    /// The logo artwork's width over its height.
-    static let logoAspectRatio: CGFloat = 273.42 / 35.52
 
     var body: some View {
         VStack(spacing: 8) {
             Link(destination: Self.siteURL) {
-                Image("TMDbLogo")
-                    .resizable()
-                    .aspectRatio(Self.logoAspectRatio, contentMode: .fit)
-                    .frame(height: 12)
-                    .frame(minHeight: FRMetrics.minTapTarget)
-                    .accessibilityLabel("The Movie Database")
+                TMDbLogo(height: 12)
             }
             Text(Self.notice)
                 .frFont(.caption)
@@ -32,3 +25,17 @@ struct TMDbAttribution: View {
     }
 }
 
+/// TMDB's logo at a given height, in a 44pt-tall tap area, read by VoiceOver
+/// as "The Movie Database". Put it inside a `Link` to `TMDbAttribution.siteURL`.
+struct TMDbLogo: View {
+    let height: CGFloat
+
+    var body: some View {
+        Image("TMDbLogo")
+            .resizable()
+            .aspectRatio(273.42 / 35.52, contentMode: .fit)
+            .frame(height: height)
+            .frame(minHeight: FRMetrics.minTapTarget)
+            .accessibilityLabel("The Movie Database")
+    }
+}
