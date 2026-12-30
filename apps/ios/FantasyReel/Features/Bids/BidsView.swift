@@ -151,7 +151,6 @@ private struct ActiveBidsContent: View {
                 MarqueeArt(.bids, settled: settled)
             }
         }
-
     }
 
     private func canReorder(_ pickups: Int, _ counterpicks: Int) -> Bool {

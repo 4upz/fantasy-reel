@@ -115,7 +115,6 @@ struct TradesView: View {
                     group("Needs your review", pending.needsReview)
                     group("Waiting on others", pending.waiting)
                 }
-                attribution(pending.needsAnswer + pending.needsReview + pending.waiting)
             }
         case .league, .history:
             let offers = section == .league ? trades.pending : trades.history
@@ -125,7 +124,6 @@ struct TradesView: View {
                 LazyVStack(spacing: 12) {
                     ForEach(offers) { card($0) }
                 }
-                attribution(offers)
             }
         }
     }
@@ -142,10 +140,6 @@ struct TradesView: View {
     private func card(_ offer: TradeOffer) -> some View {
         TradeOfferCard(offer: offer)
             .frTransition(.move(edge: .top).combined(with: .opacity))
-    }
-
-    @ViewBuilder
-    private func attribution(_ offers: [TradeOffer]) -> some View {
     }
 
     @ViewBuilder
