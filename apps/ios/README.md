@@ -112,7 +112,7 @@ are. Two pieces need settings from outside the repo:
 CI captures fixed screens (`FantasyReel/App/ScreenshotScenes.swift`) in light
 and dark mode on every iOS run and uploads them as the `ios-screenshots`
 artifact. To show them in a PR description, add the `ios-screenshots` label:
-the next run commits smaller copies to `apps/ios/docs/screenshots/` on the PR
+CI commits smaller copies to `apps/ios/docs/screenshots/` on the PR
 branch, which the description can link. Remove the label once they're in, since
 GitHub won't start CI on that bot commit by itself; your next push runs it. A
 capture that comes out blank is retried, and if it stays blank nothing is
@@ -122,9 +122,14 @@ over in-memory repositories seeded in `ScreenshotData` (League of Culture,
 the four seeded test accounts). Locally, set the `FR_SCREENSHOT`
 environment variable to a case name in the scheme's Run options.
 
-With the label, CI also captures every scene on **iPhone Duo**'s closed (outer)
-screen in dark mode, as `duo-outer-*.png`. To capture them yourself, boot an
-iPhone Duo simulator, build the app for it, and run from `apps/ios`:
+The label runs its own workflow, `ios-screenshots.yml` (tests stay in
+`ios.yml`, so the label never adds a skipped or extra "Build and test" check).
+It also captures every scene on **iPhone Duo**'s closed (outer) screen in dark
+mode, as `duo-outer-*.png`, in a second job on its own Mac, which then makes the
+commit, so a slow Duo capture can't time out the build. To refresh screenshots
+later, remove the label and add it again. You can also run the workflow by hand
+from the Actions tab (artifacts only, no commit). To capture them yourself,
+boot an iPhone Duo simulator, build the app for it, and run from `apps/ios`:
 
 ```bash
 scripts/capture-screenshots.sh <simulator-udid> path/to/FantasyReel.app build/duo --display outer --appearances dark
