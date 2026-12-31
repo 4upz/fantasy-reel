@@ -130,6 +130,25 @@ Deno.test('get-movie-projections - 403 for a non-member, and for an unknown leag
   assertEquals((await call(unknown)).status, 403)
 })
 
+const serviceRole: ProjectionsDeps['authenticate'] = () => Promise.resolve({ userId: null })
+
+Deno.test('get-movie-projections - the service role (Discord bot) skips the membership check', async () => {
+  const { status, body, tables } = await call(makeDb({ member: false }), undefined, serviceRole)
+  assertEquals(status, 200)
+  assertEquals(body.projections['101'].projected_rt, 72.4)
+  assertEquals(tables.includes('league_participants'), false)
+})
+
+Deno.test('get-movie-projections - the service role still gets the league gate', async () => {
+  const other = await call(makeDb({ league: { series_id: OTHER_SERIES_ID } }), undefined, serviceRole)
+  assertEquals(other.body, { enabled: false })
+  const off = await call(makeDb({ flag: { enabled: false } }), undefined, serviceRole)
+  assertEquals(off.body, { enabled: false })
+  const unknown = makeDb()
+  unknown.leagues = []
+  assertEquals((await call(unknown, undefined, serviceRole)).status, 403)
+})
+
 Deno.test('get-movie-projections - flag off answers enabled:false before any other read', async () => {
   // A non-member still gets enabled:false: nothing is revealed, and the
   // membership query is skipped entirely while the feature is off.

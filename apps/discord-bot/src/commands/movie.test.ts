@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { mockSupabase, makeInteraction } from '../_test/helpers.js'
+import { edgeFunctionBodies, makeInteraction, makeProjection, mockSupabase, stubEdgeFunctions } from '../_test/helpers.js'
 
 vi.mock('../supabase.js', () => ({ getSupabase: vi.fn() }))
 
@@ -124,6 +124,61 @@ describe('/movie', () => {
 
     const embed = interaction.editReply.mock.calls[0][0].embeds[0].data
     expect(embed.description).toContain('**Fantasy Points:** 24 (counts once released)')
+  })
+
+  it('shows a projected score (Beta) for an unscored, unreleased movie, projecting it on view', async () => {
+    mockSupabase({
+      tables: {
+        discord_channels: linkedChannel,
+        movies: { data: null },
+        team_holdings: { data: null },
+      },
+    })
+    const upcoming = { ...searchResponse, results: [{ ...searchResponse.results[0], release_date: '2099-06-01' }] }
+    const fetchMock = stubEdgeFunctions({
+      'search-movies': upcoming,
+      'get-movie-projections': { enabled: true, model_version: 3, projections: { 1: makeProjection(1, { low_confidence: true }) } },
+    })
+    const interaction = makeInteraction({ stringOptions: { name: 'Movie One' } })
+
+    await movie.execute(interaction)
+
+    const embed = interaction.editReply.mock.calls[0][0].embeds[0].data
+    expect(embed.description).toContain('**Projected Score (Beta):** Proj. 72% · Low confidence')
+    expect(embed.footer.text).toContain('never count toward your total')
+    expect(edgeFunctionBodies(fetchMock, 'get-movie-projections')).toEqual([{ league_id: 'league-1', tmdb_ids: [1], compute: true }])
+  })
+
+  it('reads exactly as before for a league outside the projections Beta', async () => {
+    mockSupabase({ tables: { discord_channels: linkedChannel, movies: { data: null }, team_holdings: { data: null } } })
+    const upcoming = { ...searchResponse, results: [{ ...searchResponse.results[0], release_date: '2099-06-01' }] }
+    stubEdgeFunctions({ 'search-movies': upcoming, 'get-movie-projections': { enabled: false } })
+    const interaction = makeInteraction({ stringOptions: { name: 'Movie One' } })
+
+    await movie.execute(interaction)
+
+    const embed = interaction.editReply.mock.calls[0][0].embeds[0].data
+    expect(embed.description).not.toContain('Projected')
+    expect(embed.footer).toBeUndefined()
+  })
+
+  it('asks for no projection once a movie has a score, or outside a linked channel', async () => {
+    mockSupabase({
+      tables: {
+        discord_channels: linkedChannel,
+        movies: { data: { id: 'm1', title: 'Movie One', release_date: '2099-06-01', poster_url: null, fantasy_points: 24, combined_score: 84, reviews: [] } },
+        team_holdings: { data: null },
+      },
+    })
+    let fetchMock = stubEdgeFunctions({ 'search-movies': searchResponse })
+    await movie.execute(makeInteraction({ stringOptions: { name: 'Movie One' } }))
+    expect(edgeFunctionBodies(fetchMock, 'get-movie-projections')).toEqual([])
+
+    clearFunctionCaches()
+    mockSupabase({ tables: { discord_channels: { data: null }, movies: { data: null } } })
+    fetchMock = stubEdgeFunctions({ 'search-movies': searchResponse })
+    await movie.execute(makeInteraction({ stringOptions: { name: 'Movie One' } }))
+    expect(edgeFunctionBodies(fetchMock, 'get-movie-projections')).toEqual([])
   })
 
   it('still resolves the movie when the channel is not linked, without roster context', async () => {

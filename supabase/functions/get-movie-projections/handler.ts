@@ -43,11 +43,15 @@ export function asProjectionsClient(client: { from: unknown }): ProjectionsClien
 }
 
 export interface ProjectionsDeps {
-  /** The signed-in caller's user id, or the 401/503 response to return. */
-  authenticate(req: Request): Promise<{ userId: string } | Response>
+  /**
+   * The signed-in caller's user id, null for the service role (the Discord
+   * bot, which answers for the league its channel is linked to and has no
+   * membership to check), or the 401/503 response to return.
+   */
+  authenticate(req: Request): Promise<{ userId: string | null } | Response>
   client: ProjectionsClient
   /** Counts an on-view projection against the user's allowance: the 429 to return, or null. */
-  throttle?(userId: string): Promise<Response | null>
+  throttle?(userId: string | null): Promise<Response | null>
   /** Projects and caches one movie that has no cached row; null when it can't be projected. */
   project?(tmdbId: number): Promise<MovieProjectionRow | null>
   /** Today's UTC date (YYYY-MM-DD); injected so tests are deterministic. */
@@ -101,13 +105,15 @@ export async function handleGetMovieProjections(req: Request, deps: ProjectionsD
 
   const [league, participant] = await Promise.all([
     client.from('leagues').select('id, series_id, double_points_over_90').eq('id', leagueId).maybeSingle(),
-    client
-      .from('league_participants')
-      .select('id')
-      .eq('league_id', leagueId)
-      .eq('user_id', auth.userId)
-      .eq('status', 'active')
-      .maybeSingle(),
+    auth.userId === null
+      ? { data: { service_role: true }, error: null }
+      : client
+        .from('league_participants')
+        .select('id')
+        .eq('league_id', leagueId)
+        .eq('user_id', auth.userId)
+        .eq('status', 'active')
+        .maybeSingle(),
   ])
   if (league.error) throw new Error(`leagues: ${league.error.message}`)
   if (participant.error) throw new Error(`league_participants: ${participant.error.message}`)
