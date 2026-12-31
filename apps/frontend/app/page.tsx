@@ -16,7 +16,9 @@ import styles from './components/landing/landing.module.css'
 
 export const metadata: Metadata = {
   title: { absolute: 'Fantasy Reel — Draft movies. Compete with friends.' },
-  description: 'Build a roster of upcoming movies, compete with friends, and earn fantasy points from critic scores.',
+  description:
+    'The free fantasy movie league. Draft upcoming movies with friends, and critic scores become fantasy points. No ads, no subscription.',
+  alternates: { canonical: '/' },
 }
 
 export default function LandingPage(): React.ReactElement {
