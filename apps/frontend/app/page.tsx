@@ -48,7 +48,7 @@ export default function LandingPage(): React.ReactElement {
               <h2 id="draft-title" className={`type-page ${styles.sectionTitle}`}>Draft night.<br />Everyone’s a critic.</h2>
               <p className={`type-lead ${styles.sectionIntro}`}>Get your friends together and take turns picking the movies you believe in. That sleeper hit? It could be your season.</p>
             </div>
-            <SpotlightPreview title="The draft room" width={760} height={352} layout="beside" details={[
+            <SpotlightPreview title="The draft room" width={760} height={408} layout="beside" details={[
               { label: 'The whole room, in sync', description: 'Follow the draft as picks come in. Everyone sees the board update in real time.' },
               { label: 'Know when you’re up', description: 'The current turn, round, and pick stay front and center.', focus: 'turn' },
               { label: 'Think a pick ahead', description: 'See who picks next. The snake draft reverses the order each round.', focus: 'queue' },

@@ -10,6 +10,10 @@
       "schedule": "* * * * *"
     },
     {
+      "path": "/api/cron/process-auto-drafts",
+      "schedule": "* * * * *"
+    },
+    {
       "path": "/api/cron/send-push-notifications",
       "schedule": "* * * * *"
     },

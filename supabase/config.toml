@@ -531,5 +531,14 @@ verify_jwt = false
 [functions.process-draft-notifications]
 verify_jwt = false
 
+[functions.set-auto-draft]
+verify_jwt = false
+
+[functions.get-auto-draft]
+verify_jwt = false
+
+[functions.process-auto-drafts]
+verify_jwt = false
+
 [functions.send-push-notifications]
 verify_jwt = false

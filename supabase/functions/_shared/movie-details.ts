@@ -21,6 +21,7 @@ interface TMDbMovieDetails {
   backdrop_path: string | null
   vote_average: number
   vote_count: number
+  popularity?: number
   budget: number
   revenue: number
   genres: Array<{ id: number; name: string }>
@@ -67,6 +68,8 @@ export interface MovieDetailsResponse {
   backdrop_url: string | null
   vote_average: number
   vote_count: number
+  /** TMDb's current popularity; absent on rows cached before it was kept. Auto-draft orders by it. */
+  popularity?: number
   genres: Array<{ id: number; name: string }>
   cast: CastMember[]
   director: string | null
@@ -123,6 +126,7 @@ function toMovieDetailsResponse(movieDetails: TMDbMovieDetails): MovieDetailsRes
       : null,
     vote_average: movieDetails.vote_average,
     vote_count: movieDetails.vote_count,
+    popularity: movieDetails.popularity,
     genres: movieDetails.genres,
     cast,
     director: credits?.crew?.find((c) => c.job === 'Director')?.name || null,

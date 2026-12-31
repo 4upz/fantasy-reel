@@ -176,6 +176,45 @@ export interface DraftPick {
   created_at: string
   dropped_at: string | null
   counterpicked_by_team_id: string | null
+  /** The auto-draft bot made this pick. */
+  auto_drafted?: boolean
+}
+
+// ============================================================================
+// Auto-draft
+// ============================================================================
+
+export type AutoDraftMode = 'wishlist' | 'projected' | 'popular'
+
+/** What league-mates may read of a `team_auto_draft` row. The mode is never among it. */
+export interface AutoDraftSwitch {
+  team_id: string
+  enabled: boolean
+  set_by: string | null
+}
+
+/** A movie auto-draft would take, and why. Mirrors get-auto-draft's `next_picks`. */
+export interface AutoDraftPick {
+  tmdb_id: number
+  title: string
+  poster_url: string | null
+  release_date: string | null
+  reason:
+    | { type: 'ranked'; rank: number }
+    | { type: 'projected'; points: number }
+    | { type: 'wishlist' | 'popular' | 'unpopular' }
+}
+
+/** get-auto-draft's answer for a league that has auto-draft: the caller's own settings. */
+export interface AutoDraftSettings {
+  available: true
+  team_id: string
+  enabled: boolean
+  set_by_commissioner: boolean
+  mode: AutoDraftMode
+  modes: AutoDraftMode[]
+  /** Null when the movies could not be looked up. */
+  next_picks: AutoDraftPick[] | null
 }
 
 // ============================================================================
@@ -956,6 +995,8 @@ export interface Counterpick {
   fantasy_points: number | null
   created_at: string
   updated_at: string
+  /** The auto-draft bot made this counterpick. */
+  auto_drafted?: boolean
 }
 
 export interface CounterpickOption {
