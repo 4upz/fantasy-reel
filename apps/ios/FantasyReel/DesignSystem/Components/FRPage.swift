@@ -53,9 +53,10 @@ extension FRMetrics {
 
 /// The shared scrolling page every screen is built on (iPhone Duo plan, P2).
 ///
-/// It owns what each screen used to build by hand: the `ScrollView`, the 16pt
-/// page margin, the section spacing, the bottom padding and the page
-/// background. On a compact page it is exactly the old single column.
+/// It owns what each screen used to build by hand: the `ScrollView`, the page
+/// margin (`\.frPageMargin`, iOS's own: 16pt on an iPhone, 20pt on iPhone
+/// Duo), the section spacing, the bottom padding and the page background.
+/// On a compact iPhone page it is exactly the old single column.
 ///
 /// Two shapes:
 ///
@@ -85,6 +86,7 @@ struct FRPage<Leading: View, Trailing: View>: View {
     private let trailing: Trailing?
 
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.frPageMargin) private var pageMargin
     @State private var columnsSplit = false
 
     /// A single-column page.
@@ -125,7 +127,7 @@ struct FRPage<Leading: View, Trailing: View>: View {
             .onGeometryChange(for: Bool.self) { proxy in
                 canSplit && FRMetrics.splitColumnWidth(for: proxy.size.width) != nil
             } action: { columnsSplit = $0 }
-            .padding(.horizontal, FRMetrics.pageMargin)
+            .padding(.horizontal, pageMargin)
             .padding(.bottom, 24)
         }
         .background(Color.frBackground)

@@ -31,6 +31,7 @@ private struct BottomActionBarContent<Actions: View>: View {
     let actions: Actions
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.frPageMargin) private var pageMargin
 
     var body: some View {
         ActionBarLayout(spacing: 12, alwaysStacks: dynamicTypeSize.isAccessibilitySize) {
@@ -39,7 +40,7 @@ private struct BottomActionBarContent<Actions: View>: View {
         // Full-width buttons read as a banner on a wide page (iPhone Duo open).
         .frame(maxWidth: FRMetrics.actionBarWidth)
         .frame(maxWidth: .infinity)
-        .padding(.horizontal, FRMetrics.pageMargin)
+        .padding(.horizontal, pageMargin)
         .padding(.vertical, 8)
     }
 }

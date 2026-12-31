@@ -15,12 +15,13 @@ private struct PageSplitReader: ViewModifier {
     let action: (Bool) -> Void
 
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.frPageMargin) private var pageMargin
     @State private var width: CGFloat = 0
 
     func body(content: Content) -> some View {
         // FRPage measures its columns inside the page margins.
         let splits = sizeClass == .regular
-            && FRMetrics.splitColumnWidth(for: width - 2 * FRMetrics.pageMargin) != nil
+            && FRMetrics.splitColumnWidth(for: width - 2 * pageMargin) != nil
         content
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .onChange(of: splits, initial: true) { _, splits in action(splits) }

@@ -32,6 +32,7 @@ struct FantasyReelApp: App {
                 app
                 #endif
             }
+            .frSystemPageMargin()
             .preferredColorScheme(appearance.colorScheme)
             .tint(.frGold)
             #if DEBUG
