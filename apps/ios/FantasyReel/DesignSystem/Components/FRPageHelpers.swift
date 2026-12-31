@@ -94,19 +94,44 @@ private struct LargeTitleIndent: UIViewControllerRepresentable {
             return current
         }
 
+        /// Whether this controller set the item's appearances, so folding
+        /// closed hands them back to the bar.
+        private var overridesItem = false
+
+        /// Compact screens never touch the item, so phones draw exactly what
+        /// the system draws. On a wide screen only the large title's
+        /// paragraph style differs from the bar's own appearances.
         private func apply() {
             guard let item = stackItem?.navigationItem,
                   let bar = stackItem?.navigationController?.navigationBar else { return }
+            guard indent > 0 else {
+                if overridesItem {
+                    item.standardAppearance = nil
+                    item.scrollEdgeAppearance = nil
+                    overridesItem = false
+                }
+                return
+            }
             let paragraph = NSMutableParagraphStyle()
             paragraph.firstLineHeadIndent = indent
             paragraph.headIndent = indent
-            func indented(_ base: UINavigationBarAppearance?) -> UINavigationBarAppearance {
-                let appearance = base?.copy() ?? UINavigationBarAppearance(barAppearance: bar.standardAppearance)
-                appearance.largeTitleTextAttributes[.paragraphStyle] = paragraph
-                return appearance
+            let standard = bar.standardAppearance.copy()
+            standard.largeTitleTextAttributes[.paragraphStyle] = paragraph
+            // A nil scroll-edge appearance means "standard, transparent", so
+            // build that rather than copying the scrolled background.
+            let scrollEdge: UINavigationBarAppearance
+            if let barEdge = bar.scrollEdgeAppearance {
+                scrollEdge = barEdge.copy()
+            } else {
+                scrollEdge = UINavigationBarAppearance()
+                scrollEdge.configureWithTransparentBackground()
+                scrollEdge.titleTextAttributes = bar.standardAppearance.titleTextAttributes
+                scrollEdge.largeTitleTextAttributes = bar.standardAppearance.largeTitleTextAttributes
             }
-            item.standardAppearance = indented(item.standardAppearance ?? bar.standardAppearance)
-            item.scrollEdgeAppearance = indented(item.scrollEdgeAppearance ?? bar.scrollEdgeAppearance ?? bar.standardAppearance)
+            scrollEdge.largeTitleTextAttributes[.paragraphStyle] = paragraph
+            item.standardAppearance = standard
+            item.scrollEdgeAppearance = scrollEdge
+            overridesItem = true
         }
     }
 }
