@@ -21,8 +21,44 @@ concurrency:
 # can't install Chromium on ("does not support chromium on ubuntu26.04-x64").
 # Move to 26.04 together with a Playwright upgrade that supports it.
 jobs:
+  # A PR that only touches the iOS app can't affect these suites (nothing here
+  # reads apps/ios), so its test jobs are skipped. Pushes to main always run.
+  # This is not `paths-ignore`: a workflow that never starts leaves its check
+  # pending forever wherever that check is required.
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      run-tests: ${{ steps.detect.outputs.run-tests }}
+
+    steps:
+      - name: Checkout repository
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          # The PR's merge commit and its first parent, the base branch.
+          fetch-depth: 2
+
+      - name: Look for changes outside the iOS app
+        id: detect
+        run: |
+          run_tests=true
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            # --no-renames lists both sides of a move, so moving a file into
+            # apps/ios still counts as a change to where it came from.
+            other=$(git diff --name-only --no-renames HEAD^1 HEAD -- . \
+              ':(exclude)apps/ios' \
+              ':(exclude).github/workflows/ios.yml' \
+              ':(exclude).github/workflows/ios-screenshots.yml')
+            if [ -z "$other" ]; then run_tests=false; fi
+          fi
+          echo "run-tests=$run_tests" | tee -a "$GITHUB_OUTPUT"
+
   checks:
     name: Database and unit tests
+    needs: changes
+    if: needs.changes.outputs.run-tests == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
 
@@ -53,6 +89,8 @@ jobs:
 
   api-tests:
     name: API integration tests (${{ matrix.shard }}/4)
+    needs: changes
+    if: needs.changes.outputs.run-tests == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
@@ -89,6 +127,8 @@ jobs:
 
   browser-tests:
     name: Browser tests (${{ matrix.shard }}/3)
+    needs: changes
+    if: needs.changes.outputs.run-tests == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -201,12 +241,18 @@ jobs:
   # counts are. It keeps the name of the single job it replaced.
   e2e-tests:
     name: E2E Tests (Chromium)
-    needs: [checks, api-tests, browser-tests]
+    needs: [changes, checks, api-tests, browser-tests]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
 
     steps:
-      - name: Require every job to have passed
+      - name: Require every job to have passed, or an iOS-only skip
+        env:
+          NEEDS: ${{ toJSON(needs) }}
         run: |
-          echo '${{ toJSON(needs) }}' | jq -e 'all(.[]; .result == "success")'
+          jq -e '
+            (if .changes.outputs["run-tests"] == "false" then "skipped" else "success" end) as $expected
+            | .changes.result == "success"
+              and (del(.changes) | all(.[]; .result == $expected))
+          ' <<< "$NEEDS"
