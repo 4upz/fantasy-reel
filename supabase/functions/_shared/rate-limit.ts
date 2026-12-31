@@ -95,6 +95,8 @@ export const USER_RATE_LIMITS = {
   movie_details: { max: 300, windowSeconds: 5 * MINUTE_SECONDS },
   /** get-franchise-history: batches of up to 40 movies per call. */
   franchise_history: { max: 120, windowSeconds: 5 * MINUTE_SECONDS },
+  /** get-movie-projections with `compute`: each can add a movie to the film corpus. */
+  movie_projection: { max: 120, windowSeconds: HOUR_SECONDS },
   /** search-users: the invite dialog's username typeahead. */
   user_search: { max: 120, windowSeconds: 5 * MINUTE_SECONDS },
   /** propose-trade: each proposal emails and posts to Discord. */

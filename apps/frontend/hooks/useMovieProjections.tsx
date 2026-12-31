@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useMemo, useSyncExternalStore } f
 import {
   enabledProjections,
   getVersion,
+  projectViewedMovie,
   projectionsDisabled,
   requestProjections,
   resolveMovieIds,
@@ -117,4 +118,22 @@ export function useMovieProjection(tmdbId: number | null | undefined): MovieProj
   const ids = useMemo(() => (tmdbId != null ? [tmdbId] : []), [tmdbId])
   const snapshot = useMovieProjections(ids)
   return tmdbId != null ? snapshot.get(tmdbId) ?? null : null
+}
+
+/**
+ * One movie a player has opened: like `useMovieProjection`, but a movie the
+ * server has no projection for yet is projected on the spot. For detail views
+ * only, never for lists.
+ */
+export function useViewedMovieProjection(tmdbId: number | null | undefined): MovieProjection | null {
+  const leagueId = useProjectionsLeagueId()
+  const current = useStoreVersion()
+  const projection = useMovieProjection(tmdbId)
+
+  // `current` re-runs this once the league's cached answer has arrived.
+  useEffect(() => {
+    if (leagueId && tmdbId != null) void projectViewedMovie(leagueId, tmdbId)
+  }, [leagueId, tmdbId, current])
+
+  return projection
 }

@@ -3,7 +3,7 @@
  *
  * Vercel Cron -> /api/cron/fit-projection-model, monthly (10:00 UTC on the
  * 1st), fits a new model; /api/cron/refresh-projections, daily, posts
- * `{ mode: 'refresh' }` and only re-projects league movies with the active
+ * `{ mode: 'refresh' }` and only re-projects movies with the active
  * model. Handles CORS, cron auth, the feature gate and env wiring; the jobs
  * live in handler.ts (unit tests in ../_shared/fit-projection-model.test.ts).
  *
@@ -23,7 +23,8 @@ import {
 import { createLogger } from '../_shared/logger.ts'
 import { type JobRun, type JobRunsClient, startJobRun } from '../_shared/job-runs.ts'
 import { asFlagClient, getFlag } from '../_shared/feature-flags.ts'
-import { asFitClient, runFitProjectionModel, runRefreshProjections } from './handler.ts'
+import { asProjectionClient } from '../_shared/projection-run.ts'
+import { runFitProjectionModel, runRefreshProjections } from './handler.ts'
 
 const log = createLogger('fit-projection-model')
 
@@ -66,8 +67,8 @@ Deno.serve(async (req) => {
 
     const config = { now: new Date().toISOString() }
     const result = refresh
-      ? await runRefreshProjections(asFitClient(serviceClient), config)
-      : await runFitProjectionModel(asFitClient(serviceClient), config)
+      ? await runRefreshProjections(asProjectionClient(serviceClient), config)
+      : await runFitProjectionModel(asProjectionClient(serviceClient), config)
 
     if ('skipped' in result) {
       const job_status = await run.finish(serviceClient, { processed: 0, failed: 0, metadata: result })
