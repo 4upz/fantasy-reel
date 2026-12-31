@@ -2,7 +2,7 @@ import { jsonResponse, errorResponse, handleCorsPreflightRequest, internalErrorR
 import { throttleUser } from '../_shared/rate-limit.ts'
 import { createLogger } from '../_shared/logger.ts'
 import { buildCacheKey, cacheKeyForUrl, cachedTmdbFetch } from '../_shared/tmdb-cache.ts'
-import { discoveryPage, releaseDateRange } from '../_shared/movie-discovery.ts'
+import { discoveryPage, releaseDateRange, upcomingDiscoverUrl } from '../_shared/movie-discovery.ts'
 import { TMDbApiError, tmdbErrorResponse, tmdbGetJson } from '../_shared/tmdb.ts'
 import { mayReleaseAtHomeFirst, withStoredReleaseDates } from '../_shared/discovery-dates.ts'
 
@@ -168,32 +168,8 @@ Deno.serve(async (req) => {
     }
     const { gte, lte } = releaseDateRange(release_window)
 
-    const tmdbUrl = new URL('https://api.themoviedb.org/3/discover/movie')
-    tmdbUrl.searchParams.set('language', 'en-US')
-    // Makes each result's release_date the US date, which drafts and bids
-    // store for a US movie; mayReleaseAtHomeFirst covers international ones.
-    tmdbUrl.searchParams.set('region', 'US')
-    tmdbUrl.searchParams.set('include_adult', 'false')
-    tmdbUrl.searchParams.set('include_video', 'false')
-    // No certification filter. `certification.lte=R` is not "R or milder" on
-    // TMDb -- it is an inner join onto the certification table, so anything
-    // without a US rating yet is dropped entirely. Ratings are assigned close
-    // to release, so that excluded almost every upcoming movie: on the default
-    // year window this filter cut discover from 2859 results to 210, and a
-    // dropped movie a team wanted to re-bid on (The Cat in the Hat, Nov 2026)
-    // was unreachable on all 11 remaining pages while sitting on page 2
-    // without it. Adult content is already excluded by include_adult=false.
-    tmdbUrl.searchParams.set('page', page.toString())
-    tmdbUrl.searchParams.set('primary_release_date.gte', gte)
-    tmdbUrl.searchParams.set('primary_release_date.lte', lte)
-    tmdbUrl.searchParams.set('with_release_type', '2|3') // Theatrical releases
-
-    // Sort order
-    if (sort_by === 'release_date') {
-      tmdbUrl.searchParams.set('sort_by', 'primary_release_date.asc')
-    } else {
-      tmdbUrl.searchParams.set('sort_by', 'popularity.desc')
-    }
+    const tmdbUrl = upcomingDiscoverUrl({ gte, lte }, page)
+    if (sort_by === 'release_date') tmdbUrl.searchParams.set('sort_by', 'primary_release_date.asc')
 
     // Genre filter
     if (genres.length > 0) {

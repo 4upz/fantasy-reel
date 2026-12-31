@@ -30,7 +30,9 @@ const DAYS_PER_YEAR = 365.25
  * when the row carries it, else the same rule computed here -- wide, else
  * limited, else digital, else TMDb's primary date.
  */
-export function effectiveUsDate(film: CorpusFilm): string | null {
+export function effectiveUsDate(
+  film: Pick<CorpusFilm, 'release_date' | 'us_wide_date' | 'us_limited_date' | 'us_digital_date' | 'effective_release_date'>,
+): string | null {
   return film.effective_release_date ?? film.us_wide_date ?? film.us_limited_date ?? film.us_digital_date ??
     film.release_date
 }

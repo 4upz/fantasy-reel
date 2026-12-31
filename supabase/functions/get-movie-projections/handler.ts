@@ -8,15 +8,19 @@
  * The gate is read first, so while the flag is off every call costs one
  * cached flag read and answers `{ enabled: false }`.
  *
- * Serves cached rows only. A league movie without a row (not yet in the
- * corpus, or not yet fitted) is null; nothing is computed on the request
- * path, so a call spends no TMDb or MDBList quota and needs no rate limit.
- * Add `consumeRateLimit` if cache misses ever compute on demand.
+ * Serves cached rows. A movie without one is null, unless the caller sets
+ * `compute: true` (one movie, sent when a player opens it): then it is
+ * projected on the spot through `deps.project`, which spends TMDb calls and is
+ * rate limited per user. It never spends MDBList quota, and a failure answers
+ * null like any other movie without a projection.
  */
 import { errorResponse, hasReleased, isValidUUID, jsonResponse, utcDate } from '../_shared/utils.ts'
+import { createLogger, serializeError } from '../_shared/logger.ts'
 import { asFlagClient, flagAllowsSeries, getFlag } from '../_shared/feature-flags.ts'
 import { fromProjectionRow, type MovieProjectionRow, toMovieProjection } from '../_shared/projection-model.ts'
 import type { GetMovieProjectionsResponse, MovieProjection } from '../_shared/projection-types.ts'
+
+const log = createLogger('get-movie-projections')
 
 export const DISPLAY_FLAG = 'projections_display'
 export const MAX_TMDB_IDS = 100
@@ -42,6 +46,10 @@ export interface ProjectionsDeps {
   /** The signed-in caller's user id, or the 401/503 response to return. */
   authenticate(req: Request): Promise<{ userId: string } | Response>
   client: ProjectionsClient
+  /** Counts an on-view projection against the user's allowance: the 429 to return, or null. */
+  throttle?(userId: string): Promise<Response | null>
+  /** Projects and caches one movie that has no cached row; null when it can't be projected. */
+  project?(tmdbId: number): Promise<MovieProjectionRow | null>
   /** Today's UTC date (YYYY-MM-DD); injected so tests are deterministic. */
   today?: string
 }
@@ -49,6 +57,7 @@ export interface ProjectionsDeps {
 interface ParsedRequest {
   leagueId: string
   tmdbIds: number[]
+  compute: boolean
 }
 
 /** The validated body, or the 400 to return. */
@@ -59,7 +68,7 @@ async function parseRequest(req: Request): Promise<ParsedRequest | Response> {
   } catch {
     return errorResponse('Request body must be JSON', 400)
   }
-  const { league_id, tmdb_ids } = (body ?? {}) as { league_id?: unknown; tmdb_ids?: unknown }
+  const { league_id, tmdb_ids, compute = false } = (body ?? {}) as { league_id?: unknown; tmdb_ids?: unknown; compute?: unknown }
   if (typeof league_id !== 'string' || !isValidUUID(league_id)) {
     return errorResponse('Valid league_id is required', 400)
   }
@@ -69,7 +78,9 @@ async function parseRequest(req: Request): Promise<ParsedRequest | Response> {
   ) {
     return errorResponse(`tmdb_ids must be 1-${MAX_TMDB_IDS} positive integers`, 400)
   }
-  return { leagueId: league_id, tmdbIds: [...new Set(tmdb_ids as number[])] }
+  if (typeof compute !== 'boolean') return errorResponse('compute must be a boolean', 400)
+  if (compute && tmdb_ids.length !== 1) return errorResponse('compute takes exactly one tmdb_id', 400)
+  return { leagueId: league_id, tmdbIds: [...new Set(tmdb_ids as number[])], compute }
 }
 
 /** A row's tmdb_id as a number, whatever PostgREST returned it as. */
@@ -81,7 +92,7 @@ export async function handleGetMovieProjections(req: Request, deps: ProjectionsD
 
   const parsed = await parseRequest(req)
   if (parsed instanceof Response) return parsed
-  const { leagueId, tmdbIds } = parsed
+  const { leagueId, tmdbIds, compute } = parsed
   const { client } = deps
 
   // Gate first: while display is off this is all a call costs.
@@ -126,11 +137,27 @@ export async function handleGetMovieProjections(req: Request, deps: ProjectionsD
       })
       .map(tmdbIdOf),
   )
+  const cached = (projectionRows.data ?? []) as Array<MovieProjectionRow & { frozen_at?: string | null }>
   const rows = new Map(
-    ((projectionRows.data ?? []) as Array<MovieProjectionRow & { frozen_at?: string | null }>)
+    cached
       .filter((row) => row.frozen_at == null && !settled.has(tmdbIdOf(row)))
       .map((row) => [tmdbIdOf(row), row]),
   )
+
+  // Opened with no row at all (a frozen one is an answer): project it now,
+  // unless we already know it has released.
+  const [viewed] = tmdbIds
+  const viewedReleased = (movieRows.data ?? []).some((m) => hasReleased((m as { release_date: string | null }).release_date, today))
+  if (compute && deps.project && cached.length === 0 && !viewedReleased) {
+    const throttled = await deps.throttle?.(auth.userId)
+    if (throttled) return throttled
+    try {
+      const row = await deps.project(viewed)
+      if (row) rows.set(viewed, row)
+    } catch (error) {
+      log.warn('On-view projection failed', { tmdb_id: viewed, error: serializeError(error) })
+    }
+  }
 
   const projections: Record<string, MovieProjection | null> = {}
   let modelVersion = 0

@@ -7,6 +7,7 @@ import { assertEquals, assertExists } from '@std/assert'
 import { createMockDbClient, type MockDb, type Row } from './_mock-client.ts'
 import { clearFlagCache } from './feature-flags.ts'
 import { handleGetMovieProjections, MAX_TMDB_IDS, type ProjectionsDeps } from '../get-movie-projections/handler.ts'
+import type { MovieProjectionRow } from './projection-model.ts'
 import type { GetMovieProjectionsResponse } from './projection-types.ts'
 
 const LEAGUE_ID = 'f9411797-9e6e-4410-9e35-c4b1edc0f912'
@@ -240,4 +241,54 @@ Deno.test('get-movie-projections - early reviews and low coverage flags pass thr
   assertEquals(projection.early_rt, { score: 88, reviews: 24 })
   assertEquals(projection.low_confidence, false)
   assertEquals(projection.insufficient_history, true)
+})
+
+// ------------------------------------------------------------- compute (on view)
+
+async function view(db: MockDb, body: Row = {}, throttled = false) {
+  const projected: number[] = []
+  let throttles = 0
+  const response = await handleGetMovieProjections(request({ league_id: LEAGUE_ID, tmdb_ids: [202], compute: true, ...body }), {
+    authenticate: signedIn,
+    client: createMockDbClient(db),
+    today: TODAY,
+    throttle: () => (throttles++, Promise.resolve(throttled ? new Response('{}', { status: 429 }) : null)),
+    project: (id) => {
+      projected.push(id)
+      if (id === 500) return Promise.reject(new Error('TMDb down'))
+      return Promise.resolve(projectionRow(id) as unknown as MovieProjectionRow)
+    },
+  })
+  return { status: response.status, body: await response.json(), projected, throttles }
+}
+
+Deno.test('get-movie-projections - compute projects a movie with no cached row', async () => {
+  const { status, body, projected } = await view(makeDb())
+  assertEquals([status, projected], [200, [202]])
+  assertEquals([body.model_version, body.projections['202'].projected_rt], [3, 72.4])
+})
+
+Deno.test('get-movie-projections - compute is skipped for cached, frozen and settled movies', async () => {
+  const cached = await view(makeDb(), { tmdb_ids: [101] })
+  assertEquals([cached.projected, cached.throttles], [[], 0])
+  const frozen = await view(makeDb({ db: { movie_projections: [projectionRow(202, { frozen_at: '2026-10-01T00:00:00Z' })] } }))
+  assertEquals([frozen.projected, frozen.body.projections['202']], [[], null])
+  const settled = await view(makeDb({ db: { movies: [{ tmdb_id: 202, release_date: '2026-09-01', fantasy_points: 12 }] } }))
+  assertEquals(settled.projected, [])
+})
+
+Deno.test('get-movie-projections - compute never runs without it, past the limit, or while display is off', async () => {
+  assertEquals((await view(makeDb(), { compute: false })).projected, [])
+  const limited = await view(makeDb(), {}, true)
+  assertEquals([limited.status, limited.projected], [429, []])
+  const off = await view(makeDb({ flag: { enabled: false } }))
+  assertEquals([off.body, off.projected], [{ enabled: false }, []])
+  assertEquals((await view(makeDb({ member: false }))).projected, [])
+})
+
+Deno.test('get-movie-projections - compute takes one movie, and a failure answers null', async () => {
+  assertEquals((await view(makeDb(), { tmdb_ids: [1, 2] })).status, 400)
+  assertEquals((await view(makeDb(), { compute: 'yes' })).status, 400)
+  const failed = await view(makeDb(), { tmdb_ids: [500] })
+  assertEquals([failed.status, failed.body.projections['500']], [200, null])
 })
