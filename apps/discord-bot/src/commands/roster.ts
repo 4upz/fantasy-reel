@@ -8,14 +8,16 @@ import { requireLinkedLeague } from '../utils/channel-league.js'
 import { fetchTeamHoldings } from '../utils/roster.js'
 import { truncate } from '../utils/format.js'
 import { formatRosterPoints } from '../utils/points.js'
+import { fetchProjections, formatProjection, PROJECTION_FOOTNOTE } from '../utils/projections.js'
 import type { Command } from './index.js'
 
 const COMPACT_THRESHOLD = 8
 
-const HOLDING_FIELDS = 'movie_id, title, release_date, fantasy_points'
+const HOLDING_FIELDS = 'movie_id, tmdb_id, title, release_date, fantasy_points'
 
 interface RosterRow {
   movie_id: string
+  tmdb_id: number | null
   title: string | null
   release_date: string | null
   fantasy_points: number | null
@@ -115,13 +117,22 @@ export const roster: Command = {
     }
 
     const isCompact = rosterRows.length >= COMPACT_THRESHOLD
-    const scoresByMovie = isCompact
-      ? new Map<string, string[]>()
-      : await fetchScoresByMovie(supabase, rosterRows.map((row) => row.movie_id))
+    // Only movies still waiting on a score get a projection.
+    const unscoredTmdbIds = rosterRows
+      .filter((row) => row.fantasy_points == null && row.tmdb_id != null)
+      .map((row) => row.tmdb_id as number)
+    const [scoresByMovie, projections] = await Promise.all([
+      isCompact
+        ? new Map<string, string[]>()
+        : fetchScoresByMovie(supabase, rosterRows.map((row) => row.movie_id)),
+      fetchProjections(leagueId, unscoredTmdbIds),
+    ])
 
     const lines = rosterRows.map((row) => {
       const title = truncate(row.title || 'Untitled', 40)
-      const pointsStr = formatRosterPoints(row.fantasy_points, row.release_date)
+      const projection = row.fantasy_points == null && row.tmdb_id != null ? projections.get(row.tmdb_id) : undefined
+      const points = formatRosterPoints(row.fantasy_points, row.release_date)
+      const pointsStr = projection ? `${points} · ${formatProjection(projection)}` : points
 
       if (isCompact) {
         return `**${title}** -- ${pointsStr}`
@@ -149,7 +160,7 @@ export const roster: Command = {
       .setDescription(lines.join('\n').slice(0, 4096))
       .setColor(DISCORD_COLORS.gold)
       .setURL(leagueUrl(leagueId))
-      .setFooter({ text: `${rosterRows.length} movies -- ${leagueName}` })
+      .setFooter({ text: [`${rosterRows.length} movies -- ${leagueName}`, projections.size > 0 && PROJECTION_FOOTNOTE].filter(Boolean).join('\n') })
 
     await interaction.editReply({ embeds: [embed] })
   },
