@@ -41,7 +41,7 @@ extension View {
     /// content all clear the display's large rounded corners. It adds to the
     /// safe area, so backgrounds and scroll views still reach the edges.
     /// Compact screens (every ordinary iPhone, the Duo closed) are unchanged.
-    /// Applied once, at the root of the app.
+    /// Applied once, on the app's `WindowGroup` content.
     func frWideScreenInset() -> some View {
         modifier(FRWideScreenInset())
     }

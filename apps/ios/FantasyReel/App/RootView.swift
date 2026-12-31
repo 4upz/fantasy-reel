@@ -35,7 +35,6 @@ struct RootView: View {
                 }
             }
         }
-        .frWideScreenInset()
         .animation(.default, value: session.state)
         .animation(.default, value: session.isRecoveringPassword)
         .animation(.default, value: session.showsAppleRelayNotice)
