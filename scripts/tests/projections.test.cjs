@@ -351,6 +351,34 @@ test('an enabled league batches at most 100 ids, probing first and never asking 
   assert.equal(calls.length, 3)
 })
 
+test('opening a movie with no projection has one made, once, and only where projections are on', async () => {
+  const { store, calls } = loadStore(({ tmdb_ids: [id], compute }) => ({
+    data: { enabled: true, model_version: 1, projections: { [id]: compute && id === 7 ? projection({ tmdb_id: 7 }) : null } },
+    error: null,
+  }))
+  // Not asked yet: nothing says this league has projections.
+  await store.projectViewedMovie('league-view', 7)
+  assert.equal(calls.length, 0)
+
+  store.requestProjections('league-view', [7])
+  await settle()
+  assert.equal(store.enabledProjections('league-view').get(7), null)
+  const before = store.getVersion()
+  await Promise.all([store.projectViewedMovie('league-view', 7), store.projectViewedMovie('league-view', 7)])
+  same(calls[1].body, { league_id: 'league-view', tmdb_ids: [7], compute: true })
+  assert.equal(calls.length, 2)
+  assert.equal(store.enabledProjections('league-view').get(7).tmdb_id, 7)
+  assert.equal(store.getVersion(), before + 1)
+
+  // A movie that can't be projected stays null and is not asked again.
+  store.requestProjections('league-view', [8])
+  await settle()
+  await store.projectViewedMovie('league-view', 8)
+  await store.projectViewedMovie('league-view', 8)
+  assert.equal(calls.length, 4)
+  assert.equal(store.enabledProjections('league-view').get(8), null)
+})
+
 test('leagues are cached separately', async () => {
   const { store } = loadStore(({ league_id }) => ({
     data: league_id === 'on' ? { enabled: true, model_version: 1, projections: { 7: projection({ tmdb_id: 7 }) } } : { enabled: false },

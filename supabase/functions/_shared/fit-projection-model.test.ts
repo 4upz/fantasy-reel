@@ -10,7 +10,8 @@ import { syntheticCorpus } from './projection-synthetic.ts'
 import { DEFAULT_SHRINKAGE } from './projection-features.ts'
 import type { ProjectionModel } from './projection-model.ts'
 import type { CorpusFilm } from './projection-types.ts'
-import { isPartial, runFitProjectionModel, runRefreshProjections } from '../fit-projection-model/handler.ts'
+import { isPartial } from './projection-run.ts'
+import { runFitProjectionModel, runRefreshProjections } from '../fit-projection-model/handler.ts'
 
 const NOW = '2026-10-01T10:00:00.000Z'
 
@@ -204,4 +205,22 @@ Deno.test('refresh - without a usable active model, writes nothing', async () =>
   const result = await runRefreshProjections(createMockDbClient(db), { now: NOW })
   assertEquals(result, { skipped: 'no_active_model' })
   assertEquals(db.movie_projections.length, 1)
+})
+
+Deno.test('refresh - covers popular and viewed movies until they release', async () => {
+  const seeded = activation(1)
+  const db = makeDb()
+  await runFitProjectionModel(createMockDbClient(db, { rpc: seeded.rpc }), { now: NOW, minTrainingRows: 100 })
+  db.projection_models = [{ version: 1, is_active: true, coefficients: seeded.calls[0].p_coefficients }]
+  db.movie_projections = []
+  const out = { release_date: '2026-09-30', us_wide_date: '2026-09-30', effective_release_date: '2026-09-30' }
+  db.film_corpus.push(
+    { ...leagueFilm(9101), priority: 75 },
+    { ...leagueFilm(9102, out), priority: 75 },
+    { ...leagueFilm(9103, out), priority: 100 },
+    { ...leagueFilm(9104), priority: 50 },
+  )
+  await runRefreshProjections(createMockDbClient(db), { now: NOW })
+  const ids = db.movie_projections.map((r) => r.tmdb_id).filter((id) => id > 9100).sort()
+  assertEquals(ids, [9101, 9103])
 })

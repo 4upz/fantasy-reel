@@ -8,6 +8,7 @@
  * tested without HTTP.
  */
 import { tmdbGetJson, TMDbApiError } from './tmdb.ts'
+import { upcomingDiscoverUrl } from './movie-discovery.ts'
 import { labelForCompanies } from './film-labels.ts'
 import { earliestUsDate, RELEASE_TYPE, usReleases, type TMDbReleaseDates } from './us-release-date.ts'
 
@@ -25,7 +26,7 @@ export const CORPUS_RELEASE_TYPES = [RELEASE_TYPE.limited, RELEASE_TYPE.wide, RE
 /** Seed rules: features a league could actually draft, minus junk rows. */
 export const MIN_RUNTIME_MINUTES = 70
 
-export type SeedSource = 'discover' | 'person' | 'collection' | 'league' | 'wishlist'
+export type SeedSource = 'discover' | 'person' | 'collection' | 'league' | 'wishlist' | 'popular' | 'viewed'
 
 export interface CorpusStub {
   tmdb_id: number
@@ -246,6 +247,18 @@ export async function fetchDiscoverPage(
     totalResults: data.total_results,
     stubs: data.results.map((m) => stub(m, 'discover', 0)),
   }
+}
+
+/** One page of the draft board's upcoming movies, most popular first, as stubs. */
+export async function fetchPopularUpcomingPage(
+  window: { gte: string; lte: string },
+  page: number,
+  token: string,
+  priority: number
+): Promise<{ stubs: CorpusStub[]; totalPages: number }> {
+  const url = upcomingDiscoverUrl(window, page)
+  const data = await tmdbGetJson<{ total_pages: number; results: TMDbListMovie[] }>(url.toString(), token)
+  return { totalPages: data.total_pages, stubs: data.results.map((m) => stub(m, 'popular', priority)) }
 }
 
 /** Full metadata for one film. Null when TMDb has no such movie (404). */
