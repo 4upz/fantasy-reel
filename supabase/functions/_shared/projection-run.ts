@@ -8,9 +8,11 @@ import { chunks } from './film-corpus-store.ts'
 import { createLogger, serializeError } from './logger.ts'
 import { type CorpusIndex, rawFeatures } from './projection-features.ts'
 import {
+  type BetaParams,
   deserializeProjectionModel,
   type MovieProjectionRow,
   projectFilm,
+  projectionBetaPrior,
   type ProjectionModel,
   toProjectionRow,
 } from './projection-model.ts'
@@ -41,7 +43,10 @@ export interface ProjectionQuery extends PromiseLike<Rows> {
 export interface ProjectionClient {
   from(table: string): {
     select(columns: string): ProjectionQuery
-    upsert(rows: Record<string, unknown>[], options: { onConflict: string }): PromiseLike<{ error: DbError }>
+    upsert(
+      rows: Record<string, unknown>[],
+      options: { onConflict: string; ignoreDuplicates?: boolean },
+    ): PromiseLike<{ error: DbError }>
   }
   rpc(name: string, args: Record<string, unknown>): PromiseLike<{ data: unknown; error: DbError }>
 }
@@ -111,8 +116,10 @@ function earlyReviews(film: CorpusFilm) {
 }
 
 /**
- * Projects `films` with `model`: the movie_projections rows, not yet stored.
- * A film that cannot be projected is an error entry, never a throw.
+ * Projects `films` with `model`: the movie_projections rows, not yet stored,
+ * plus the Beta prior of each film whose projection includes early reviews
+ * (for snapshots). A film that cannot be projected is an error entry, never a
+ * throw.
  */
 export async function projectFilms(
   client: ProjectionClient,
@@ -121,7 +128,7 @@ export async function projectFilms(
   index: CorpusIndex,
   films: readonly CorpusFilm[],
   now: string,
-): Promise<{ rows: MovieProjectionRow[]; errors: ProjectionError[] }> {
+): Promise<{ rows: MovieProjectionRow[]; errors: ProjectionError[]; priors: Map<number, BetaParams> }> {
   const creditsOf = (film: CorpusFilm) => index.creditsByFilm.get(film.tmdb_id) ?? []
   const personIds = [...new Set(films.flatMap((f) => creditsOf(f).filter(isLeadCredit).map((c) => c.tmdb_person_id)))]
   const collectionIds = [...new Set(films.map((f) => f.collection_id).filter((id): id is number => id != null))]
@@ -142,17 +149,20 @@ export async function projectFilms(
 
   const errors: ProjectionError[] = []
   const rows: MovieProjectionRow[] = []
+  const priors = new Map<number, BetaParams>()
   for (const film of films) {
     try {
-      const result = projectFilm(model, rawFeatures(index, film), {
+      const raw = rawFeatures(index, film)
+      const result = projectFilm(model, raw, {
         early: earlyReviews(film),
         partial: isPartial(film, creditsOf(film), unexpandedPeople, unexpandedCollections),
         computedAt: now,
       })
       rows.push(toProjectionRow(result, version))
+      if (result.includes_early_reviews) priors.set(film.tmdb_id, projectionBetaPrior(model, raw))
     } catch (err) {
       errors.push({ stage: 'project', id: film.tmdb_id, error: serializeError(err) })
     }
   }
-  return { rows, errors }
+  return { rows, errors, priors }
 }

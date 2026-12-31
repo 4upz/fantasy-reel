@@ -492,14 +492,31 @@ export function earlyReviewPosterior(
   early: EarlyReviews,
   discount = DEFAULT_EARLY_REVIEW_DISCOUNT,
 ): { distribution: RtDistribution; alpha: number; beta: number } {
+  const { alpha, beta } = updateBetaPrior(betaPrior(prior), early, discount)
+  return { distribution: betaDistribution(alpha, beta), alpha, beta }
+}
+
+export interface BetaParams {
+  alpha: number
+  beta: number
+}
+
+/** The Beta with `prior`'s mean and spread: what early reviews update. */
+export function betaPrior(prior: RtDistribution): BetaParams {
   const { mean: rawMean, variance } = distributionMoments(prior)
   const mean = Math.min(0.995, Math.max(0.005, rawMean))
   const maxVariance = mean * (1 - mean)
   const strength = Math.max(0.5, maxVariance / Math.min(Math.max(variance, 1e-6), 0.999 * maxVariance) - 1)
+  return { alpha: mean * strength, beta: (1 - mean) * strength }
+}
+
+/** Adds k positive of n early reviews at weight `discount`. Pure arithmetic, so a refit can replay it. */
+export function updateBetaPrior(prior: BetaParams, early: EarlyReviews, discount: number): BetaParams {
   const positive = Math.round((Math.min(100, Math.max(0, early.score)) / 100) * early.reviews)
-  const alpha = mean * strength + discount * positive
-  const beta = (1 - mean) * strength + discount * (early.reviews - positive)
-  return { distribution: betaDistribution(alpha, beta), alpha, beta }
+  return {
+    alpha: prior.alpha + discount * positive,
+    beta: prior.beta + discount * (early.reviews - positive),
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -633,12 +650,21 @@ function roundContributions(items: ProjectionContribution[], baseline: number, h
   return rounded.filter((c) => c.delta_rt !== 0)
 }
 
-/** Projects one film from its raw features. */
-export function projectFilm(model: ProjectionModel, raw: RawFeatures, options: ProjectOptions = {}): ProjectionResult {
+function filmPrior(model: ProjectionModel, raw: RawFeatures) {
   const prediction = predictLogit(model.regression, raw)
   const filmCoverage = coverage(raw, model.regression.shrinkage)
   const band = bandFor(model.calibration, { coverage: filmCoverage, z: prediction.z, documentary: raw.context.documentary })
-  const priorDistribution = residualDistribution(prediction.z, band)
+  return { prediction, filmCoverage, band, priorDistribution: residualDistribution(prediction.z, band) }
+}
+
+/** The Beta prior a film's early reviews update: kept with snapshots so the discount can be refitted. */
+export function projectionBetaPrior(model: ProjectionModel, raw: RawFeatures): BetaParams {
+  return betaPrior(filmPrior(model, raw).priorDistribution)
+}
+
+/** Projects one film from its raw features. */
+export function projectFilm(model: ProjectionModel, raw: RawFeatures, options: ProjectOptions = {}): ProjectionResult {
+  const { prediction, filmCoverage, band, priorDistribution } = filmPrior(model, raw)
   const baselineRt = round1(logitToRt(prediction.baselineZ))
   const priorRt = logitToRt(prediction.z)
   const explained = contributions(raw, prediction)

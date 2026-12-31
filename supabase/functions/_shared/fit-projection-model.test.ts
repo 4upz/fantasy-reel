@@ -224,3 +224,56 @@ Deno.test('refresh - covers popular and viewed movies until they release', async
   const ids = db.movie_projections.map((r) => r.tmdb_id).filter((id) => id > 9100).sort()
   assertEquals(ids, [9101, 9103])
 })
+
+Deno.test('snapshots - keep the week\'s first projection of each movie still to open', async () => {
+  const fit = activation(7)
+  const db = makeDb()
+  await runFitProjectionModel(createMockDbClient(db, { rpc: fit.rpc }), { now: NOW, minTrainingRows: 100 })
+  db.projection_models = [{ version: 7, is_active: true, coefficients: fit.calls[0].p_coefficients }]
+
+  // NOW is a Thursday: the fit and both refreshes fall in the week of Monday 2026-09-28.
+  const snapshots = () => (db.movie_projection_snapshots ?? []).map((r) => ({ ...r }))
+  const first = snapshots()
+  assertEquals(first.map((r) => r.tmdb_id).sort(), [9001, 9002])
+  assert(first.every((r) => r.week === '2026-09-28' && r.captured_on === '2026-10-01' && r.release_date === '2026-12-01'))
+
+  const withReviews = first.find((r) => r.tmdb_id === 9002)!
+  assertEquals([withReviews.includes_early_reviews, withReviews.early_rt_score, withReviews.early_rt_reviews], [true, 88, 24])
+  assert(withReviews.prior_alpha > 0 && withReviews.prior_beta > 0)
+  const preReview = first.find((r) => r.tmdb_id === 9001)!
+  assertEquals([preReview.includes_early_reviews, preReview.prior_alpha], [false, null])
+
+  // Two days later 9001 has early reviews: a second row for that week, the first one untouched.
+  Object.assign(db.film_corpus.find((r) => r.tmdb_id === 9001)!, { rt_critic: 35, rt_critic_votes: 60 })
+  const result = await runRefreshProjections(createMockDbClient(db), { now: '2026-10-03T19:30:00.000Z' })
+  if ('skipped' in result) throw new Error('expected a refresh')
+  const second = snapshots()
+  assertEquals(second.length, 3)
+  assertEquals(second.find((r) => r.tmdb_id === 9001 && !r.includes_early_reviews), preReview)
+  assertEquals(second.find((r) => r.tmdb_id === 9002)!.captured_on, '2026-10-01')
+  assertEquals(second.find((r) => r.tmdb_id === 9001 && r.includes_early_reviews)!.early_rt_reviews, 60)
+})
+
+Deno.test('accuracy - a released movie\'s earlier snapshots are scored against its Tomatometer', async () => {
+  const fit = activation(7)
+  const db = makeDb()
+  await runFitProjectionModel(createMockDbClient(db, { rpc: fit.rpc }), { now: NOW, minTrainingRows: 100 })
+  db.projection_models = [{ version: 7, is_active: true, coefficients: fit.calls[0].p_coefficients }]
+  const snapshot = db.movie_projection_snapshots!.find((r) => r.tmdb_id === 9001)!
+
+  // 9001 opens on Dec 1 and scores 40; the refresh after that scores the Oct 1 snapshot (61 days out).
+  Object.assign(db.film_corpus.find((r) => r.tmdb_id === 9001)!, { rt_critic: 40, rt_critic_votes: 150 })
+  const result = await runRefreshProjections(createMockDbClient(db), { now: '2026-12-05T19:30:00.000Z' })
+  if ('skipped' in result) throw new Error('expected a refresh')
+  const accuracy = result.accuracy!
+  assertExists(accuracy.headline)
+  assertEquals(accuracy.headline.films, 1)
+  assertEquals(accuracy.headline.bias_rt, Math.round((40 - snapshot.projected_rt) * 10) / 10)
+  assertEquals(accuracy.by_lead['1_3_months']!.films, 1)
+  assertEquals(accuracy.by_lead.release_week, null)
+  // One film is far too few to call drift.
+  assertEquals(accuracy.drift.reasons, [])
+  assertEquals(accuracy.early_review_discount.pairs, 0)
+  // Released movies get no new snapshots.
+  assertEquals(db.movie_projection_snapshots!.filter((r) => r.tmdb_id === 9001).length, 1)
+})
