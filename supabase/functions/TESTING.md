@@ -353,7 +353,13 @@ npm run test:e2e -- trading
 
 ### CI
 
-The E2E Tests workflow (`.github/workflows/e2e-tests.yml`) runs the suite with Chromium, 2 workers, and no retries.
+The E2E Tests workflow (`.github/workflows/e2e-tests.yml`) runs these jobs at the same time, each on its own machine with its own fresh Supabase:
+
+- **Database and unit tests:** pgTAP, draft state, Discord bot, and `_shared` tests.
+- **API integration tests (4 shards):** `scripts/shard-function-tests.cjs` splits `tests/*.test.ts` by file size, so new files are picked up automatically. List a shard's files with `node scripts/shard-function-tests.cjs 2/4`.
+- **Browser tests (3 shards):** Playwright's `--shard`, with Chromium, 2 workers, and no retries.
+
+`E2E Tests (Chromium)` passes only if every job did. A test must not depend on data left by another file: they may run on different machines. The shared setup is `.github/actions/start-test-stack`; it leaves out Studio, postgres-meta and the log services, so a test that needs one must add it back there.
 
 ---
 
