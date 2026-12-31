@@ -36,6 +36,7 @@ All paths in this table are relative to [the asset directory](../../apps/fronten
 | `maskable-{charcoal,gold}.svg`, `maskable-{charcoal,gold}-512.png` | Separate icons with extra room for platform masks |
 | `favicon.svg`, `favicon-{16,32,48}.png`, `favicon.ico` | Browser icon; ICO includes all three PNG sizes |
 | `pinned-tab.svg` | Black silhouette with transparent openings for monochrome masking |
+| `../../../app/opengraph-image.png` | 1200×630 social share card; its copy is outlined in `wordmarks.json` |
 | `asset-index.json` | Machine-readable inventory and default paths |
 
 Mobile files have square corners and opaque backgrounds. The review applies corner or circle masks only to show possible platform presentation. Do not bake rounded transparent corners into the mobile source. Maskable exports preserve all essential pixels inside the central safe circle with radius 40% of the canvas, following the [Web App Manifest icon-mask specification](https://www.w3.org/TR/appmanifest/#icon-masks).
