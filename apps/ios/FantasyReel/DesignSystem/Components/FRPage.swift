@@ -39,17 +39,6 @@ extension FRMetrics {
     static let minColumnWidth: CGFloat = 320
     /// Gap between the two columns of a wide page.
     static let columnGap: CGFloat = 16
-    /// Extra side margin on a regular-width page (the open iPhone Duo), on
-    /// top of `pageMargin`, so titles and cards clear its large rounded
-    /// corners. Compact pages (ordinary iPhones, the Duo closed) don't get it.
-    static let wideScreenInset: CGFloat = 8
-
-    /// The page's side margin: `pageMargin`, plus `wideScreenInset` on a
-    /// regular-width page. `FRPage`, the scroll-content helpers and the
-    /// bottom action bar use it; rows inside them keep `pageMargin`.
-    static func pageMargin(for width: FRLayoutWidth) -> CGFloat {
-        width == .regular ? pageMargin + wideScreenInset : pageMargin
-    }
     /// Widest the bottom action bar's buttons get together.
     static let actionBarWidth: CGFloat = 560
 
@@ -65,8 +54,9 @@ extension FRMetrics {
 /// The shared scrolling page every screen is built on (iPhone Duo plan, P2).
 ///
 /// It owns what each screen used to build by hand: the `ScrollView`, the page
-/// margin (16pt, 24pt on a wide page), the section spacing, the bottom
-/// padding and the page background. On a compact page it is exactly the old single column.
+/// margin (`\.frPageMargin`, iOS's own: 16pt on an iPhone, 20pt on iPhone
+/// Duo), the section spacing, the bottom padding and the page background.
+/// On a compact iPhone page it is exactly the old single column.
 ///
 /// Two shapes:
 ///
@@ -96,6 +86,7 @@ struct FRPage<Leading: View, Trailing: View>: View {
     private let trailing: Trailing?
 
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.frPageMargin) private var pageMargin
     @State private var columnsSplit = false
 
     /// A single-column page.
@@ -136,7 +127,7 @@ struct FRPage<Leading: View, Trailing: View>: View {
             .onGeometryChange(for: Bool.self) { proxy in
                 canSplit && FRMetrics.splitColumnWidth(for: proxy.size.width) != nil
             } action: { columnsSplit = $0 }
-            .padding(.horizontal, FRMetrics.pageMargin(for: width))
+            .padding(.horizontal, pageMargin)
             .padding(.bottom, 24)
         }
         .background(Color.frBackground)

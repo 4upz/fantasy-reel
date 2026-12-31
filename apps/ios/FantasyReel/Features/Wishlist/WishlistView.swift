@@ -47,7 +47,6 @@ struct WishlistView: View {
         .environment(\.defaultMinListRowHeight, 0)
         .navigationTitle("Wishlist")
         .navigationBarTitleDisplayMode(.large)
-        .frWideLargeTitleMargin()
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Find movies to add", systemImage: "plus") {

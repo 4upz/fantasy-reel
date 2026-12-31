@@ -23,9 +23,9 @@ extension View {
     /// The same reading column for a scroll view whose rows pad themselves
     /// with the page margin (a `List`, a sheet's `ScrollView`): side margins
     /// on its scroll content, so the gutters still scroll and the indicator
-    /// stays at the screen's edge. Apply to the scroll view itself. On a
-    /// compact screen narrower than the column plus its margins it changes
-    /// nothing; on a wide one it also adds `FRMetrics.wideScreenInset`.
+    /// stays at the screen's edge. Apply to the scroll view itself. Narrower
+    /// than the column plus its margins it adds only the part of
+    /// `\.frPageMargin` beyond the rows' own `FRMetrics.pageMargin`.
     func frReadableScrollContent() -> some View {
         modifier(FRReadableScrollContent(isList: false))
     }
@@ -37,101 +37,76 @@ extension View {
         modifier(FRReadableScrollContent(isList: true))
     }
 
-    /// Moves a large navigation title in by `FRMetrics.wideScreenInset` on a
-    /// wide page, so it lines up with content that `frReadableListContent()`
-    /// or `FRPage` has moved in. Toolbar buttons stay where they are. Apply
-    /// next to `.navigationBarTitleDisplayMode(.large)`.
-    func frWideLargeTitleMargin() -> some View {
-        modifier(FRWideLargeTitleMargin())
+    /// Reads the side margin iOS itself picks for this screen (the window's
+    /// minimum layout margin: 16pt on an iPhone, 20pt on both of iPhone
+    /// Duo's screens) into `\.frPageMargin` for everything below. Apply once,
+    /// on the app's `WindowGroup` content. Apple's guidance for iPhone Duo
+    /// is to follow the system margins rather than a fixed number, and size
+    /// class alone can't tell the Duo's outer screen from an iPhone.
+    func frSystemPageMargin() -> some View {
+        modifier(FRSystemPageMargin())
     }
 }
 
-private struct FRWideLargeTitleMargin: ViewModifier {
-    @Environment(\.horizontalSizeClass) private var sizeClass
+extension EnvironmentValues {
+    /// The page's side margin, measured from the safe area: iOS's own minimum
+    /// layout margin, never less than `FRMetrics.pageMargin`. Set by
+    /// `frSystemPageMargin()`. `FRPage`, the scroll-content helpers and the
+    /// bottom action bar use it; rows inside them keep `FRMetrics.pageMargin`.
+    @Entry var frPageMargin: CGFloat = FRMetrics.pageMargin
+}
+
+private struct FRSystemPageMargin: ViewModifier {
+    @State private var margin = FRMetrics.pageMargin
+    @State private var size = CGSize.zero
 
     func body(content: Content) -> some View {
-        content.background {
-            LargeTitleIndent(indent: sizeClass == .regular ? FRMetrics.wideScreenInset : 0)
-                .frame(width: 0, height: 0)
-                .accessibilityHidden(true)
-        }
+        content
+            .environment(\.frPageMargin, margin)
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+            .background {
+                SystemMarginReader(size: size) { margin = $0 }
+                    .frame(width: 0, height: 0)
+                    .accessibilityHidden(true)
+            }
     }
 }
 
-/// Indents the large title of the navigation item it ends up under through
-/// that item's own appearances, so other screens in the stack keep theirs.
-private struct LargeTitleIndent: UIViewControllerRepresentable {
-    let indent: CGFloat
+/// Reports the window root view controller's `systemMinimumLayoutMargins`
+/// whenever the window changes size (opening or closing the Duo, rotating).
+private struct SystemMarginReader: UIViewControllerRepresentable {
+    /// Only here so a size change calls `updateUIViewController`.
+    let size: CGSize
+    let onChange: (CGFloat) -> Void
 
     func makeUIViewController(context: Context) -> Controller { Controller() }
 
     func updateUIViewController(_ controller: Controller, context: Context) {
-        controller.indent = indent
+        controller.onChange = onChange
+        controller.readSoon()
     }
 
     final class Controller: UIViewController {
-        var indent: CGFloat = 0 {
-            didSet { if indent != oldValue { apply() } }
+        var onChange: ((CGFloat) -> Void)?
+        private var reported: CGFloat?
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            readSoon()
         }
 
-        override func didMove(toParent parent: UIViewController?) {
-            super.didMove(toParent: parent)
-            apply()
+        /// After the pass that changed the size, so the root has its new margins.
+        func readSoon() {
+            DispatchQueue.main.async { [weak self] in self?.read() }
         }
 
-        override func viewWillAppear(_ animated: Bool) {
-            super.viewWillAppear(animated)
-            apply()
-        }
-
-        /// The controller the navigation stack shows: the nearest ancestor
-        /// whose parent is the navigation controller.
-        private var stackItem: UIViewController? {
-            var current: UIViewController? = self
-            while let controller = current, !(controller.parent is UINavigationController) {
-                current = controller.parent
-            }
-            return current
-        }
-
-        /// Whether this controller set the item's appearances, so folding
-        /// closed hands them back to the bar.
-        private var overridesItem = false
-
-        /// Compact screens never touch the item, so phones draw exactly what
-        /// the system draws. On a wide screen only the large title's
-        /// paragraph style differs from the bar's own appearances.
-        private func apply() {
-            guard let item = stackItem?.navigationItem,
-                  let bar = stackItem?.navigationController?.navigationBar else { return }
-            guard indent > 0 else {
-                if overridesItem {
-                    item.standardAppearance = nil
-                    item.scrollEdgeAppearance = nil
-                    overridesItem = false
-                }
-                return
-            }
-            let paragraph = NSMutableParagraphStyle()
-            paragraph.firstLineHeadIndent = indent
-            paragraph.headIndent = indent
-            let standard = bar.standardAppearance.copy()
-            standard.largeTitleTextAttributes[.paragraphStyle] = paragraph
-            // A nil scroll-edge appearance means "standard, transparent", so
-            // build that rather than copying the scrolled background.
-            let scrollEdge: UINavigationBarAppearance
-            if let barEdge = bar.scrollEdgeAppearance {
-                scrollEdge = barEdge.copy()
-            } else {
-                scrollEdge = UINavigationBarAppearance()
-                scrollEdge.configureWithTransparentBackground()
-                scrollEdge.titleTextAttributes = bar.standardAppearance.titleTextAttributes
-                scrollEdge.largeTitleTextAttributes = bar.standardAppearance.largeTitleTextAttributes
-            }
-            scrollEdge.largeTitleTextAttributes[.paragraphStyle] = paragraph
-            item.standardAppearance = standard
-            item.scrollEdgeAppearance = scrollEdge
-            overridesItem = true
+        private func read() {
+            guard let root = view.window?.rootViewController else { return }
+            let system = root.systemMinimumLayoutMargins
+            let margin = max(FRMetrics.pageMargin, system.leading, system.trailing)
+            guard margin != reported else { return }
+            reported = margin
+            onChange?(margin)
         }
     }
 }
@@ -145,7 +120,7 @@ extension EnvironmentValues {
 
 private struct FRReadableScrollContent: ViewModifier {
     let isList: Bool
-    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.frPageMargin) private var pageMargin
     @State private var margins = Margins()
 
     struct Margins: Equatable {
@@ -155,9 +130,10 @@ private struct FRReadableScrollContent: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        // Rows pad themselves with `pageMargin`; a wide page adds the
-        // `wideScreenInset` FRPage adds, so both kinds of page line up.
-        let extra = FRMetrics.pageMargin(for: FRLayoutWidth(sizeClass)) - FRMetrics.pageMargin
+        // Rows pad themselves with `FRMetrics.pageMargin`; this adds the rest
+        // of the page margin (4pt on iPhone Duo), so List and FRPage pages
+        // line up.
+        let extra = max(0, pageMargin - FRMetrics.pageMargin)
         content
             .contentMargins(.leading, margins.leading, for: .scrollContent)
             .contentMargins(.trailing, margins.trailing, for: .scrollContent)
@@ -165,8 +141,7 @@ private struct FRReadableScrollContent: ViewModifier {
             // The measured width is already inside the safe area, so on the
             // open Duo the column centers beside the side bar, as FRPage's does.
             .onGeometryChange(for: Margins.self) { geometry in
-                let margin = FRMetrics.pageMargin + extra
-                let column = extra + max(0, (geometry.size.width - FRMetrics.readableWidth - 2 * margin) / 2).rounded(.down)
+                let column = extra + max(0, (geometry.size.width - FRMetrics.readableWidth - 2 * (FRMetrics.pageMargin + extra)) / 2).rounded(.down)
                 guard isList else { return Margins(column: column, leading: column, trailing: column) }
                 return Margins(
                     column: column,
@@ -179,9 +154,10 @@ private struct FRReadableScrollContent: ViewModifier {
 
 private struct FRCarouselBleed: ViewModifier {
     @Environment(\.frLayoutWidth) private var layoutWidth
+    @Environment(\.frPageMargin) private var pageMargin
 
     func body(content: Content) -> some View {
-        let bleed = layoutWidth == .compact ? FRMetrics.pageMargin : 0
+        let bleed = layoutWidth == .compact ? pageMargin : 0
         content
             .contentMargins(.horizontal, bleed, for: .scrollContent)
             .padding(.horizontal, -bleed)

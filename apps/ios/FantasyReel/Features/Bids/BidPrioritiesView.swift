@@ -63,7 +63,6 @@ struct BidPrioritiesView: View {
         .environment(\.editMode, .constant(.active))
         .navigationTitle("Bid Priorities")
         .navigationBarTitleDisplayMode(.large)
-        .frWideLargeTitleMargin()
         .navigationBarBackButtonHidden(isDirty)
         .toolbar {
             if isDirty {

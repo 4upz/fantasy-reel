@@ -176,7 +176,6 @@ private struct SearchChrome: ViewModifier {
             content
                 .navigationTitle("Movies")
                 .navigationBarTitleDisplayMode(.large)
-                .frWideLargeTitleMargin()
                 .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search movies")
         }
     }
