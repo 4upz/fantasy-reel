@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // Small companions to `FRPage` for content that can't be a plain column of it.
 
@@ -34,6 +35,79 @@ extension View {
     /// beside the open Duo's side bar it needs the bar's inset added back.
     func frReadableListContent() -> some View {
         modifier(FRReadableScrollContent(isList: true))
+    }
+
+    /// Moves a large navigation title in by `FRMetrics.wideScreenInset` on a
+    /// wide page, so it lines up with content that `frReadableListContent()`
+    /// or `FRPage` has moved in. Toolbar buttons stay where they are. Apply
+    /// next to `.navigationBarTitleDisplayMode(.large)`.
+    func frWideLargeTitleMargin() -> some View {
+        modifier(FRWideLargeTitleMargin())
+    }
+}
+
+private struct FRWideLargeTitleMargin: ViewModifier {
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    func body(content: Content) -> some View {
+        content.background {
+            LargeTitleIndent(indent: sizeClass == .regular ? FRMetrics.wideScreenInset : 0)
+                .frame(width: 0, height: 0)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+/// Indents the large title of the navigation item it ends up under through
+/// that item's own appearances, so other screens in the stack keep theirs.
+private struct LargeTitleIndent: UIViewControllerRepresentable {
+    let indent: CGFloat
+
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+
+    func updateUIViewController(_ controller: Controller, context: Context) {
+        controller.indent = indent
+    }
+
+    final class Controller: UIViewController {
+        var indent: CGFloat = 0 {
+            didSet { if indent != oldValue { apply() } }
+        }
+
+        override func didMove(toParent parent: UIViewController?) {
+            super.didMove(toParent: parent)
+            apply()
+        }
+
+        override func viewWillAppear(_ animated: Bool) {
+            super.viewWillAppear(animated)
+            apply()
+        }
+
+        /// The controller the navigation stack shows: the nearest ancestor
+        /// whose parent is the navigation controller.
+        private var stackItem: UIViewController? {
+            var current: UIViewController? = self
+            while let controller = current, !(controller.parent is UINavigationController) {
+                current = controller.parent
+            }
+            return current
+        }
+
+        private func apply() {
+            guard let item = stackItem?.navigationItem,
+                  let bar = stackItem?.navigationController?.navigationBar else { return }
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.firstLineHeadIndent = indent
+            paragraph.headIndent = indent
+            func indented(_ base: UINavigationBarAppearance?) -> UINavigationBarAppearance {
+                let appearance = base?.copy() ?? UINavigationBarAppearance(barAppearance: bar.standardAppearance)
+                appearance.largeTitleTextAttributes[.paragraphStyle] = paragraph
+                return appearance
+            }
+            item.standardAppearance = indented(item.standardAppearance ?? bar.standardAppearance)
+            item.scrollEdgeAppearance = indented(item.scrollEdgeAppearance ?? bar.scrollEdgeAppearance ?? bar.standardAppearance)
+        }
     }
 }
 
