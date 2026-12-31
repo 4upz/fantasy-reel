@@ -12,23 +12,31 @@
 
 INSERT INTO public.feature_flags (key, enabled, config, description) VALUES (
   'auto_draft', FALSE, '{}'::jsonb,
-  'Auto-draft: a bot picks for teams that turned it on. Turning this off hides the switches, stops the bot before its next pick (picks already made stay) and gives every turn back to the player. Add config.series_ids (a list of league series ids) to allow only those leagues.'
+  'Auto-draft: a bot picks for teams that turned it on. Turning this off hides the switches, stops the bot before its next pick (picks already made stay) and gives every turn back to the player. Saved switches come back when it is turned on again; players in an open draft are notified both times. Add config.series_ids (a list of league series ids) to allow only those leagues.'
 ) ON CONFLICT (key) DO NOTHING;
 
--- The flag for one league. Mirrors flagAllowsSeries() in
--- _shared/feature-flags.ts: a malformed series_ids fails closed.
+-- Mirrors flagAllowsSeries() in _shared/feature-flags.ts: a malformed
+-- series_ids fails closed.
+CREATE FUNCTION private.flag_allows_series(p_enabled BOOLEAN, p_config JSONB, p_series_id UUID)
+RETURNS BOOLEAN
+LANGUAGE sql IMMUTABLE SET search_path = ''
+AS $$
+  SELECT coalesce(p_enabled AND (
+    NOT p_config ? 'series_ids'
+    OR (jsonb_typeof(p_config->'series_ids') = 'array' AND p_config->'series_ids' ? p_series_id::TEXT)
+  ), FALSE);
+$$;
+REVOKE ALL ON FUNCTION private.flag_allows_series(BOOLEAN, JSONB, UUID) FROM PUBLIC, anon, authenticated;
+
+-- The flag for one league.
 CREATE FUNCTION private.auto_draft_available(p_league_id UUID)
 RETURNS BOOLEAN
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
 AS $$
   SELECT EXISTS (
-    SELECT 1 FROM public.feature_flags f
-    WHERE f.key = 'auto_draft' AND f.enabled AND (
-      NOT f.config ? 'series_ids'
-      OR (jsonb_typeof(f.config->'series_ids') = 'array' AND f.config->'series_ids' ? (
-        SELECT l.series_id::TEXT FROM public.leagues l WHERE l.id = p_league_id
-      ))
-    )
+    SELECT 1 FROM public.feature_flags f, public.leagues l
+    WHERE f.key = 'auto_draft' AND l.id = p_league_id
+      AND private.flag_allows_series(f.enabled, f.config, l.series_id)
   );
 $$;
 REVOKE ALL ON FUNCTION private.auto_draft_available(UUID) FROM PUBLIC, anon;
@@ -46,7 +54,7 @@ CREATE TABLE public.team_auto_draft (
   mode TEXT NOT NULL DEFAULT 'wishlist' CHECK (mode IN ('wishlist', 'projected', 'popular')),
   -- Who last turned it on or off. Not a foreign key: accounts can be deleted.
   set_by UUID,
-  -- The turn ('draft:12') its commissioner was last told the bot is stuck on.
+  -- The turn ('draft:12') people were last told the bot is stuck on.
   stuck_turn TEXT,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -265,32 +273,94 @@ EXCEPTION WHEN OTHERS THEN
 END;
 $$;
 
--- Tells the commissioner, once per turn, that the bot has nothing to pick.
+-- Tells the player and the commissioner, once per turn, that the bot cannot
+-- pick: nothing is left, or movies cannot be looked up and it is still trying.
 -- These notes reuse the draft_turn type: they need the same person to open the
 -- same page, and an app that predates auto-draft still shows and pushes them.
-CREATE FUNCTION public.report_auto_draft_stuck(p_league_id UUID, p_team_id UUID, p_turn TEXT)
+CREATE FUNCTION public.report_auto_draft_stuck(p_league_id UUID, p_team_id UUID, p_turn TEXT, p_lookup_failed BOOLEAN DEFAULT FALSE)
 RETURNS BOOLEAN
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
 AS $$
-DECLARE v_league public.leagues; v_team TEXT;
+DECLARE v_league public.leagues; v_team TEXT; v_player UUID; v_counterpicks BOOLEAN;
 BEGIN
   UPDATE public.team_auto_draft SET stuck_turn = p_turn
   WHERE team_id = p_team_id AND league_id = p_league_id AND enabled AND stuck_turn IS DISTINCT FROM p_turn;
   IF NOT FOUND THEN RETURN FALSE; END IF;
   SELECT * INTO v_league FROM public.leagues WHERE id = p_league_id;
-  SELECT name INTO v_team FROM public.teams WHERE id = p_team_id;
+  SELECT t.name, p.user_id INTO v_team, v_player
+  FROM public.teams t JOIN public.league_participants p ON p.id = t.participant_id WHERE t.id = p_team_id;
+  v_counterpicks := v_league.status = 'counterpicking';
+
   INSERT INTO public.notifications (user_id, league_id, type, title, body, data)
-  VALUES (v_league.owner_id, p_league_id, 'draft_turn', 'Auto-draft needs you',
-    CASE WHEN v_league.status = 'counterpicking'
-      THEN format('There is nothing left for %s to counterpick in %s. You can end the counterpick round from the draft page.', v_team, v_league.name)
+  SELECT note.user_id, p_league_id, 'draft_turn', 'Auto-draft needs you', note.body,
+    jsonb_build_object('reason', 'auto_draft_stuck', 'team_id', p_team_id)
+  FROM (VALUES
+    (v_player, CASE
+      WHEN p_lookup_failed THEN format('Auto-draft cannot look up movies for your turn in %s right now. It keeps trying, or you can pick for yourself.', v_league.name)
+      WHEN v_counterpicks AND v_player = v_league.owner_id THEN format('There is nothing left for you to counterpick in %s. You can end the counterpick round from the draft page.', v_league.name)
+      WHEN v_counterpicks THEN format('There is nothing left for you to counterpick in %s. Your commissioner can end the counterpick round.', v_league.name)
+      ELSE format('It''s your pick in %s, and auto-draft could not find a movie. Pick one yourself.', v_league.name)
+    END),
+    (nullif(v_league.owner_id, v_player), CASE
+      WHEN p_lookup_failed THEN format('Auto-draft cannot look up movies for %s in %s right now. It keeps trying, and they can still pick for themselves.', v_team, v_league.name)
+      WHEN v_counterpicks THEN format('There is nothing left for %s to counterpick in %s. You can end the counterpick round from the draft page.', v_team, v_league.name)
       ELSE format('Auto-draft could not find a movie for %s in %s. They can still pick one themselves.', v_team, v_league.name)
-    END,
-    jsonb_build_object('reason', 'auto_draft_stuck', 'team_id', p_team_id));
+    END)
+  ) note(user_id, body)
+  WHERE note.user_id IS NOT NULL;
   RETURN TRUE;
 END;
 $$;
-REVOKE ALL ON FUNCTION public.report_auto_draft_stuck(UUID, UUID, TEXT) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.report_auto_draft_stuck(UUID, UUID, TEXT) TO service_role;
+REVOKE ALL ON FUNCTION public.report_auto_draft_stuck(UUID, UUID, TEXT, BOOLEAN) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.report_auto_draft_stuck(UUID, UUID, TEXT, BOOLEAN) TO service_role;
+
+-- Switches outlive the flag, so a player whose draft is open hears when the bot
+-- stops picking for them and, above all, when it starts again.
+CREATE FUNCTION private.notify_auto_draft_flag_change()
+RETURNS TRIGGER
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+AS $$
+DECLARE v_switch RECORD;
+BEGIN
+  FOR v_switch IN
+    SELECT a.team_id, l.id AS league_id, l.name, p.user_id,
+      private.flag_allows_series(NEW.enabled, NEW.config, l.series_id) AS on_now
+    FROM public.team_auto_draft a
+    JOIN public.leagues l ON l.id = a.league_id
+    JOIN public.teams t ON t.id = a.team_id
+    JOIN public.league_participants p ON p.id = t.participant_id AND p.status = 'active'
+    WHERE a.enabled AND l.status IN ('setup', 'drafting', 'counterpicking')
+      AND private.flag_allows_series(NEW.enabled, NEW.config, l.series_id)
+        IS DISTINCT FROM private.flag_allows_series(OLD.enabled, OLD.config, l.series_id)
+  LOOP
+    IF v_switch.on_now THEN
+      -- Restarts the pause before a pick, and tells open draft pages to refresh.
+      UPDATE public.team_auto_draft SET stuck_turn = NULL, updated_at = now() WHERE team_id = v_switch.team_id;
+      INSERT INTO public.notifications (user_id, league_id, type, title, body, data)
+      VALUES (v_switch.user_id, v_switch.league_id, 'draft_turn', 'Auto-draft is back on for you',
+        format('Auto-draft is available again and makes your picks in %s. Turn it off on the draft page to pick for yourself.', v_switch.name),
+        jsonb_build_object('reason', 'auto_draft_on'));
+    ELSE
+      INSERT INTO public.notifications (user_id, league_id, type, title, body, data)
+      VALUES (v_switch.user_id, v_switch.league_id, 'draft_turn', 'Auto-draft is paused',
+        -- Whose turn it is cannot be read here: the turn functions refuse the
+        -- role Studio edits flags with.
+        format('Auto-draft is unavailable for now, so you make your own picks in %s. Open the draft page to see if it''s your turn.', v_switch.name),
+        jsonb_build_object('reason', 'auto_draft_off'));
+    END IF;
+  END LOOP;
+  RETURN NULL;
+EXCEPTION WHEN OTHERS THEN
+  -- Nothing may stop the kill switch.
+  RAISE WARNING 'notify_auto_draft_flag_change failed: %', SQLERRM;
+  RETURN NULL;
+END;
+$$;
+REVOKE ALL ON FUNCTION private.notify_auto_draft_flag_change() FROM PUBLIC, anon, authenticated;
+CREATE TRIGGER notify_auto_draft_flag_change
+  AFTER UPDATE ON public.feature_flags
+  FOR EACH ROW WHEN (NEW.key = 'auto_draft' AND (OLD.enabled, OLD.config) IS DISTINCT FROM (NEW.enabled, NEW.config))
+  EXECUTE FUNCTION private.notify_auto_draft_flag_change();
 
 -- ============================================================================
 -- 8. Turning it on and off

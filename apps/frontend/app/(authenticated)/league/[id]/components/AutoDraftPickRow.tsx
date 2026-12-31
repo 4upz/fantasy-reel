@@ -10,9 +10,10 @@ function reasonText({ reason }: AutoDraftPick, place: number, projected: boolean
       return `No. ${reason.rank} on your wishlist`
     case 'wishlist':
       return 'On your wishlist'
-    case 'projected': {
+    case 'projected':
+    case 'scored': {
       const points = Math.round(reason.points)
-      return `Projected ${points > 0 ? '+' : points < 0 ? '−' : ''}${Math.abs(points)} pts`
+      return `${reason.type === 'scored' ? 'Already scored' : 'Projected'} ${points > 0 ? '+' : points < 0 ? '−' : ''}${Math.abs(points)} pts`
     }
     case 'popular':
       if (projected) return 'Popular, not projected yet'

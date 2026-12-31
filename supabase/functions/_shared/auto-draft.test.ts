@@ -68,13 +68,16 @@ Deno.test('with nothing to pick, reports the turn once and leaves it open', asyn
   const { client, calls, commits } = league([turn(7)])
   assertEquals(await runAutoDraft(client, 'league-1', log, { choose: () => Promise.resolve(null) }), 0)
   assertEquals(commits().length, 0)
-  assertEquals(calls.at(-1), { name: 'report_auto_draft_stuck', args: { p_league_id: 'league-1', p_team_id: 'team-1', p_turn: 'draft:7' } })
+  assertEquals(calls.at(-1), { name: 'report_auto_draft_stuck', args: { p_league_id: 'league-1', p_team_id: 'team-1', p_turn: 'draft:7', p_lookup_failed: false } })
 })
 
 Deno.test('a failed lookup or an unexpected database error ends the run without a pick', async () => {
   const down = league([turn(1)])
   await assertRejects(() => runAutoDraft(down.client, 'league-1', log, { choose: () => Promise.reject(new Error('TMDb is down')) }), Error, 'TMDb is down')
   assertEquals(down.calls.some((call) => call.name === 'report_auto_draft_stuck'), false)
+  const overdue = league([turn(1, -11 * 60_000)])
+  await assertRejects(() => runAutoDraft(overdue.client, 'league-1', log, { choose: () => Promise.reject(new Error('TMDb is down')) }), Error, 'TMDb is down')
+  assertEquals([overdue.calls.at(-1)?.name, overdue.calls.at(-1)?.args.p_lookup_failed, overdue.commits().length], ['report_auto_draft_stuck', true, 0])
   const broken = league([turn(1)], [{ code: '57014', message: 'timeout' }])
   await assertRejects(() => runAutoDraft(broken.client, 'league-1', log, { choose }))
 })

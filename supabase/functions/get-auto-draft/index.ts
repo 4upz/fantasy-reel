@@ -8,6 +8,10 @@
  *
  * POST {} -> { available }: whether any of the caller's leagues has auto-draft,
  * which is what decides if ranking a wishlist is offered.
+ *
+ * POST { ranking: true } -> { season_year, after_season }: the TMDb ids on the
+ * caller's wishlist that open after the season they are drafting for, which the
+ * bot passes over. With several drafts ahead, after the last season to end.
  */
 import {
   authenticateRequest, createServiceClient, errorResponse, handleCorsPreflightRequest,
@@ -21,11 +25,15 @@ import {
   type AutoDraftMode, type CounterpickOption, type Choice, draftChoices, type EligibleMovie, POPULAR_PAGES,
 } from '../_shared/auto-draft-choice.ts'
 import { DraftSubmissionError, readDraftBody } from '../_shared/draft-submissions.ts'
+import { mapConcurrent } from '../_shared/concurrency.ts'
+import { getMovieDetails } from '../_shared/movie-details.ts'
 import { asFlagClient, type FeatureFlag, flagAllowsSeries, getFlag } from '../_shared/feature-flags.ts'
 import { throttleUser } from '../_shared/rate-limit.ts'
 
 const log = createLogger('get-auto-draft')
 const PREVIEW_COUNT = 3
+/** Each needs its details looked up, cached for a day. */
+const MAX_DATED_MOVIES = 200
 
 Deno.serve(async (req) => {
   const corsResponse = handleCorsPreflightRequest(req)
@@ -34,7 +42,7 @@ Deno.serve(async (req) => {
     const authResult = await authenticateRequest(req)
     if (isAuthError(authResult)) return authResult
     const { user } = authResult
-    const { league_id } = await readDraftBody(req)
+    const { league_id, ranking } = await readDraftBody(req)
     if (league_id !== undefined && (typeof league_id !== 'string' || !isValidUUID(league_id))) {
       return errorResponse('Valid league_id is required', 400)
     }
@@ -42,7 +50,12 @@ Deno.serve(async (req) => {
     const service = createServiceClient()
     const flag = await getFlag(asFlagClient(service), 'auto_draft')
     if (!flag.enabled) return jsonResponse({ available: false })
-    if (league_id === undefined) return jsonResponse({ available: await inAnyLeague(service, flag, user.id) })
+    if (league_id === undefined) {
+      const leagues = await leaguesWithAutoDraft(service, flag, user.id)
+      if (ranking !== true) return jsonResponse({ available: leagues.length > 0 })
+      const throttled = await throttleUser('auto_draft_preview', user.id, log, service)
+      return throttled ?? jsonResponse(await openingAfterSeason(service, leagues, user.id))
+    }
 
     const [leagueResult, participantResult] = await Promise.all([
       service.from('leagues').select('id, status, season_year, season_end, series_id, double_points_over_90').eq('id', league_id).maybeSingle(),
@@ -89,12 +102,33 @@ Deno.serve(async (req) => {
   }
 })
 
-async function inAnyLeague(service: ReturnType<typeof createServiceClient>, flag: FeatureFlag, userId: string): Promise<boolean> {
-  const { data, error } = await service.from('league_participants').select('leagues!inner(series_id)')
+type MemberLeague = Pick<AutoDraftLeague, 'series_id' | 'season_year' | 'season_end'> & { status: string }
+
+async function leaguesWithAutoDraft(service: ReturnType<typeof createServiceClient>, flag: FeatureFlag, userId: string): Promise<MemberLeague[]> {
+  const { data, error } = await service.from('league_participants').select('leagues!inner(series_id, status, season_year, season_end)')
     .eq('user_id', userId).eq('status', 'active')
   if (error) throw error
-  const rows = (data ?? []) as unknown as Array<{ leagues: { series_id: string } }>
-  return rows.some((row) => flagAllowsSeries(flag, row.leagues.series_id))
+  const rows = (data ?? []) as unknown as Array<{ leagues: MemberLeague }>
+  return rows.map((row) => row.leagues).filter((league) => flagAllowsSeries(flag, league.series_id))
+}
+
+async function openingAfterSeason(service: ReturnType<typeof createServiceClient>, leagues: MemberLeague[], userId: string) {
+  const season = leagues.filter((league) => league.status === 'setup' || league.status === 'drafting')
+    .sort((a, b) => b.season_end.localeCompare(a.season_end))[0]
+  if (!season) return { season_year: null, after_season: [] }
+  const { data, error } = await service.from('wishlisted_movies').select('tmdb_id').eq('user_id', userId)
+    .order('added_at', { ascending: false }).limit(MAX_DATED_MOVIES)
+  if (error) throw error
+  const late = await mapConcurrent(data as Array<{ tmdb_id: number }>, 8, async ({ tmdb_id }) => {
+    try {
+      const { release_date } = await getMovieDetails(tmdb_id, log)
+      return release_date && release_date > season.season_end ? [tmdb_id] : []
+    } catch {
+      // A mark is a hint; without a date there is nothing to say.
+      return []
+    }
+  })
+  return { season_year: season.season_year, after_season: late.flat() }
 }
 
 function modesFor(projected: boolean): AutoDraftMode[] {
@@ -116,7 +150,9 @@ async function previewPicks(
 ) {
   const choices: Array<Choice<EligibleMovie | CounterpickOption>> = []
   if (league.status === 'counterpicking') {
-    choices.push(...(await counterpickChoices(service, league, teamId, log)).slice(0, PREVIEW_COUNT))
+    for await (const choice of counterpickChoices(service, league, teamId, log)) {
+      if (choices.push(choice) === PREVIEW_COUNT) break
+    }
   } else if (league.status === 'setup' || league.status === 'drafting') {
     for await (const choice of draftChoices(mode, await draftedTmdbIds(service, league.id), sources)) {
       if (choices.push(choice) === PREVIEW_COUNT) break

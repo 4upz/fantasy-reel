@@ -1,6 +1,7 @@
 import { test, expect, openDraft, startDraft, searchDraft, pickMovie } from '../../fixtures/draft.fixture'
 import { scanA11y } from '../../helpers/a11y.helper'
 import { getAdminClient } from '../../helpers/supabase.helper'
+import { seedDraftMovieCache } from '../../helpers/draft-cache.helper'
 import { daysFromNow } from '../../fixtures/test-data'
 
 // Two rounds leave the first player's second turn after the bot's.
@@ -14,6 +15,9 @@ test('a commissioner turns auto-draft on for a player, whose ranked wishlist is 
   const admin = getAdminClient()
   const memberTeamId = readyDraft.teamIds[1]
   const [taken, first, second, third] = readyDraft.movies
+  const late = { ...third, tmdb_id: third.tmdb_id + 100, title: `${readyDraft.query} Late`, release_date: daysFromNow(400) }
+  const wishlist = [first, second, third, late]
+  let cacheKeys: string[] = []
   const { data: flagBefore } = await admin.from('feature_flags').select('enabled, config').eq('key', 'auto_draft').single()
   const { data: team } = await admin.from('teams')
     .select('league_participants(user_id, profiles(display_name))').eq('id', memberTeamId).single()
@@ -22,8 +26,9 @@ test('a commissioner turns auto-draft on for a player, whose ranked wishlist is 
   try {
     const { data: league } = await admin.from('leagues').update({ season_end: daysFromNow(200) })
       .eq('id', readyDraft.id).select('series_id').single()
-    await admin.from('wishlisted_movies').insert([first, second, third]
+    await admin.from('wishlisted_movies').insert(wishlist
       .map(movie => ({ user_id: seat.user_id, tmdb_id: movie.tmdb_id, title: movie.title })))
+    cacheKeys = await seedDraftMovieCache([late])
     // Only this league, so tests running beside this one see no change.
     await admin.from('feature_flags').update({ enabled: true, config: { series_ids: [league!.series_id] } }).eq('key', 'auto_draft')
 
@@ -41,6 +46,9 @@ test('a commissioner turns auto-draft on for a player, whose ranked wishlist is 
     await expect(member.getByTestId('auto-draft-banner')).toBeVisible()
     await member.getByRole('link', { name: 'Edit ranking' }).click()
     const ranking = member.getByTestId('draft-ranking')
+    // It opens too late for this season, so auto-draft would pass it over.
+    await expect(ranking.getByRole('listitem').filter({ hasText: late.title })).toContainText('season, so auto-draft skips it')
+    await expect(ranking.getByText('so auto-draft skips it')).toHaveCount(1)
     for (const movie of [second, third, first]) {
       await ranking.getByRole('button', { name: `Rank ${movie.title}`, exact: true }).click()
     }
@@ -72,6 +80,7 @@ test('a commissioner turns auto-draft on for a player, whose ranked wishlist is 
     await expect(member.getByRole('switch', { name: 'Auto-draft my picks' })).not.toBeChecked()
   } finally {
     if (flagBefore) await admin.from('feature_flags').update(flagBefore).eq('key', 'auto_draft')
-    await admin.from('wishlisted_movies').delete().eq('user_id', seat.user_id).in('tmdb_id', [first, second, third].map(movie => movie.tmdb_id))
+    await admin.from('wishlisted_movies').delete().eq('user_id', seat.user_id).in('tmdb_id', wishlist.map(movie => movie.tmdb_id))
+    await admin.from('tmdb_cache').delete().in('cache_key', cacheKeys)
   }
 })

@@ -86,18 +86,22 @@ SET LOCAL ROLE authenticated;
 SELECT is((SELECT count(team_id) FROM team_auto_draft WHERE league_id = pg_temp.auto_id(10)), 0::BIGINT, 'switches vanish from the app while the flag is off');
 RESET ROLE;
 UPDATE feature_flags SET enabled = TRUE WHERE key = 'auto_draft';
+SELECT is(pg_temp.notes(2), ARRAY['Auto-draft is back on for you', 'Auto-draft is on for you', 'Auto-draft is paused'], 'the player hears that the bot stopped and that it is back');
+SELECT is(pg_temp.notes(1), ARRAY['You''re on the clock'], 'someone who picks for themself hears nothing about the flag');
+UPDATE feature_flags SET description = description WHERE key = 'auto_draft';
+SELECT is(cardinality(pg_temp.notes(2)), 3, 'other edits to the flag say nothing');
 
 SET LOCAL ROLE service_role;
 SELECT lives_ok($$SELECT commit_auto_draft_pick(pg_temp.auto_id(10), pg_temp.auto_id(102), pg_temp.auto_id(202), 2, 'draft', gen_random_uuid())$$, 'the bot picks');
 SELECT is((SELECT auto_drafted FROM draft_picks WHERE league_id = pg_temp.auto_id(10) AND movie_id = pg_temp.auto_id(202)), TRUE, 'the bot pick is marked');
 SELECT throws_ok($$SELECT commit_auto_draft_pick(pg_temp.auto_id(10), pg_temp.auto_id(103), pg_temp.auto_id(202), 3, 'draft', gen_random_uuid())$$, 'PT409', 'This movie has already been drafted', 'the usual draft rules still apply');
-SELECT is(report_auto_draft_stuck(pg_temp.auto_id(10), pg_temp.auto_id(103), 'draft:3'), TRUE, 'the commissioner hears when the bot is stuck');
+SELECT is(report_auto_draft_stuck(pg_temp.auto_id(10), pg_temp.auto_id(103), 'draft:3'), TRUE, 'people hear when the bot is stuck');
 SELECT is(report_auto_draft_stuck(pg_temp.auto_id(10), pg_temp.auto_id(103), 'draft:3'), FALSE, 'only once for the same turn');
 -- Off in the middle of their own turn: they are told it is theirs.
 SELECT lives_ok($$SELECT set_auto_draft(pg_temp.auto_id(10), pg_temp.auto_id(103), pg_temp.auto_id(1), FALSE, NULL)$$, 'the commissioner turns it off mid-turn');
 RESET ROLE;
-SELECT is(pg_temp.notes(3), ARRAY['You''re on the clock'], 'and the player is told they are on the clock');
-SELECT is('Auto-draft needs you' = ANY(pg_temp.notes(1)), TRUE, 'the stuck note went to the commissioner');
+SELECT is(pg_temp.notes(3), ARRAY['Auto-draft is back on for you', 'Auto-draft is paused', 'Auto-draft needs you', 'You''re on the clock'], 'the player heard it was stuck, and the player is told they are on the clock');
+SELECT is('Auto-draft needs you' = ANY(pg_temp.notes(1)), TRUE, 'the stuck note went to the commissioner too');
 SET LOCAL ROLE service_role;
 SELECT lives_ok($$SELECT commit_draft_pick(pg_temp.auto_id(10), pg_temp.auto_id(3), pg_temp.auto_id(203), 3, gen_random_uuid())$$, 'they pick for themself');
 

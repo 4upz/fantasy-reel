@@ -22,7 +22,7 @@ import {
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import MoviePoster from '@/app/components/MoviePoster'
-import { useWishlistRanking } from '@/hooks/useWishlistRanking'
+import { useAfterSeason, useWishlistRanking } from '@/hooks/useWishlistRanking'
 import { announce } from '@/utils/announce'
 import type { WishlistedMovie } from '@/types'
 
@@ -36,8 +36,21 @@ function Poster({ src }: { src: string | null }): React.ReactElement {
   )
 }
 
-function RankedMovie({ movie, position, count, onMove, onUnrank }: {
+function MovieTitle({ title, skippedSeason }: { title: string; skippedSeason: number | null }): React.ReactElement {
+  return (
+    <div className="min-w-0 flex-1">
+      <p className="type-row-title break-words text-foreground">{title}</p>
+      {skippedSeason !== null && (
+        <p className="type-meta text-foreground-secondary">Opens after the {skippedSeason} season, so auto-draft skips it</p>
+      )}
+    </div>
+  )
+}
+
+function RankedMovie({ movie, skippedSeason, position, count, onMove, onUnrank }: {
   movie: WishlistedMovie
+  /** The season this movie opens too late for, or null. */
+  skippedSeason: number | null
   position: number
   count: number
   onMove: (position: number) => void
@@ -76,7 +89,7 @@ function RankedMovie({ movie, position, count, onMove, onUnrank }: {
         <ChevronDown className="pointer-events-none absolute bottom-1 right-0.5 h-3 w-3 text-foreground-secondary" aria-hidden="true" />
       </span>
       <Poster src={movie.poster_url} />
-      <p className="type-row-title min-w-0 flex-1 break-words text-foreground">{movie.title}</p>
+      <MovieTitle title={movie.title} skippedSeason={skippedSeason} />
       <button
         type="button"
         onClick={onUnrank}
@@ -94,6 +107,7 @@ function RankedMovie({ movie, position, count, onMove, onUnrank }: {
 /** Puts a wishlist in the order auto-draft should work down. The ranking is private, whatever the wishlist's sharing. */
 export default function DraftRanking({ userId, movies }: { userId: string; movies: WishlistedMovie[] }): React.ReactElement {
   const { ranking, loadFailed, reload, save } = useWishlistRanking(userId)
+  const afterSeason = useAfterSeason(movies.length)
   const contextId = useId()
   const rootRef = useRef<HTMLDivElement>(null)
   // Ranking or unranking a movie removes the button that was pressed; this
@@ -130,6 +144,7 @@ export default function DraftRanking({ userId, movies }: { userId: string; movie
 
   const ids = ranked.map((movie) => movie.tmdb_id)
   const titleOf = (id: string | number) => ranked.find((movie) => movie.tmdb_id === id)?.title ?? 'Movie'
+  const skippedSeasonOf = (movie: WishlistedMovie) => afterSeason?.tmdbIds.has(movie.tmdb_id) ? afterSeason.seasonYear : null
   const placeOf = (id: string | number) => ids.indexOf(Number(id)) + 1
 
   function move(from: number, to: number): void {
@@ -188,6 +203,7 @@ export default function DraftRanking({ userId, movies }: { userId: string; movie
                   <RankedMovie
                     key={movie.tmdb_id}
                     movie={movie}
+                    skippedSeason={skippedSeasonOf(movie)}
                     position={index + 1}
                     count={ranked.length}
                     onMove={(position) => move(index, position - 1)}
@@ -208,7 +224,7 @@ export default function DraftRanking({ userId, movies }: { userId: string; movie
             {unranked.map((movie, index) => (
               <li key={movie.tmdb_id} className="flex items-center gap-3 rounded-lg border border-border bg-surface p-2">
                 <Poster src={movie.poster_url} />
-                <p className="type-row-title min-w-0 flex-1 break-words text-foreground">{movie.title}</p>
+                <MovieTitle title={movie.title} skippedSeason={skippedSeasonOf(movie)} />
                 <button
                   type="button"
                   onClick={() => rank(movie, index)}

@@ -1,14 +1,18 @@
 import { assertEquals, assertRejects } from '@std/assert'
-import { type AutoDraftMode, type CounterpickOption, draftChoices, type DraftSources, type EligibleMovie, orderCounterpicks } from './auto-draft-choice.ts'
+import { type AutoDraftMode, type CounterpickOption, counterpickOrder, draftChoices, type DraftSources, type EligibleMovie } from './auto-draft-choice.ts'
 
 interface Fixture {
   wishlist?: Array<[id: number, rank: number | null]>
   pages?: number[][]
   points?: Record<number, number>
+  /** Points of movies that already have a Tomatometer. */
+  scored?: Record<number, number>
   popularity?: Record<number, number>
   ineligible?: number[]
   unreachable?: number[]
 }
+
+const pick = (ids: number[], from: Record<number, number> = {}) => new Map(ids.filter((id) => id in from).map((id) => [id, from[id]]))
 
 function sources(fixture: Fixture, verified: number[] = [], pagesRead: number[] = []): DraftSources<EligibleMovie> {
   return {
@@ -17,7 +21,8 @@ function sources(fixture: Fixture, verified: number[] = [], pagesRead: number[] 
       pagesRead.push(page)
       return Promise.resolve(fixture.pages?.[page - 1] ?? [])
     },
-    projectedPoints: (ids) => Promise.resolve(new Map(ids.filter((id) => id in (fixture.points ?? {})).map((id) => [id, fixture.points![id]]))),
+    projectedPoints: (ids) => Promise.resolve(pick(ids, fixture.points)),
+    scoredPoints: (ids) => Promise.resolve(pick(ids, fixture.scored)),
     popularity: (id) => Promise.resolve(fixture.popularity?.[id] ?? 0),
     verify(tmdb_id) {
       verified.push(tmdb_id)
@@ -67,6 +72,21 @@ Deno.test('projected with no projections at all is just the popular list', async
   assertEquals(await order('projected', { pages: [[1, 2]] }), [[1, 'popular'], [2, 'popular']])
 })
 
+Deno.test('a movie already scored below zero is drafted only when the player ranked it', async () => {
+  const fixture = {
+    wishlist: [[1, 1], [2, null], [3, null]] as Array<[number, number | null]>,
+    pages: [[4], [5, 2, 3]], scored: { 1: -10, 2: -5, 4: -18, 5: 12 },
+  }
+  assertEquals(await order('wishlist', fixture), [[1, 'ranked'], [3, 'wishlist'], [5, 'popular']])
+  assertEquals((await order('popular', fixture)).map(([id]) => id), [5, 3])
+})
+
+Deno.test('projected: a Tomatometer replaces the projection', async () => {
+  assertEquals(await order('projected', { pages: [[1, 2, 3]], points: { 1: 30, 2: 20 }, scored: { 1: 4, 3: 25 } }), [
+    [3, 'scored'], [2, 'projected'], [1, 'scored'],
+  ])
+})
+
 Deno.test('an empty wishlist falls straight through to popular', async () => {
   assertEquals(await order('wishlist', { pages: [[1]] }), [[1, 'popular']])
 })
@@ -85,24 +105,29 @@ Deno.test('asking for one pick reads only what that pick needs', async () => {
 const option = (tmdb_id: number, release_date = '2027-06-01'): CounterpickOption => ({
   movie_id: `movie-${tmdb_id}`, tmdb_id, title: `Movie ${tmdb_id}`, poster_url: null, release_date,
 })
-const counterpickOrder = async (options: CounterpickOption[], fixture: Fixture) =>
-  (await orderCounterpicks(options, '2027-12-31', sources(fixture))).map(({ movie, reason }) => [movie.tmdb_id, reason.type])
+const counterpicks = async (options: CounterpickOption[], fixture: Fixture) => {
+  const result: Array<[number, string]> = []
+  for await (const { movie, reason } of counterpickOrder(options, '2027-12-31', sources(fixture))) result.push([movie.tmdb_id, reason.type])
+  return result
+}
 
-Deno.test('counterpicks take the lowest projection, ignoring movies without one', async () => {
-  assertEquals(await counterpickOrder([option(1), option(2), option(3)], { points: { 1: 5, 3: -12 }, popularity: { 2: 0 } }), [
-    [3, 'projected'], [1, 'projected'],
-  ])
+Deno.test('counterpicks: expected flops worst first, then unknowns least popular first, then expected hits', async () => {
+  assertEquals(await counterpicks([1, 2, 3, 4, 5, 6].map((id) => option(id)), {
+    points: { 1: 5, 3: -4, 6: -12 }, scored: { 5: 20 }, popularity: { 2: 90, 4: 7 },
+  }), [[6, 'projected'], [3, 'projected'], [4, 'unpopular'], [2, 'unpopular'], [1, 'projected'], [5, 'scored']])
 })
 
-Deno.test('counterpicks fall back to the least popular when nothing is projected', async () => {
-  assertEquals(await counterpickOrder([option(1), option(2), option(3)], { popularity: { 1: 90, 2: 4, 3: 40 } }), [
-    [2, 'unpopular'], [3, 'unpopular'], [1, 'unpopular'],
-  ])
+Deno.test('the only projected movie is not counterpicked when it is expected to do well', async () => {
+  assertEquals((await counterpicks([option(1), option(2)], { points: { 1: 25 } }))[0], [2, 'unpopular'])
+})
+
+Deno.test('counterpicks trust a Tomatometer over a projection', async () => {
+  assertEquals((await counterpicks([option(1), option(2)], { points: { 1: -15, 2: -3 }, scored: { 1: 30 } }))[0], [2, 'projected'])
 })
 
 Deno.test('a movie opening after the season is counterpicked only when nothing else is left', async () => {
   const late = option(9, '2028-02-01')
-  assertEquals(await counterpickOrder([late, option(1)], { popularity: { 1: 90, 9: 0 } }), [[1, 'unpopular']])
-  assertEquals(await counterpickOrder([late], {}), [[9, 'unpopular']])
-  assertEquals(await counterpickOrder([], {}), [])
+  assertEquals(await counterpicks([late, option(1)], { popularity: { 1: 90, 9: 0 } }), [[1, 'unpopular']])
+  assertEquals(await counterpicks([late], {}), [[9, 'unpopular']])
+  assertEquals(await counterpicks([], {}), [])
 })

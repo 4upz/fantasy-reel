@@ -133,12 +133,17 @@ function toMovieDetailsResponse(movieDetails: TMDbMovieDetails): MovieDetailsRes
   }
 }
 
+/** TMDb answered, but its record of the movie is unusable. Not an outage. */
+export class InvalidMovieMetadataError extends TMDbApiError {
+  constructor() { super(502, 'TMDb returned invalid movie metadata') }
+}
+
 async function fetchMovieDetails(tmdbId: number, tmdbToken: string): Promise<MovieDetailsResponse> {
   const url = `https://api.themoviedb.org/3/movie/${tmdbId}?language=en-US&append_to_response=credits,release_dates`
   const details = toMovieDetailsResponse(await tmdbGetJson<TMDbMovieDetails>(url, tmdbToken))
   // Reject malformed successful responses before the shared cache can retain them.
   if (!hasValidMovieMetadata(details, tmdbId)) {
-    throw new TMDbApiError(502, 'TMDb returned invalid movie metadata')
+    throw new InvalidMovieMetadataError()
   }
   return details
 }

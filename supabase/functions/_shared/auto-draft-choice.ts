@@ -5,6 +5,10 @@
  *
  * Every mode ends in the season's most popular movies, so a short wishlist or
  * a season with few projections never leaves a team without a pick.
+ *
+ * Some movies have a Tomatometer before they open. That score beats any
+ * projection, and one that would cost points rules the movie out, except where
+ * the player ranked it themselves.
  */
 
 export type AutoDraftMode = 'wishlist' | 'projected' | 'popular'
@@ -14,6 +18,7 @@ export type PickReason =
   | { type: 'ranked'; rank: number }
   | { type: 'wishlist' }
   | { type: 'projected'; points: number }
+  | { type: 'scored'; points: number }
   | { type: 'popular' }
   | { type: 'unpopular' }
 
@@ -35,6 +40,8 @@ export interface DraftSources<M extends EligibleMovie> {
   popularPage(page: number): Promise<number[]>
   /** Projected points under the league's scoring rule, for the movies that have them. */
   projectedPoints(tmdbIds: number[]): Promise<Map<number, number>>
+  /** Points for movies that already have a Tomatometer, under the league's scoring rule. */
+  scoredPoints(tmdbIds: number[]): Promise<Map<number, number>>
   /** TMDb popularity, for wishlist movies too obscure for the popular pages. */
   popularity(tmdbId: number): Promise<number>
   /** The movie if it can be drafted, null if it cannot. Throws when that could not be checked. */
@@ -75,8 +82,13 @@ async function* popularIds<M extends EligibleMovie>(sources: DraftSources<M>): A
   for (let page = 1; page <= POPULAR_PAGES; page++) {
     const ids = await sources.popularPage(page)
     if (ids.length === 0) return
-    yield* ids
+    yield* await withoutKnownFlops(ids, sources)
   }
+}
+
+async function withoutKnownFlops<M extends EligibleMovie>(tmdbIds: number[], sources: DraftSources<M>): Promise<number[]> {
+  const scored = await sources.scoredPoints(tmdbIds)
+  return tmdbIds.filter((id) => (scored.get(id) ?? 0) >= 0)
 }
 
 async function* wishlistIds<M extends EligibleMovie>(
@@ -89,7 +101,9 @@ async function* wishlistIds<M extends EligibleMovie>(
 
   // The popular pages are already in order, so they place most of the rest
   // without a lookup per movie.
-  const unranked = new Set(wishlist.filter((item) => item.rank === null).map((item) => item.tmdb_id))
+  const unrankedIds = wishlist.filter((item) => item.rank === null).map((item) => item.tmdb_id)
+  if (unrankedIds.length === 0) return
+  const unranked = new Set(await withoutKnownFlops(unrankedIds, sources))
   if (unranked.size === 0) return
   for await (const tmdbId of popularIds(sources)) {
     if (!unranked.delete(tmdbId)) continue
@@ -110,10 +124,21 @@ async function* projectedIds<M extends EligibleMovie>(
 ): AsyncGenerator<{ tmdbId: number; reason: PickReason }> {
   const pool: number[] = []
   for await (const tmdbId of popularIds(sources)) if (!seen.has(tmdbId)) pool.push(tmdbId)
-  const points = await sources.projectedPoints(pool)
-  // A stable sort: equal projections stay in popularity order.
-  const ordered = pool.filter((id) => points.has(id)).sort((a, b) => points.get(b)! - points.get(a)!)
-  for (const tmdbId of ordered) yield { tmdbId, reason: { type: 'projected', points: points.get(tmdbId)! } }
+  const expected = await expectedPoints(pool, sources)
+  // A stable sort: equal points stay in popularity order.
+  const ordered = pool.filter((id) => expected.has(id)).sort((a, b) => expected.get(b)!.points - expected.get(a)!.points)
+  for (const tmdbId of ordered) yield { tmdbId, reason: expected.get(tmdbId)! }
+}
+
+/** What each movie should earn: its Tomatometer if it has one, else its projection. */
+async function expectedPoints(
+  tmdbIds: number[], sources: Pick<DraftSources<EligibleMovie>, 'projectedPoints' | 'scoredPoints'>,
+): Promise<Map<number, Extract<PickReason, { points: number }>>> {
+  const [projected, scored] = await Promise.all([sources.projectedPoints(tmdbIds), sources.scoredPoints(tmdbIds)])
+  const expected = new Map<number, Extract<PickReason, { points: number }>>()
+  for (const [id, points] of projected) expected.set(id, { type: 'projected', points })
+  for (const [id, points] of scored) expected.set(id, { type: 'scored', points })
+  return expected
 }
 
 function* batches<T>(items: T[], size: number): Generator<T[]> {
@@ -128,37 +153,42 @@ export interface CounterpickOption {
   release_date: string
 }
 
-export interface CounterpickSources {
-  projectedPoints(tmdbIds: number[]): Promise<Map<number, number>>
-  popularity(tmdbId: number): Promise<number>
-}
+export type CounterpickSources = Pick<DraftSources<EligibleMovie>, 'projectedPoints' | 'scoredPoints' | 'popularity'>
 
 /**
- * Counterpicks score the opposite of what the movie earns, so the bot wants
- * the likeliest flop: the lowest projection, or when nothing left has one, the
- * least popular movie. One rule in every mode, since a wishlist says nothing
- * about flops. A movie opening after the season can never score, so it is only
- * used when there is nothing else.
+ * Counterpicks score the opposite of what the movie earns, so the bot wants the
+ * likeliest flop, whatever the mode: a wishlist says nothing about flops.
+ *
+ * 1. Movies expected to lose points, worst first.
+ * 2. Movies nothing is known about, least popular first.
+ * 3. Movies expected to earn points, lowest first: these cost the
+ *    counterpicker, so having the only projection must not put one on top.
+ *
+ * Fantasy Critic ranks by how often other leagues counterpick a game, counting
+ * only games in at least three leagues. That needs far more leagues than this
+ * app has. A movie opening after the season can never score, so it is used only
+ * when there is nothing else.
  */
-export async function orderCounterpicks(
+export async function* counterpickOrder(
   options: CounterpickOption[],
   seasonEnd: string,
   sources: CounterpickSources,
-): Promise<Array<Choice<CounterpickOption>>> {
+): AsyncGenerator<Choice<CounterpickOption>> {
   const inSeason = options.filter((option) => option.release_date <= seasonEnd)
   const pool = inSeason.length > 0 ? inSeason : options
-  const points = await sources.projectedPoints(pool.map((option) => option.tmdb_id))
-  const projected = pool
-    .filter((option) => points.has(option.tmdb_id))
-    .sort((a, b) => points.get(a.tmdb_id)! - points.get(b.tmdb_id)!)
-    .map((movie) => ({ movie, reason: { type: 'projected', points: points.get(movie.tmdb_id)! } as PickReason }))
-  if (projected.length > 0) return projected
+  const expected = await expectedPoints(pool.map((option) => option.tmdb_id), sources)
+  const known = pool
+    .filter((option) => expected.has(option.tmdb_id))
+    .map((movie) => ({ movie, reason: expected.get(movie.tmdb_id)! }))
+    .sort((a, b) => a.reason.points - b.reason.points)
+  yield* known.filter(({ reason }) => reason.points < 0)
 
-  const popularity = new Map<number, number>()
-  for (const batch of batches(pool, 8)) {
-    await Promise.all(batch.map(async ({ tmdb_id }) => { popularity.set(tmdb_id, await sources.popularity(tmdb_id)) }))
+  const unknown: Array<{ movie: CounterpickOption; popularity: number }> = []
+  for (const batch of batches(pool.filter((option) => !expected.has(option.tmdb_id)), 8)) {
+    unknown.push(...await Promise.all(batch.map(async (movie) => ({ movie, popularity: await sources.popularity(movie.tmdb_id) }))))
   }
-  return [...pool]
-    .sort((a, b) => popularity.get(a.tmdb_id)! - popularity.get(b.tmdb_id)! || a.title.localeCompare(b.title))
-    .map((movie) => ({ movie, reason: { type: 'unpopular' } as PickReason }))
+  unknown.sort((a, b) => a.popularity - b.popularity || a.movie.title.localeCompare(b.movie.title))
+  for (const { movie } of unknown) yield { movie, reason: { type: 'unpopular' } }
+
+  yield* known.filter(({ reason }) => reason.points >= 0)
 }

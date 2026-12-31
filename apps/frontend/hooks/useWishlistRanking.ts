@@ -18,6 +18,26 @@ export function useRankingAvailable(): boolean | null {
   return available
 }
 
+export interface AfterSeason {
+  seasonYear: number
+  tmdbIds: Set<number>
+}
+
+/** Wishlist movies that open too late for the season being drafted, so auto-draft passes them over. Null until known. */
+export function useAfterSeason(movieCount: number): AfterSeason | null {
+  const [afterSeason, setAfterSeason] = useState<AfterSeason | null>(null)
+  useEffect(() => {
+    let cancelled = false
+    void callEdgeFunction<{ season_year: number | null; after_season: number[] }>('get-auto-draft', { body: { ranking: true } })
+      .then(({ data }) => {
+        if (cancelled || !data?.season_year) return
+        setAfterSeason({ seasonYear: data.season_year, tmdbIds: new Set(data.after_season) })
+      })
+    return () => { cancelled = true }
+  }, [movieCount])
+  return afterSeason
+}
+
 /**
  * The viewer's wishlist order, as TMDb ids, most wanted first. Changes show at
  * once and save behind: one save runs at a time and the newest order wins. A

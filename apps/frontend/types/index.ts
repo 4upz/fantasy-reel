@@ -201,7 +201,7 @@ export interface AutoDraftPick {
   release_date: string | null
   reason:
     | { type: 'ranked'; rank: number }
-    | { type: 'projected'; points: number }
+    | { type: 'projected' | 'scored'; points: number }
     | { type: 'wishlist' | 'popular' | 'unpopular' }
 }
 

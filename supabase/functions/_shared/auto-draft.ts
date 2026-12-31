@@ -10,22 +10,23 @@
  */
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import {
-  type AutoDraftMode, type Choice, type CounterpickOption, draftChoices, type DraftSources, orderCounterpicks,
+  type AutoDraftMode, type Choice, type CounterpickOption, counterpickOrder, draftChoices, type DraftSources,
 } from './auto-draft-choice.ts'
 import { DraftMovieMetadataError, resolveDraftMovieMetadata } from './draft-movie-metadata.ts'
+import { fantasyPointsForTomatometer } from './fantasy-points.ts'
 import { asFlagClient, flagAllowsSeries, getFlag } from './feature-flags.ts'
 import { createLogger, type Logger, serializeError } from './logger.ts'
-import { getMovieDetails } from './movie-details.ts'
+import { getMovieDetails, InvalidMovieMetadataError } from './movie-details.ts'
 import { fromProjectionRow, type MovieProjectionRow, toMovieProjection } from './projection-model.ts'
 import { cachedTmdbFetch, cacheKeyForUrl } from './tmdb-cache.ts'
-import { tmdbGetJson } from './tmdb.ts'
+import { TMDbApiError, tmdbGetJson } from './tmdb.ts'
 import { utcDate } from './utils.ts'
 
 /** How long one run keeps playing turns before leaving the rest to the cron. */
 export const RUN_BUDGET_MS = 45_000
 const POPULAR_TTL_SECONDS = 30 * 60
-/** A turn overdue by this much stops waiting for a movie whose details will not load. */
-const GIVE_UP_ON_LOOKUP_MS = 10 * 60 * 1000
+/** How overdue a turn gets, while lookups fail, before the player and commissioner are told. */
+const REPORT_FAILED_LOOKUP_MS = 10 * 60 * 1000
 /** Lost races in a row before a run steps aside; each one means someone else picked. */
 const MAX_CONFLICTS = 5
 
@@ -87,24 +88,42 @@ async function projectedPoints(
   return points
 }
 
-interface SourceOptions {
-  /** Skip a movie that cannot be looked up instead of failing, for a turn stuck on one. */
-  skipUnverifiable?: boolean
+/**
+ * Points for movies whose Tomatometer is already out. `movies` holds it for
+ * movies on a roster somewhere, the projections corpus for the rest.
+ */
+async function scoredPoints(client: SupabaseClient, league: AutoDraftLeague, tmdbIds: number[]): Promise<Map<number, number>> {
+  const points = new Map<number, number>()
+  if (tmdbIds.length === 0) return points
+  const [movies, corpus] = await Promise.all([
+    client.from('movies').select('tmdb_id, combined_score').in('tmdb_id', tmdbIds).not('combined_score', 'is', null),
+    client.from('film_corpus').select('tmdb_id, rt_critic').in('tmdb_id', tmdbIds).not('rt_critic', 'is', null),
+  ])
+  if (movies.error || corpus.error) throw movies.error ?? corpus.error
+  const add = (tmdbId: number, score: number) => {
+    points.set(Number(tmdbId), fantasyPointsForTomatometer(Number(score), league.double_points_over_90))
+  }
+  for (const row of corpus.data) add(row.tmdb_id, row.rt_critic)
+  // The nightly score sync is the fresher of the two.
+  for (const row of movies.data) add(row.tmdb_id, row.combined_score)
+  return points
 }
 
-async function popularity(tmdbId: number, log: Logger, fallback: number, skipUnverifiable = false): Promise<number> {
+/** `fallback` is for a movie TMDb has no usable record of. An outage throws. */
+async function popularity(tmdbId: number, log: Logger, fallback: number): Promise<number> {
   try {
     return (await getMovieDetails(tmdbId, log)).popularity ?? fallback
   } catch (error) {
-    if (skipUnverifiable) return fallback
+    if (error instanceof InvalidMovieMetadataError || (error instanceof TMDbApiError && error.status === 404)) return fallback
     throw error
   }
 }
 
 export function draftSources(
-  client: SupabaseClient, league: AutoDraftLeague, userId: string, log: Logger, { skipUnverifiable }: SourceOptions = {},
+  client: SupabaseClient, league: AutoDraftLeague, userId: string, log: Logger,
 ): DraftSources<DraftableMovie> {
   const pages = new Map<number, Promise<number[]>>()
+  const scores = new Map<number, number | null>()
   return {
     async wishlist() {
       const [wishlist, ranks] = await Promise.all([
@@ -120,31 +139,38 @@ export function draftSources(
       return pages.get(page)!
     },
     projectedPoints: (tmdbIds) => projectedPoints(client, league, tmdbIds),
-    popularity: (tmdbId) => popularity(tmdbId, log, 0, skipUnverifiable),
+    // The same pages are walked more than once per choice.
+    async scoredPoints(tmdbIds) {
+      const unread = tmdbIds.filter((id) => !scores.has(id))
+      const found = await scoredPoints(client, league, unread)
+      for (const id of unread) scores.set(id, found.get(id) ?? null)
+      return new Map(tmdbIds.flatMap((id) => scores.get(id) == null ? [] : [[id, scores.get(id)!] as const]))
+    },
+    popularity: (tmdbId) => popularity(tmdbId, log, 0),
     async verify(tmdbId) {
       try {
         const movie = await resolveDraftMovieMetadata(tmdbId, league.season_year, log)
         // Legal to draft by hand, but it could never score this season.
         return movie.release_date <= league.season_end ? movie : null
       } catch (error) {
-        if (error instanceof DraftMovieMetadataError && (error.status !== 503 || skipUnverifiable)) return null
+        if (error instanceof DraftMovieMetadataError && (error.status !== 503 || error.unusable)) return null
         throw error
       }
     },
   }
 }
 
-export async function counterpickChoices(
-  client: SupabaseClient, league: AutoDraftLeague, teamId: string, log: Logger, { skipUnverifiable }: SourceOptions = {},
-): Promise<Array<Choice<CounterpickOption>>> {
+export async function* counterpickChoices(
+  client: SupabaseClient, league: AutoDraftLeague, teamId: string, log: Logger,
+): AsyncGenerator<Choice<CounterpickOption>> {
   const { data: options, error } = await client.rpc('get_counterpick_options', { p_league_id: league.id, p_team_id: teamId })
   if (error) throw error
-  if (!options?.length) return []
+  if (!options?.length) return
   const { data: movies, error: movieError } = await client.from('movies').select('id, tmdb_id')
     .in('id', options.map((option: { movie_id: string }) => option.movie_id))
   if (movieError) throw movieError
   const tmdbIds = new Map(movies.map((movie) => [movie.id, movie.tmdb_id]))
-  return await orderCounterpicks(
+  yield* counterpickOrder(
     options.map((option: { movie_id: string; movie_title: string; poster_url: string | null; release_date: string }) => ({
       movie_id: option.movie_id, tmdb_id: tmdbIds.get(option.movie_id)!, title: option.movie_title,
       poster_url: option.poster_url, release_date: option.release_date,
@@ -152,8 +178,9 @@ export async function counterpickChoices(
     league.season_end,
     {
       projectedPoints: (ids) => projectedPoints(client, league, ids),
+      scoredPoints: (ids) => scoredPoints(client, league, ids),
       // Unknown is not the same as unpopular: it goes last.
-      popularity: (tmdbId) => popularity(tmdbId, log, Number.MAX_VALUE, skipUnverifiable),
+      popularity: (tmdbId) => popularity(tmdbId, log, Number.MAX_VALUE),
     },
   )
 }
@@ -177,17 +204,24 @@ interface AutoDraftTurn {
 async function chooseMovie(
   client: SupabaseClient, league: AutoDraftLeague, turn: AutoDraftTurn, log: Logger,
 ): Promise<string | null> {
-  const options = { skipUnverifiable: turn.wait_ms < -GIVE_UP_ON_LOOKUP_MS }
   if (turn.phase === 'counterpick') {
-    return (await counterpickChoices(client, league, turn.team_id, log, options))[0]?.movie.movie_id ?? null
+    const { value } = await counterpickChoices(client, league, turn.team_id, log).next()
+    return value?.movie.movie_id ?? null
   }
   const taken = await draftedTmdbIds(client, league.id)
-  for await (const { movie } of draftChoices(turn.mode, taken, draftSources(client, league, turn.user_id, log, options))) {
+  for await (const { movie } of draftChoices(turn.mode, taken, draftSources(client, league, turn.user_id, log))) {
     const { data, error } = await client.from('movies').upsert(movie, { onConflict: 'tmdb_id' }).select('id').single()
     if (error) throw error
     return data.id
   }
   return null
+}
+
+async function reportStuck(client: SupabaseClient, leagueId: string, turn: AutoDraftTurn, lookupFailed: boolean): Promise<void> {
+  const { error } = await client.rpc('report_auto_draft_stuck', {
+    p_league_id: leagueId, p_team_id: turn.team_id, p_turn: `${turn.phase}:${turn.expected_pick}`, p_lookup_failed: lookupFailed,
+  })
+  if (error) throw error
 }
 
 export interface RunDeps {
@@ -218,12 +252,17 @@ export async function runAutoDraft(client: SupabaseClient, leagueId: string, log
       continue
     }
     league ??= await loadAutoDraftLeague(client, leagueId)
-    const movieId = await choose(client, league, turn, log)
+    let movieId: string | null
+    try {
+      movieId = await choose(client, league, turn, log)
+    } catch (error) {
+      // Never settle for a worse movie because a lookup failed. The cron keeps
+      // trying; people hear about it once it has gone on for a while.
+      if (turn.wait_ms < -REPORT_FAILED_LOOKUP_MS) await reportStuck(client, leagueId, turn, true)
+      throw error
+    }
     if (!movieId) {
-      const { error: reportError } = await client.rpc('report_auto_draft_stuck', {
-        p_league_id: leagueId, p_team_id: turn.team_id, p_turn: `${turn.phase}:${turn.expected_pick}`,
-      })
-      if (reportError) throw reportError
+      await reportStuck(client, leagueId, turn, false)
       log.warn('auto-draft found nothing to pick', { league_id: leagueId, phase: turn.phase, expected_pick: turn.expected_pick })
       return picks
     }

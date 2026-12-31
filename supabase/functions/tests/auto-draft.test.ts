@@ -13,6 +13,7 @@ Deno.test({
     const memberId = await getUserId(secondClient)
     const baseId = 1_970_000_000 + Math.floor(Math.random() * 1_000_000)
     const movies = [baseId, baseId + 1, baseId + 2, baseId + 3]
+    const late = baseId + 4
     // Ranked in this order, and enough of them that no pick needs TMDb's list.
     const ranking = [baseId + 2, baseId, baseId + 3]
     const releaseDate = new Date(Date.now() + 30 * 86400_000).toISOString().slice(0, 10)
@@ -29,8 +30,9 @@ Deno.test({
       const memberTeam = teamOf(true)
       const ownerTeam = teamOf(false)
       for (const tmdbId of movies) await factory.cacheDraftMovie(tmdbId, { release_date: releaseDate, title: `Auto ${tmdbId - baseId}` })
+      await factory.cacheDraftMovie(late, { release_date: new Date(Date.now() + 400 * 86400_000).toISOString().slice(0, 10), title: 'Auto late' })
       const { error: wishlistError } = await service.from('wishlisted_movies')
-        .insert(movies.map((tmdb_id) => ({ user_id: memberId, tmdb_id, title: `Auto ${tmdb_id - baseId}` })))
+        .insert([...movies, late].map((tmdb_id) => ({ user_id: memberId, tmdb_id, title: `Auto ${tmdb_id - baseId}` })))
       assertEquals(wishlistError, null)
 
       await t.step('is unavailable while the switch is off for this league', async () => {
@@ -59,6 +61,12 @@ Deno.test({
         assertEquals(own?.map((row) => row.tmdb_id), ranking)
         const { data: seenByOwner } = await client.from('wishlist_ranks').select('tmdb_id').eq('user_id', memberId)
         assertEquals(seenByOwner, [])
+      })
+
+      await t.step('the ranking marks movies that open after the season', async () => {
+        const { data } = await invokeFunction<{ season_year: number; after_season: number[] }>(secondClient, 'get-auto-draft', { ranking: true })
+        assertExists(data?.season_year)
+        assertEquals(data?.after_season.filter((id) => movies.includes(id) || id === late), [late])
       })
 
       await t.step("a member cannot switch someone else's, and the commissioner cannot choose how others pick", async () => {
@@ -105,7 +113,7 @@ Deno.test({
       })
     } finally {
       if (flagBefore) await service.from('feature_flags').update(flagBefore).eq('key', 'auto_draft')
-      await service.from('wishlisted_movies').delete().eq('user_id', memberId).in('tmdb_id', movies)
+      await service.from('wishlisted_movies').delete().eq('user_id', memberId).in('tmdb_id', [...movies, late])
       await factory.cleanup()
     }
   },
