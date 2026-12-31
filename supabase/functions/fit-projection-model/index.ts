@@ -9,6 +9,9 @@
  *
  * Gated on `projections_ingestion`: fitting spends no API quota, but until
  * ingestion is on there is no corpus worth fitting, so the job is a no-op.
+ * The fit also alerts ops when live accuracy has drifted (see
+ * `accuracyDrift` in _shared/projection-accuracy.ts).
+ *
  * `projections_display` is not consulted -- fitting while display is off is
  * how the model gets ready to be judged.
  */
@@ -24,6 +27,7 @@ import { createLogger } from '../_shared/logger.ts'
 import { type JobRun, type JobRunsClient, startJobRun } from '../_shared/job-runs.ts'
 import { asFlagClient, getFlag } from '../_shared/feature-flags.ts'
 import { asProjectionClient } from '../_shared/projection-run.ts'
+import { alertOps } from '../_shared/ops-alerts.ts'
 import { runFitProjectionModel, runRefreshProjections } from './handler.ts'
 
 const log = createLogger('fit-projection-model')
@@ -73,6 +77,20 @@ Deno.serve(async (req) => {
     if ('skipped' in result) {
       const job_status = await run.finish(serviceClient, { processed: 0, failed: 0, metadata: result })
       return jsonResponse({ ...result, job_status })
+    }
+
+    // Monthly, right after the refit: the daily refresh records the same
+    // readout in its metadata, but one alert a month is the actionable cadence.
+    const drift = result.accuracy?.drift
+    if (!refresh && drift && drift.reasons.length > 0) {
+      await alertOps('Projection accuracy drift', {
+        reasons: drift.reasons.join('; '),
+        films: drift.window_stats?.films,
+        mae_rt: drift.window_stats?.mae_rt,
+        baseline_mae_rt: drift.window_stats?.baseline_mae_rt,
+        bias_rt: drift.window_stats?.bias_rt,
+        cover50: drift.window_stats?.cover50,
+      })
     }
 
     const { errors, failed, ...metadata } = result

@@ -15,6 +15,12 @@
  * The refresh (daily) is step 4 alone, with the active model, so early
  * reviews and new track records reach the cache without waiting a month.
  *
+ * Both then keep the history live accuracy is measured from: the week's first
+ * projection of each movie still to open goes into movie_projection_snapshots
+ * (`snapshotRows`), and the snapshots of released movies are scored against
+ * their Tomatometer (`liveAccuracy`, `_shared/projection-accuracy.ts`) into
+ * the run's metadata. The monthly fit alerts ops when that has drifted.
+ *
  * Spends no MDBList or TMDb quota: everything it reads is already in the
  * corpus. The model itself is pure (`_shared/projection-model.ts`); this file
  * only loads rows and stores what it returns.
@@ -23,11 +29,26 @@ import { chunks, LEAGUE_PRIORITY, PROJECTED_PRIORITY } from '../_shared/film-cor
 import { hasReleased } from '../_shared/utils.ts'
 import { createLogger } from '../_shared/logger.ts'
 import { loadCorpus, selectAll } from '../_shared/projection-corpus.ts'
-import { buildCorpusIndex, type CorpusIndex, logitToRt } from '../_shared/projection-features.ts'
+import { buildCorpusIndex, type CorpusIndex, effectiveUsDate, logitToRt } from '../_shared/projection-features.ts'
+import {
+  accuracyDrift,
+  type AccuracyStats,
+  type AccuracySummary,
+  type DiscountFit,
+  earlyReviewPairs,
+  fitEarlyReviewDiscount,
+  isoWeek,
+  type ProjectionOutcome,
+  type ProjectionSnapshot,
+  scoreSnapshots,
+  summarizeAccuracy,
+} from '../_shared/projection-accuracy.ts'
 import { meanAbsoluteError, spearman } from '../_shared/projection-metrics.ts'
 import {
+  type BetaParams,
   type ChainPrediction,
   fitProjectionModel,
+  type MovieProjectionRow,
   type ProjectionModel,
   trainingRows,
 } from '../_shared/projection-model.ts'
@@ -56,7 +77,7 @@ export interface FitConfig {
 
 export type FitResult =
   | { skipped: 'insufficient_training_rows'; training_rows: number; min_training_rows: number }
-  | ({ model_version: number; training_rows: number; metrics: FitMetrics } & ProjectionRun)
+  | ({ model_version: number; training_rows: number; metrics: FitMetrics; accuracy: LiveAccuracy | null } & ProjectionRun)
 
 /** Stored as projection_models.metrics: honest, forward-chained accuracy of this fit. */
 export interface FitMetrics {
@@ -124,12 +145,13 @@ export async function runFitProjectionModel(client: ProjectionClient, config: Fi
   log.info('Projection model activated', { model_version: version, training_rows: rows.length, mae_rt: metrics.mae_rt })
 
   const projection = await projectMovies(client, model, version, index, films, config.now)
-  return { model_version: version, training_rows: rows.length, metrics, ...projection }
+  const accuracy = await liveAccuracy(client, model, films, config.now, projection.errors)
+  return { model_version: version, training_rows: rows.length, metrics, ...projection, accuracy }
 }
 
 export type RefreshResult =
   | { skipped: 'no_active_model' }
-  | ({ model_version: number } & ProjectionRun)
+  | ({ model_version: number; accuracy: LiveAccuracy | null } & ProjectionRun)
 
 /**
  * The daily refresh: re-project those movies with the active model, without
@@ -146,7 +168,8 @@ export async function runRefreshProjections(client: ProjectionClient, config: { 
   }
   const { films, credits } = await loadCorpus(client)
   const projection = await projectMovies(client, active.model, active.version, buildCorpusIndex(films, credits), films, config.now)
-  return { model_version: active.version, ...projection }
+  const accuracy = await liveAccuracy(client, active.model, films, config.now, projection.errors)
+  return { model_version: active.version, ...projection, accuracy }
 }
 
 export interface ProjectionRun {
@@ -154,6 +177,8 @@ export interface ProjectionRun {
   projected: number
   frozen_skipped: number
   failed: number
+  /** New movie_projection_snapshots rows (a movie's first of the week). */
+  snapshots_written: number
   errors: ProjectionError[]
 }
 
@@ -188,7 +213,7 @@ async function projectMovies(
     'tmdb_id',
   )
   const live = targets.filter((f) => !frozen.has(f.tmdb_id))
-  const { rows: projectionRows, errors } = await projectFilms(client, model, version, index, live, now)
+  const { rows: projectionRows, errors, priors } = await projectFilms(client, model, version, index, live, now)
 
   let projected = 0
   for (const chunk of chunks(projectionRows, UPSERT_CHUNK)) {
@@ -199,11 +224,168 @@ async function projectMovies(
     else projected += chunk.length
   }
 
+  const snapshots = snapshotRows(projectionRows, priors, filmsById, today)
+  let snapshotsWritten = 0
+  for (const chunk of chunks(snapshots, UPSERT_CHUNK)) {
+    // Insert-only: the week's first projection stands, later ones are dropped.
+    const { error } = await client.from('movie_projection_snapshots').upsert(chunk as unknown as Record<string, unknown>[], {
+      onConflict: 'tmdb_id,week,includes_early_reviews',
+      ignoreDuplicates: true,
+    })
+    if (error) errors.push({ stage: 'snapshot', error: error.message })
+    else snapshotsWritten += chunk.length
+  }
+
   return {
     targets: targets.length,
     projected,
     frozen_skipped: targets.length - live.length,
     failed: live.length - projected,
+    snapshots_written: snapshotsWritten,
     errors,
+  }
+}
+
+/** A movie_projection_snapshots row. */
+export interface SnapshotRow {
+  tmdb_id: number
+  week: string
+  includes_early_reviews: boolean
+  captured_on: string
+  release_date: string
+  model_version: number
+  projected_rt: number
+  baseline_rt: number
+  range50_lo: number
+  range50_hi: number
+  range80_lo: number
+  range80_hi: number
+  p_fresh: number
+  expected_points: number
+  coverage: number
+  early_rt_score: number | null
+  early_rt_reviews: number | null
+  prior_alpha: number | null
+  prior_beta: number | null
+}
+
+/**
+ * Snapshot rows for the projections just computed: only movies still to open
+ * (after release a projection is no forecast). Pure.
+ */
+export function snapshotRows(
+  rows: readonly MovieProjectionRow[],
+  priors: ReadonlyMap<number, BetaParams>,
+  films: ReadonlyMap<number, CorpusFilm>,
+  today: string,
+): SnapshotRow[] {
+  const out: SnapshotRow[] = []
+  for (const row of rows) {
+    const film = films.get(row.tmdb_id)
+    const release = film ? effectiveUsDate(film) : null
+    if (!release || hasReleased(release, today)) continue
+    const prior = row.includes_early_reviews ? priors.get(row.tmdb_id) : undefined
+    out.push({
+      tmdb_id: row.tmdb_id,
+      week: isoWeek(today),
+      includes_early_reviews: row.includes_early_reviews,
+      captured_on: today,
+      release_date: release,
+      model_version: row.model_version,
+      projected_rt: row.projected_rt,
+      baseline_rt: row.baseline_rt,
+      range50_lo: row.range50_lo,
+      range50_hi: row.range50_hi,
+      range80_lo: row.range80_lo,
+      range80_hi: row.range80_hi,
+      p_fresh: row.p_fresh,
+      expected_points: row.expected_points,
+      coverage: row.coverage,
+      early_rt_score: row.includes_early_reviews ? row.early_rt_score : null,
+      early_rt_reviews: row.includes_early_reviews ? row.early_rt_reviews : null,
+      prior_alpha: prior?.alpha ?? null,
+      prior_beta: prior?.beta ?? null,
+    })
+  }
+  return out
+}
+
+/** Stored in job_runs.metadata.accuracy by both jobs. */
+export interface LiveAccuracy extends AccuracySummary {
+  /** The drift test: headline accuracy over recently released films. */
+  drift: { window_stats: AccuracyStats | null; reasons: string[] }
+  /** What the early-review weight would have been on the pairs so far. Report-only. */
+  early_review_discount: DiscountFit
+}
+
+/** Snapshots older than this cannot matter to a film released in the drift window or since. */
+const ACCURACY_LOOKBACK_DAYS = 730
+
+/**
+ * Scores the stored snapshots of released movies against their Tomatometer.
+ * A failed read is a run error and a null summary, never a failed run: the
+ * projections are already stored.
+ */
+export async function liveAccuracy(
+  client: ProjectionClient,
+  model: ProjectionModel,
+  films: readonly CorpusFilm[],
+  now: string,
+  errors: ProjectionError[],
+): Promise<LiveAccuracy | null> {
+  const today = now.slice(0, 10)
+  let raw: Record<string, unknown>[]
+  try {
+    raw = await selectAll(
+      client,
+      'movie_projection_snapshots',
+      'tmdb_id, week, includes_early_reviews, captured_on, model_version, projected_rt, baseline_rt, range50_lo, range50_hi, range80_lo, range80_hi, early_rt_score, early_rt_reviews, prior_alpha, prior_beta',
+      ['tmdb_id', 'week', 'includes_early_reviews'],
+      (q) => q.gte('captured_on', isoDaysBefore(today, ACCURACY_LOOKBACK_DAYS)),
+    )
+  } catch (err) {
+    errors.push({ stage: 'accuracy', error: err instanceof Error ? err.message : String(err) })
+    return null
+  }
+
+  const outcomes = new Map<number, ProjectionOutcome>()
+  for (const film of films) {
+    const release = effectiveUsDate(film)
+    if (film.rt_critic == null || !release || !hasReleased(release, today)) continue
+    outcomes.set(film.tmdb_id, { release_date: release, actual_rt: film.rt_critic, settled: film.rt_settled_at != null })
+  }
+  const scored = scoreSnapshots(raw.map(toSnapshot), outcomes)
+  const drift = accuracyDrift(scored, today)
+  return {
+    ...summarizeAccuracy(scored),
+    drift: { window_stats: drift.stats, reasons: drift.reasons },
+    early_review_discount: fitEarlyReviewDiscount(earlyReviewPairs(scored), model.early_review_discount),
+  }
+}
+
+const isoDaysBefore = (date: string, days: number) => {
+  const d = new Date(`${date}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() - days)
+  return d.toISOString().slice(0, 10)
+}
+
+const numberOrNull = (v: unknown) => (v == null ? null : Number(v))
+
+function toSnapshot(row: Record<string, unknown>): ProjectionSnapshot {
+  return {
+    tmdb_id: Number(row.tmdb_id),
+    captured_on: String(row.captured_on).slice(0, 10),
+    includes_early_reviews: row.includes_early_reviews === true,
+    model_version: Number(row.model_version),
+    projected_rt: Number(row.projected_rt),
+    baseline_rt: Number(row.baseline_rt),
+    range50_lo: Number(row.range50_lo),
+    range50_hi: Number(row.range50_hi),
+    range80_lo: Number(row.range80_lo),
+    range80_hi: Number(row.range80_hi),
+    early_rt_score: numberOrNull(row.early_rt_score),
+    early_rt_reviews: numberOrNull(row.early_rt_reviews),
+    prior_alpha: numberOrNull(row.prior_alpha),
+    prior_beta: numberOrNull(row.prior_beta),
   }
 }
