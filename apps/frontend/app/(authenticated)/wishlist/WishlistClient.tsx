@@ -8,12 +8,14 @@ import { Settings, X, Heart, Film, ChevronDown, Users } from 'lucide-react'
 import { createClient } from '@/utils/supabase/client'
 import { announce } from '@/utils/announce'
 
+import { useRankingAvailable } from '@/hooks/useWishlistRanking'
+import DraftRanking from './DraftRanking'
 import Avatar from '@/app/components/Avatar'
 import type { TeamHolding, WishlistedMovie } from '@/types'
 
 type SortOption = 'added_at' | 'title'
 type DraftStatus = 'available' | 'yours' | 'drafted'
-type TabOption = 'my' | 'league'
+type TabOption = 'my' | 'ranking' | 'league'
 
 interface LeagueOption {
   id: string
@@ -60,7 +62,13 @@ function unwrapRelation<T>(raw: unknown): T | null {
   return null
 }
 
-export default function WishlistClient({ userId }: { userId: string }) {
+interface Props {
+  userId: string
+  /** `?view=ranking` is where the draft page's "Edit ranking" leads. */
+  initialView: 'my' | 'ranking'
+}
+
+export default function WishlistClient({ userId, initialView }: Props) {
   const [movies, setMovies] = useState<WishlistedMovie[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
@@ -75,7 +83,8 @@ export default function WishlistClient({ userId }: { userId: string }) {
   const [userTeamId, setUserTeamId] = useState<string | null>(null)
 
   // Tab state
-  const [activeTab, setActiveTab] = useState<TabOption>('my')
+  const [activeTab, setActiveTab] = useState<TabOption>(initialView)
+  const rankingAvailable = useRankingAvailable()
 
   // League-mate wishlists
   const [leagueMates, setLeagueMates] = useState<LeagueMate[]>([])
@@ -262,7 +271,7 @@ export default function WishlistClient({ userId }: { userId: string }) {
 
   // Reset tab and league-mate selection when league changes
   useEffect(() => {
-    setActiveTab('my')
+    setActiveTab((tab) => (tab === 'ranking' ? tab : 'my'))
     setSelectedMateId(null)
     setLeagueMates([])
     setMateMovies([])
@@ -481,6 +490,14 @@ export default function WishlistClient({ userId }: { userId: string }) {
     return sorted
   }, [movies, sortBy])
 
+  const views = [
+    { id: 'my' as const, label: 'My wishlist', shown: true },
+    { id: 'ranking' as const, label: 'Draft ranking', shown: rankingAvailable },
+    { id: 'league' as const, label: 'League wishlists', shown: selectedLeagueId !== null },
+  ].filter((option) => option.shown)
+  // A link to the ranking still lands somewhere once auto-draft is switched off.
+  const view: TabOption = activeTab === 'ranking' && rankingAvailable === false ? 'my' : activeTab
+
   // ------- Render -------
 
   if (loading) {
@@ -597,39 +614,35 @@ export default function WishlistClient({ userId }: { userId: string }) {
         </div>
       </div>
 
-      {/* View switch -- only shown when a league is selected */}
-      {selectedLeagueId && (
-        <div role="group" aria-label="Wishlist view" className="flex gap-1 bg-elevated rounded-lg p-1 mb-6 w-fit">
-          <button
-            type="button"
-            onClick={() => setActiveTab('my')}
-            aria-pressed={activeTab === 'my'}
-            className={`px-4 py-2 rounded-md type-control transition-colors ${
-              activeTab === 'my'
-                ? 'bg-surface text-foreground shadow-soft'
-                : 'text-foreground-secondary hover:text-foreground'
-            }`}
-          >
-            My wishlist
-          </button>
-          <button
-            ref={leagueTabRef}
-            type="button"
-            onClick={() => setActiveTab('league')}
-            aria-pressed={activeTab === 'league'}
-            className={`px-4 py-2 rounded-md type-control transition-colors ${
-              activeTab === 'league'
-                ? 'bg-surface text-foreground shadow-soft'
-                : 'text-foreground-secondary hover:text-foreground'
-            }`}
-          >
-            League wishlists
-          </button>
+      {/* View switch -- only shown when there is a second view to switch to */}
+      {views.length > 1 && (
+        <div role="group" aria-label="Wishlist view" className="flex gap-1 bg-elevated rounded-lg p-1 mb-6 w-fit max-w-full">
+          {views.map(({ id, label }) => (
+            <button
+              key={id}
+              ref={id === 'league' ? leagueTabRef : undefined}
+              type="button"
+              onClick={() => setActiveTab(id)}
+              aria-pressed={view === id}
+              className={`px-3 sm:px-4 py-2 rounded-md type-control transition-colors ${
+                view === id
+                  ? 'bg-surface text-foreground shadow-soft'
+                  : 'text-foreground-secondary hover:text-foreground'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
         </div>
       )}
 
+      {view === 'ranking' && (rankingAvailable
+        ? <DraftRanking userId={userId} movies={movies} />
+        : <p role="status" className="text-foreground-secondary">Loading your ranking…</p>
+      )}
+
       {/* My wishlist tab content */}
-      {activeTab === 'my' && (
+      {view === 'my' && (
         <>
           {loadError && (
             <LoadErrorAlert
@@ -698,7 +711,7 @@ export default function WishlistClient({ userId }: { userId: string }) {
       )}
 
       {/* League wishlists tab content */}
-      {activeTab === 'league' && selectedLeagueId && (
+      {view === 'league' && selectedLeagueId && (
         <LeagueMateWishlists
           leagueMates={leagueMates}
           leagueMatesLoading={leagueMatesLoading}

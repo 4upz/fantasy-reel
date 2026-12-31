@@ -199,6 +199,7 @@ Operator switches live in the `feature_flags` table (`key`, `enabled`, `config` 
 |---|---|---|
 | `projections_ingestion` | `ingest-film-corpus` spending MDBList quota (the `mdblist:projections` budget slice) — **off by default; enable in Studio after the first supervised run**, the cron is a no-op while off. Also gates `fit-projection-model` (no quota, but nothing to fit until the corpus fills) | `mdblist_daily_budget` (460), `per_run_cap` (160) |
 | `projections_display` | Projected scores (Beta), served only through `get-movie-projections` — off until the backtest ship gate passes | `series_ids` (allowlisted series; League of Culture at launch) |
+| `auto_draft` | Auto-draft: the bot, its switches and wishlist ranking. **Off by default.** Turning it off mid-draft stops the bot within about a minute and hides every control; saved switches and rankings stay, so turning it back on resumes them. Players with a switch on in an open draft are notified both times | `series_ids` (optional allowlist) |
 
 Every new flag gets a `description` row that tells the operator what turning it off does.
 
@@ -861,6 +862,16 @@ A projected Tomatometer for unreleased movies, learned from the track record of 
 `useDraftState` refreshes league, active participants, picks, and counterpicks together after subscription, recovery, focus/online, auth refresh, and mutations. It coalesces superseded reads and applies a request deadline. A unique channel topic per mount avoids the installed SDK's asynchronous same-topic cleanup race. SDK retries own the connection; the UI identifies the bounded polling fallback as periodic updates.
 
 Draft notifications use `draft_notification_outbox`, enqueued in the mutation transaction for existing enabled channels with draft notifications enabled: draft start, each pick, counterpick-round start, each counterpick, and activation. A post @mentions the next player only if they are still on the clock when it is delivered. The authenticated `process-draft-notifications` cron worker leases and delivers events in channel order, records bounded retries, and respects preference changes. Delivery is at least once: a successful webhook followed by a lost acknowledgement can be repeated. Notification failures do not change a saved pick's response.
+
+### Auto-draft
+
+Behind the `auto_draft` flag. A team's turns are picked for it while `team_auto_draft.enabled`; players switch their own through `set-auto-draft`, and the commissioner can switch anyone's (never choose how they pick).
+
+- **One order, two readers.** `_shared/auto-draft-choice.ts` (pure) yields what comes next; the bot and the "Would pick next" preview (`get-auto-draft`) both use it, so they cannot disagree. Wishlist = ranked movies in order, then unranked by popularity; Projected = highest `movie_projections` points (offered only where `projections_display` allows and the season has some); Popular = TMDb's list for the season. Every mode ends in Popular. A Tomatometer that is already out (`movies.combined_score`, else `film_corpus.rt_critic`) replaces the projection, and one worth negative points rules the movie out unless the player ranked it. Counterpicks ignore the mode: expected to lose points (worst first), then unknown (least popular first), then expected to earn.
+- **The mode and ranking are private.** `mode` has no column grant, so a client `select('*')` on `team_auto_draft` fails: use `AUTO_DRAFT_COLUMNS`. `wishlist_ranks` is readable by its owner only, whatever the wishlist's sharing, and written through `set_wishlist_ranking`. The "Auto" tag must never say how a pick was chosen.
+- **Running.** Every draft mutation calls `startAutoDraft` (`EdgeRuntime.waitUntil`), which picks while consecutive turns are on auto-draft, pausing 5 seconds before each so the board can be followed and the player can still pick. `process-auto-drafts` (Vercel Cron, every minute) picks up whatever a run left. Both commit through `commit_auto_draft_pick`, which rechecks the switch, flag and turn under the league lock, so a switch turned off or a manual pick always wins.
+- `draft_picks.auto_drafted` / `counterpicks.auto_drafted` mark the bot's picks, on the board and in Discord. Teams on auto-draft get no "your turn" notice or @mention.
+- When nothing can be picked, or lookups have failed for 10 minutes, the player and commissioner are told once per turn (`report_auto_draft_stuck`). The bot never takes a worse movie because a lookup failed: it retries every minute, and a person can pick meanwhile.
 
 See `docs/PLAN-draft-production-readiness.md` for verification evidence and release gates.
 

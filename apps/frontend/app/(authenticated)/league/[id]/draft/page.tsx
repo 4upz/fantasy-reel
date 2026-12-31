@@ -3,9 +3,10 @@ import { createClient } from '@/utils/supabase/server'
 import { getCachedActiveParticipant, getCachedLeague, getCachedMemberships, getCachedUser } from '@/utils/supabase/cached'
 import { isNewPlayer } from '@/utils/onboarding'
 import { redirect, notFound } from 'next/navigation'
+import { AUTO_DRAFT_COLUMNS } from '@/utils/autoDraft'
 import DraftClient from './DraftClient'
 import { fetchReigningChampions } from '@/utils/seasonQueries'
-import type { League, ParticipantWithProfile, DraftPickWithDetails, CounterpickWithDetails } from '@/types'
+import type { League, ParticipantWithProfile, DraftPickWithDetails, CounterpickWithDetails, AutoDraftSwitch } from '@/types'
 
 export const metadata: Metadata = { title: 'Draft' }
 
@@ -48,7 +49,7 @@ export default async function DraftPage({ params }: PageProps) {
   const typedLeague = league as League
 
   // Parallelize independent queries (async-parallel optimization)
-  const [participantsResult, draftPicksResult, counterpicksResult, reigningChampions, membershipsResult] =
+  const [participantsResult, draftPicksResult, counterpicksResult, reigningChampions, membershipsResult, autoDraftResult] =
     await Promise.all([
       supabase
         .from('league_participants')
@@ -71,6 +72,8 @@ export default async function DraftPage({ params }: PageProps) {
         .order('pick_order', { ascending: true }),
       fetchReigningChampions(supabase, typedLeague),
       getCachedMemberships(user.id),
+      // Not in the error check below: without it the draft still works, untagged.
+      supabase.from('team_auto_draft').select(AUTO_DRAFT_COLUMNS).eq('league_id', id),
     ])
 
   const loadError = [participantsResult, draftPicksResult, counterpicksResult].find(result => result.error)?.error
@@ -88,6 +91,7 @@ export default async function DraftPage({ params }: PageProps) {
       participants={(participants || []) as ParticipantWithProfile[]}
       draftPicks={(draftPicks || []) as DraftPickWithDetails[]}
       counterpicks={(counterpicks || []) as CounterpickWithDetails[]}
+      autoDraft={(autoDraftResult.data || []) as AutoDraftSwitch[]}
       currentUserId={user.id}
       isOwner={isOwner}
       reigningChampions={reigningChampions}

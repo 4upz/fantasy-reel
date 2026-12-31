@@ -107,6 +107,10 @@ export const USER_RATE_LIMITS = {
   pickup_bid: { max: 60, windowSeconds: HOUR_SECONDS },
   /** place-counterpick-bid: same notifications as place-bid. */
   counterpick_bid: { max: 60, windowSeconds: HOUR_SECONDS },
+  /** get-auto-draft: refetched after every pick, and may look up wishlist movies. */
+  auto_draft_preview: { max: 300, windowSeconds: 5 * MINUTE_SECONDS },
+  /** set-auto-draft: turning it on for someone notifies them. */
+  auto_draft_switch: { max: 120, windowSeconds: 5 * MINUTE_SECONDS },
 } as const satisfies Record<string, { max: number; windowSeconds: number }>
 
 export type UserRateLimitName = keyof typeof USER_RATE_LIMITS
