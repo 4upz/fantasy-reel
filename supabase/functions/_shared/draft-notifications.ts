@@ -8,8 +8,8 @@ export interface DraftNotification {
   id: string
   league_id: string
   channel_id: string
-  kind: 'draft_started' | 'draft_pick' | 'league_activated'
-  payload: { pick_id?: string; participant_count?: number; next_team_id?: string | null; draft_complete?: boolean }
+  kind: 'draft_started' | 'draft_pick' | 'counterpicks_started' | 'counterpick' | 'league_activated'
+  payload: { pick_id?: string; counterpick_id?: string; participant_count?: number; next_team_id?: string | null; draft_complete?: boolean }
   lease_token: string
 }
 export type DeliveryOutcome = 'sent' | 'skipped' | 'retry'
@@ -38,6 +38,22 @@ export async function deliverDraftNotification(
     embed.title = 'Draft Complete'
     embed.description = 'The league is active. View the results and your Fantasy Budget.'
     embed.color = DISCORD_COLORS.green
+  } else if (item.kind === 'counterpicks_started') {
+    embed.title = 'The Counterpick Round Is Open'
+    embed.description = "Pick a movie on another team's roster that you expect to flop. Open the live draft to see whose turn it is."
+  } else if (item.kind === 'counterpick') {
+    const { data: counterpick, error } = await client.from('counterpicks')
+      .select('pick_order, movies(title, poster_url), counterpicker:teams!counterpicks_counterpicker_team_id_fkey(name), target:teams!counterpicks_target_team_id_fkey(name)')
+      .eq('id', item.payload.counterpick_id).eq('league_id', item.league_id).maybeSingle()
+    if (error) throw error
+    if (!counterpick) return 'skipped'
+    const movie = counterpick.movies as unknown as { title: string; poster_url: string | null }
+    const counterpicker = counterpick.counterpicker as unknown as { name: string }
+    const target = counterpick.target as unknown as { name: string }
+    embed.title = `${counterpicker.name} counterpicks ${movie.title}`
+    embed.description = `Drafted by ${target.name}. Open the live draft for the current turn.`
+    embed.footer = { text: `Counterpick ${counterpick.pick_order}` }
+    if (movie.poster_url) embed.thumbnail = { url: movie.poster_url }
   } else {
     const { data: pick, error } = await client.from('draft_picks')
       .select('round, pick_number, movies(title, poster_url), teams!draft_picks_team_id_fkey(name)')
@@ -60,8 +76,10 @@ export async function deliverDraftNotification(
   }
   // A queued notification may arrive after several later picks. Announce the
   // next player only when the recorded team is still on the clock now.
-  if (item.payload.next_team_id && league.status === 'drafting') {
-    const { data: turns, error: turnError } = await client.rpc('get_next_draft_pick', { p_league_id: item.league_id })
+  const isCounterpickEvent = item.kind === 'counterpicks_started' || item.kind === 'counterpick'
+  if (item.payload.next_team_id && league.status === (isCounterpickEvent ? 'counterpicking' : 'drafting')) {
+    const turnRpc = isCounterpickEvent ? 'get_next_counterpick_turn' : 'get_next_draft_pick'
+    const { data: turns, error: turnError } = await client.rpc(turnRpc, { p_league_id: item.league_id })
     if (turnError) throw turnError
     const turn = turns?.[0]
     if (turn?.team_id === item.payload.next_team_id) {
@@ -73,7 +91,9 @@ export async function deliverDraftNotification(
       if (teamResult.data) embed.fields = [{ name: 'Up Next', value: teamResult.data.name, inline: true }]
       const discordId = linksResult.data?.find((link: { user_id: string }) => link.user_id === turn.user_id)?.discord_id
       if (typeof discordId === 'string' && /^\d{1,20}$/.test(discordId)) {
-        content = `<@${discordId}>, you're on the clock.`
+        content = isCounterpickEvent
+          ? `<@${discordId}>, you're up to counterpick.`
+          : `<@${discordId}>, you're on the clock.`
         embed.color = DISCORD_COLORS.yellow
       }
     }

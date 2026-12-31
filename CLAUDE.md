@@ -859,7 +859,7 @@ A projected Tomatometer for unreleased movies, learned from the track record of 
 
 `useDraftState` refreshes league, active participants, picks, and counterpicks together after subscription, recovery, focus/online, auth refresh, and mutations. It coalesces superseded reads and applies a request deadline. A unique channel topic per mount avoids the installed SDK's asynchronous same-topic cleanup race. SDK retries own the connection; the UI identifies the bounded polling fallback as periodic updates.
 
-Draft notifications use `draft_notification_outbox`, enqueued in the mutation transaction for existing enabled channels with draft notifications enabled. The authenticated `process-draft-notifications` cron worker leases and delivers events in channel order, records bounded retries, and respects preference changes. Delivery is at least once: a successful webhook followed by a lost acknowledgement can be repeated. Notification failures do not change a saved pick's response.
+Draft notifications use `draft_notification_outbox`, enqueued in the mutation transaction for existing enabled channels with draft notifications enabled: draft start, each pick, counterpick-round start, each counterpick, and activation. A post @mentions the next player only if they are still on the clock when it is delivered. The authenticated `process-draft-notifications` cron worker leases and delivers events in channel order, records bounded retries, and respects preference changes. Delivery is at least once: a successful webhook followed by a lost acknowledgement can be repeated. Notification failures do not change a saved pick's response.
 
 See `docs/PLAN-draft-production-readiness.md` for verification evidence and release gates.
 
