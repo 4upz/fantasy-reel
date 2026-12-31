@@ -22,8 +22,9 @@ extension View {
     /// The same reading column for a scroll view whose rows pad themselves
     /// with the page margin (a `List`, a sheet's `ScrollView`): side margins
     /// on its scroll content, so the gutters still scroll and the indicator
-    /// stays at the screen's edge. Apply to the scroll view itself; narrower
-    /// than the column plus its margins it changes nothing.
+    /// stays at the screen's edge. Apply to the scroll view itself. On a
+    /// compact screen narrower than the column plus its margins it changes
+    /// nothing; on a wide one it also adds `FRMetrics.wideScreenInset`.
     func frReadableScrollContent() -> some View {
         modifier(FRReadableScrollContent(isList: false))
     }
@@ -33,25 +34,6 @@ extension View {
     /// beside the open Duo's side bar it needs the bar's inset added back.
     func frReadableListContent() -> some View {
         modifier(FRReadableScrollContent(isList: true))
-    }
-
-    /// Moves everything on a regular-width screen (iPhone Duo's open display)
-    /// in from the side edges by `FRMetrics.wideScreenInset`, on top of the
-    /// usual page margin: titles, toolbar buttons, the tab bar and page
-    /// content all clear the display's large rounded corners. It adds to the
-    /// safe area, so backgrounds and scroll views still reach the edges.
-    /// Compact screens (every ordinary iPhone, the Duo closed) are unchanged.
-    /// Applied once, on the app's `WindowGroup` content.
-    func frWideScreenInset() -> some View {
-        modifier(FRWideScreenInset())
-    }
-}
-
-private struct FRWideScreenInset: ViewModifier {
-    @Environment(\.horizontalSizeClass) private var sizeClass
-
-    func body(content: Content) -> some View {
-        content.safeAreaPadding(.horizontal, sizeClass == .regular ? FRMetrics.wideScreenInset : 0)
     }
 }
 
@@ -64,6 +46,7 @@ extension EnvironmentValues {
 
 private struct FRReadableScrollContent: ViewModifier {
     let isList: Bool
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var margins = Margins()
 
     struct Margins: Equatable {
@@ -73,6 +56,9 @@ private struct FRReadableScrollContent: ViewModifier {
     }
 
     func body(content: Content) -> some View {
+        // Rows pad themselves with `pageMargin`; a wide page adds the
+        // `wideScreenInset` FRPage adds, so both kinds of page line up.
+        let extra = FRMetrics.pageMargin(for: FRLayoutWidth(sizeClass)) - FRMetrics.pageMargin
         content
             .contentMargins(.leading, margins.leading, for: .scrollContent)
             .contentMargins(.trailing, margins.trailing, for: .scrollContent)
@@ -80,7 +66,8 @@ private struct FRReadableScrollContent: ViewModifier {
             // The measured width is already inside the safe area, so on the
             // open Duo the column centers beside the side bar, as FRPage's does.
             .onGeometryChange(for: Margins.self) { geometry in
-                let column = max(0, (geometry.size.width - FRMetrics.readableWidth - 2 * FRMetrics.pageMargin) / 2).rounded(.down)
+                let margin = FRMetrics.pageMargin + extra
+                let column = extra + max(0, (geometry.size.width - FRMetrics.readableWidth - 2 * margin) / 2).rounded(.down)
                 guard isList else { return Margins(column: column, leading: column, trailing: column) }
                 return Margins(
                     column: column,

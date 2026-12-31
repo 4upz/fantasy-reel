@@ -32,8 +32,6 @@ struct FantasyReelApp: App {
                 app
                 #endif
             }
-            // Here rather than in RootView so screenshot scenes get it too.
-            .frWideScreenInset()
             .preferredColorScheme(appearance.colorScheme)
             .tint(.frGold)
             #if DEBUG

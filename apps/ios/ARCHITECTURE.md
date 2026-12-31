@@ -158,7 +158,9 @@ The app is iPhone only, but iPhone Duo's inner display is tablet-sized (regular
 width). Plan and measurements: `docs/IOS-DUO-PLAN.md`.
 
 - **Build every scrolling screen on `FRPage`** (`DesignSystem/Components/FRPage.swift`).
-  It owns the `ScrollView`, the 16pt margin, section spacing, bottom padding and
+  It owns the `ScrollView`, the side margin (`FRMetrics.pageMargin(for:)`:
+  16pt, plus `wideScreenInset` = 24pt on a regular-width page so titles and
+  cards clear the open Duo's rounded corners), section spacing, bottom padding and
   background, so screens don't. Put `.refreshable`, `.toolbar` and
   `.bottomActionBar` on the `FRPage`.
   - `FRPage { … }`: one column, centered and capped at
