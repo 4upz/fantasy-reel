@@ -87,6 +87,9 @@ Deno.test({
       await t.step("the bot takes the member's first ranked movie once their turn comes", async () => {
         const { error } = await invokeFunction(client, 'draft-pick', { league_id: leagueId, tmdb_id: baseId + 1 })
         assertEquals(error, null)
+        // Hosted functions also start the bot after the pick itself; the local
+        // runtime ends such background work with the request, so run the cron.
+        assertEquals((await service.functions.invoke('process-auto-drafts')).error, null)
         const readPick = async () => (await service.from('draft_picks').select('auto_drafted, movies(tmdb_id)')
           .eq('league_id', leagueId).eq('team_id', memberTeam).order('picked_at').limit(1)).data?.[0]
         await waitFor(async () => Boolean(await readPick()), 25_000, 500)

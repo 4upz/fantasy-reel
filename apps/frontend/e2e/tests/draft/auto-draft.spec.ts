@@ -57,6 +57,10 @@ test('a commissioner turns auto-draft on for a player, whose ranked wishlist is 
     await startDraft(owner, readyDraft)
     await searchDraft(owner, readyDraft)
     await pickMovie(owner, taken)
+    // The local Edge runtime ends background work with the request, so the bot's
+    // own start after a pick is lost here; the cron that backs it up is not.
+    const { error: runError } = await admin.functions.invoke('process-auto-drafts')
+    expect(runError).toBeNull()
     await expect(owner.getByTestId('draft-progress')).toContainText('2/6', { timeout: 30_000 })
     const { data: pick } = await admin.from('draft_picks').select('auto_drafted, movies(tmdb_id)')
       .eq('league_id', readyDraft.id).eq('team_id', memberTeamId).single()
