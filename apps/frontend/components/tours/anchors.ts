@@ -45,6 +45,9 @@ export function describeAnchor(element: HTMLElement): string {
   return text.length > 60 ? `${text.slice(0, 57).trimEnd()}…` : text
 }
 
+/** How far from the edge (or the piece before it) chrome may float and still count. */
+const FLOATING_GAP = 16
+
 /**
  * How much of the viewport fixed chrome covers: elements marked
  * `data-tour-inset="top"` (the mobile header, the pinned league header),
@@ -53,9 +56,6 @@ export function describeAnchor(element: HTMLElement): string {
  * it is pinned (fixed or sticky). A piece floating just off the edge, like the
  * desktop account capsule, counts as touching it.
  */
-/** How far from the edge (or the piece before it) chrome may float and still count. */
-const FLOATING_GAP = 16
-
 export function measureInsets(): Insets {
   const viewportHeight = window.innerHeight
   const rects = (edge: 'top' | 'bottom' | 'left') =>

@@ -11,8 +11,6 @@ import { describeAnchor, findTourAnchor, measureInsets, topModal } from './ancho
 const SPOTLIGHT_PADDING = 6
 /** Re-measure this often: anchors move as data loads and sticky headers pin. */
 const TICK_MS = 200
-/** Long enough for a smooth scrollIntoView to finish. */
-const SCROLL_SETTLE_MS = 450
 const FALLBACK_CARD = { width: 352, height: 220 }
 /** Footer links: a full 44px tap target on phones, compact on larger screens. */
 const FOOTER_BUTTON =
@@ -122,21 +120,29 @@ export default function TourOverlay({
     titleRef.current?.focus({ preventScroll: true })
   }, [tour.index, step, measure])
 
-  // If the card still covers the element once the step's own scroll has
-  // settled, scroll once more so the element sits clear of it (or, when it's
-  // too tall to, starts clear of it, so its top is what shows).
+  // If the card still covers the element once the step's own scroll has come to
+  // rest (a long smooth scroll takes a second or more), scroll once more so the
+  // element sits clear of it, or at least shows its top.
   useEffect(() => {
     if (!step.anchor) return
-    const timer = window.setTimeout(() => {
-      const element = findTourAnchor(step.anchor!)
+    let previousTop: number | null = null
+    const interval = window.setInterval(() => {
+      const anchor = findTourAnchor(step.anchor!)?.getBoundingClientRect()
       const card = cardRef.current?.getBoundingClientRect()
-      if (!element || !card) return
-      const anchor = element.getBoundingClientRect()
-      if (anchor.bottom <= card.top || anchor.top >= card.bottom) return
-      const delta = scrollClearOfCard(anchor, card, { width: window.innerWidth, height: window.innerHeight }, measureInsets())
+      if (anchor && anchor.top !== previousTop) {
+        previousTop = anchor.top
+        return
+      }
+      window.clearInterval(interval)
+      if (!anchor || !card) return
+      const covered = anchor.bottom > card.top && anchor.top < card.bottom && anchor.right > card.left && anchor.left < card.right
+      if (!covered) return
+      const viewport = { width: window.innerWidth, height: window.innerHeight }
+      const scrollRoom = document.documentElement.scrollHeight - viewport.height - window.scrollY
+      const delta = scrollClearOfCard(anchor, card, viewport, measureInsets(), scrollRoom)
       if (delta !== 0) window.scrollBy({ top: delta, behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
-    }, SCROLL_SETTLE_MS)
-    return () => window.clearTimeout(timer)
+    }, TICK_MS)
+    return () => window.clearInterval(interval)
   }, [step, tour.index])
 
   useEffect(() => {
