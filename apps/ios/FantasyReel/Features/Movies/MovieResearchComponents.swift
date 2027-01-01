@@ -117,7 +117,7 @@ extension LeagueMovieStatus {
         switch self {
         case .available: .frSuccess
         case .yours: .frGold
-        case .heldBy: .frTextSecondary
+        case .heldBy, .outOfPlay: .frTextSecondary
         }
     }
 }
