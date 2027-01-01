@@ -48,6 +48,7 @@ import {
 } from '../_shared/tmdb-corpus.ts'
 import { hasReleased } from '../_shared/utils.ts'
 import { fetchMDBListRatings } from '../_shared/scoring.ts'
+import { saveRottenTomatoesPage } from '../_shared/rotten-tomatoes.ts'
 import {
   fetchMdblistUsage,
   reserveApiCalls,
@@ -897,6 +898,8 @@ export async function fetchRatingsStage(
         stopped = result.status === 429 ? 'rate_limited' : 'auth_failed'
         return
       }
+
+      if (result.rt_path) await saveRottenTomatoesPage(client, row.tmdb_id, result.rt_path)
 
       const fetchedAt = new Date().toISOString()
       let patch: Record<string, unknown>

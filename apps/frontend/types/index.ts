@@ -585,6 +585,8 @@ export interface TMDbMovieDetails {
   genres: Array<{ id: number; name: string }>
   cast: TMDbCastMember[]
   director: string | null
+  /** The movie's Rotten Tomatoes page; null when we don't know it. */
+  rotten_tomatoes_url?: string | null
 }
 
 // TMDb genre IDs for filtering

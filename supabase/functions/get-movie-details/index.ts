@@ -1,8 +1,9 @@
-import { jsonResponse, errorResponse, handleCorsPreflightRequest, internalErrorResponse, authenticateCaller } from '../_shared/utils.ts'
+import { jsonResponse, errorResponse, handleCorsPreflightRequest, internalErrorResponse, authenticateCaller, createServiceClient } from '../_shared/utils.ts'
 import { throttleUser } from '../_shared/rate-limit.ts'
 import { createLogger } from '../_shared/logger.ts'
 import { TMDbApiError, tmdbErrorResponse } from '../_shared/tmdb.ts'
 import { getMovieDetails, MovieDetailsUnavailableError } from '../_shared/movie-details.ts'
+import { rottenTomatoesUrl } from '../_shared/rotten-tomatoes.ts'
 
 const log = createLogger('get-movie-details')
 
@@ -36,9 +37,13 @@ Deno.serve(async (req) => {
     const throttled = await throttleUser('movie_details', caller.userId, log)
     if (throttled) return throttled
 
-    const payload = await getMovieDetails(tmdb_id, log)
+    // The link is kept out of the cached TMDb payload, so a page found later shows at once.
+    const [details, rotten_tomatoes_url] = await Promise.all([
+      getMovieDetails(tmdb_id, log),
+      rottenTomatoesUrl(createServiceClient(), tmdb_id),
+    ])
 
-    return jsonResponse(payload)
+    return jsonResponse({ ...details, rotten_tomatoes_url })
   } catch (error) {
     if (error instanceof MovieDetailsUnavailableError) {
       log.error('TMDB_API_KEY not configured')

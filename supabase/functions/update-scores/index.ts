@@ -7,6 +7,7 @@ import { createLogger, serializeError } from '../_shared/logger.ts'
 import { startJobRun, type JobRun, type JobRunsClient } from '../_shared/job-runs.ts'
 import { alertOps } from '../_shared/ops-alerts.ts'
 import { freezeProjection } from '../_shared/projection-freeze.ts'
+import { backfillRottenTomatoesPages, saveRottenTomatoesPage } from '../_shared/rotten-tomatoes.ts'
 
 const log = createLogger('update-scores')
 
@@ -223,6 +224,7 @@ Deno.serve(async (req) => {
     }
 
     run = startJobRun('update-scores')
+    const startedAt = Date.now()
 
     const supabaseUrl = Deno.env.get('SUPABASE_URL')
     const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
@@ -372,13 +374,17 @@ Deno.serve(async (req) => {
       return errorResponse('Failed to fetch movies', 500)
     }
 
+    const mdblistApiKey = Deno.env.get('MDBLIST_API_KEY') ?? ''
+
     if (moviesToUpdate.length === 0 && counting.movies.length === 0) {
+      const rt_pages = isNightly ? await backfillRottenTomatoesPages(serviceClient, mdblistApiKey, startedAt) : undefined
+
       // Still record backlog metrics on quiet runs so the growth baseline
       // resets to 0 instead of lingering at the last busy run's value
       const job_status = await run.finish(serviceClient, {
         processed: 0,
         failed: 0,
-        metadata: backlogMetrics,
+        metadata: { ...backlogMetrics, ...(rt_pages ? { rt_pages } : {}) },
       })
       return jsonResponse({
         movies_fetched: 0,
@@ -390,7 +396,6 @@ Deno.serve(async (req) => {
     }
 
     // Only require MDBLIST_API_KEY when there are movies that need external score lookups
-    const mdblistApiKey = Deno.env.get('MDBLIST_API_KEY') ?? ''
     const needsApiKey = moviesToUpdate.some(m => m.tmdb_id > 0)
     if (needsApiKey && !mdblistApiKey) {
       log.error('MDBLIST_API_KEY not configured')
@@ -448,7 +453,8 @@ Deno.serve(async (req) => {
       }
 
       try {
-        const { ratings, error: fetchError } = await fetchMDBListRatings(movie.tmdb_id, mdblistApiKey)
+        const { ratings, rt_path, error: fetchError } = await fetchMDBListRatings(movie.tmdb_id, mdblistApiKey)
+        if (rt_path) await saveRottenTomatoesPage(serviceClient, movie.tmdb_id, rt_path)
 
         if (fetchError) {
           if (fetchError === MDBLIST_NOT_FOUND) {
@@ -546,6 +552,9 @@ Deno.serve(async (req) => {
     // Must be awaited -- the runtime may abort in-flight fetches after we respond
     const notifications = await sendScoreNotifications(serviceClient, scoreContext, uncounted)
 
+    // After scoring and its posts, with whatever time the run has left
+    const rt_pages = isNightly ? await backfillRottenTomatoesPages(serviceClient, mdblistApiKey, startedAt) : undefined
+
     // Reads the PREVIOUS run's recorded backlog, so it must happen before
     // run.finish inserts this run's row
     if (backlogMetrics) {
@@ -562,6 +571,7 @@ Deno.serve(async (req) => {
         prerelease_checked: results.prerelease_checked,
         releases_counted: results.releases_counted,
         notifications,
+        ...(rt_pages ? { rt_pages } : {}),
         ...(results.unscored.length > 0 ? { unscored: results.unscored } : {}),
         ...backlogMetrics,
         ...truncation,

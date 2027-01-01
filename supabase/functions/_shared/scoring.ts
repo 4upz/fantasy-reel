@@ -16,6 +16,8 @@ export interface MDBListRating {
   value: number
   score: number
   votes: number
+  /** The title's page on the source: a path for Rotten Tomatoes ("/m/jaws"), an id or null elsewhere. */
+  url?: string | number | null
 }
 
 export interface MDBListResponse {
@@ -85,7 +87,14 @@ export const MDBLIST_NOT_FOUND = 'Movie not found on MDBList'
 export async function fetchMDBListRatings(
   tmdbId: number,
   apiKey: string
-): Promise<{ ratings: NormalizedRating[]; details?: MDBListDetails; status?: number; error?: string }> {
+): Promise<{
+  ratings: NormalizedRating[]
+  details?: MDBListDetails
+  /** Path of the Rotten Tomatoes page, which MDBList can know before there is a score. */
+  rt_path?: string | null
+  status?: number
+  error?: string
+}> {
   if (!apiKey) {
     return { ratings: [], error: 'MDBList API key not configured' }
   }
@@ -127,11 +136,25 @@ export async function fetchMDBListRatings(
       })
     }
 
-    return { ratings, details }
+    return { ratings, details, rt_path: toRottenTomatoesPath(data.ratings) }
   } catch (err) {
     log.warn('Failed to fetch ratings from MDBList', { tmdb_id: tmdbId, error: serializeError(err) })
     return { ratings: [], error: 'Failed to fetch ratings from MDBList' }
   }
+}
+
+/**
+ * The `/m/<slug>` path from the critic or audience entry. Anything else is
+ * dropped, so a link built from it can only open a Rotten Tomatoes movie page.
+ */
+function toRottenTomatoesPath(ratings: MDBListRating[]): string | null {
+  for (const source of ['tomatoes', 'popcorn']) {
+    const url = ratings.find((r) => r.source === source)?.url
+    if (typeof url !== 'string') continue
+    const match = /^(?:https?:\/\/(?:www\.)?rottentomatoes\.com)?\/?(m\/[\w.%-]+)\/?$/.exec(url.trim())
+    if (match) return `/${match[1]}`
+  }
+  return null
 }
 
 function toDetails(data: MDBListResponse): MDBListDetails {

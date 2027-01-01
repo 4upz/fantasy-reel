@@ -108,6 +108,8 @@ public struct MovieDetails: Codable, Sendable, Hashable, Identifiable {
     /// Top billing, at most ten.
     public var cast: [CastMember]
     public var director: String?
+    /// The movie's Rotten Tomatoes page; nil when the server doesn't know it.
+    public var rottenTomatoesURL: String?
 
     public var id: TMDbID { tmdbID }
 
@@ -124,7 +126,8 @@ public struct MovieDetails: Codable, Sendable, Hashable, Identifiable {
         backdropURL: String? = nil,
         genres: [MovieGenre] = [],
         cast: [CastMember] = [],
-        director: String? = nil
+        director: String? = nil,
+        rottenTomatoesURL: String? = nil
     ) {
         self.tmdbID = tmdbID
         self.imdbID = imdbID
@@ -139,6 +142,7 @@ public struct MovieDetails: Codable, Sendable, Hashable, Identifiable {
         self.genres = genres
         self.cast = cast
         self.director = director
+        self.rottenTomatoesURL = rottenTomatoesURL
     }
 
     public enum CodingKeys: String, CodingKey {
@@ -155,6 +159,7 @@ public struct MovieDetails: Codable, Sendable, Hashable, Identifiable {
         case genres
         case cast
         case director
+        case rottenTomatoesURL = "rotten_tomatoes_url"
     }
 
     public init(from decoder: any Decoder) throws {
@@ -172,12 +177,30 @@ public struct MovieDetails: Codable, Sendable, Hashable, Identifiable {
         genres = try c.decode([MovieGenre].self, forKey: .genres, default: [])
         cast = try c.decode([CastMember].self, forKey: .cast, default: [])
         director = try c.decodeIfPresent(String.self, forKey: .director).flatMap { $0.isEmpty ? nil : $0 }
+        rottenTomatoesURL = try c.decodeIfPresent(String.self, forKey: .rottenTomatoesURL)
     }
 
     /// The IMDb page, when TMDb links one.
     public var imdbURL: URL? {
         guard let imdbID, imdbID.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else { return nil }
         return URL(string: "https://www.imdb.com/title/\(imdbID)")
+    }
+
+    /// The Rotten Tomatoes page, or nil when only a search is possible.
+    public var rottenTomatoesPageURL: URL? {
+        guard let rottenTomatoesURL,
+              rottenTomatoesURL.hasPrefix("https://www.rottentomatoes.com/m/") else { return nil }
+        return URL(string: rottenTomatoesURL)
+    }
+
+    /// A Rotten Tomatoes search for the title, for a movie whose page isn't known.
+    public var rottenTomatoesSearchURL: URL? {
+        var components = URLComponents(string: "https://www.rottentomatoes.com/search")
+        components?.queryItems = [URLQueryItem(name: "search", value: title)]
+        // URLQueryItem leaves "+" alone, which a server reads as a space.
+        components?.percentEncodedQuery = components?.percentEncodedQuery?
+            .replacingOccurrences(of: "+", with: "%2B")
+        return components?.url
     }
 }
 

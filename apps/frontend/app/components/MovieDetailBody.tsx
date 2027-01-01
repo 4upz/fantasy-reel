@@ -3,7 +3,8 @@
 import { useState } from 'react'
 import Image from 'next/image'
 import MoviePoster from '@/app/components/MoviePoster'
-import { Clock, User, ExternalLink, ChevronDown } from 'lucide-react'
+import MovieExternalLinks from '@/app/components/MovieExternalLinks'
+import { Clock, User, ChevronDown } from 'lucide-react'
 import type { TMDbSearchResult, TMDbMovieDetails } from '@/types'
 import { getReleaseYear, formatRuntime, formatReleaseDateFull } from '@/utils/date'
 
@@ -171,19 +172,12 @@ export default function MovieDetailBody({
           <CastSection cast={details.cast} collapsible={collapsibleCast} />
         )}
 
-        {details?.imdb_id && (
-          <div className="mt-8 pt-6 border-t border-border">
-            <a
-              href={`https://www.imdb.com/title/${details.imdb_id}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="type-control inline-flex items-center gap-2 text-gold hover:text-gold-hover transition-colors"
-            >
-              View on IMDb
-              <span className="sr-only"> (opens in a new tab)</span>
-              <ExternalLink className="w-4 h-4" />
-            </a>
-          </div>
+        {!loading && (
+          <MovieExternalLinks
+            title={displayData.title}
+            details={details}
+            className="type-control mt-8 gap-x-6 gap-y-3 border-t border-border pt-6"
+          />
         )}
       </div>
     </>

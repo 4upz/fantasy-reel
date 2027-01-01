@@ -48,6 +48,19 @@ struct MovieResearchDecodingTests {
         details.imdbID = "tt1/../evil"
         #expect(details.imdbURL == nil)
     }
+
+    @Test func rottenTomatoesLinksToThePageOrASearch() {
+        var details = MovieDetails(
+            tmdbID: 1, title: "Tom + Jerry & Co", rottenTomatoesURL: "https://www.rottentomatoes.com/m/jaws"
+        )
+        #expect(details.rottenTomatoesPageURL?.absoluteString == "https://www.rottentomatoes.com/m/jaws")
+        details.rottenTomatoesURL = "https://example.com/m/jaws"
+        #expect(details.rottenTomatoesPageURL == nil)
+        #expect(
+            details.rottenTomatoesSearchURL?.absoluteString
+                == "https://www.rottentomatoes.com/search?search=Tom%20%2B%20Jerry%20%26%20Co"
+        )
+    }
 }
 
 struct MovieFactsTests {

@@ -107,6 +107,10 @@ This is Fantasy Critic's `StandardScoringSystem` curve with the baseline moved f
 
 MDBList (`mdblist.com`) aggregates ratings from 9+ sources, returning pre-normalized 0-100 scores. It supports lookup by TMDb ID directly, eliminating the need for IMDb ID resolution. Free tier allows 1,000 requests/day (we use ~60/day).
 
+### Rotten Tomatoes links
+
+MDBList sends each movie's Rotten Tomatoes page with its ratings, so every lookup by `update-scores` and `ingest-film-corpus` keeps it in `rotten_tomatoes_pages` (`_shared/rotten-tomatoes.ts`) at no extra quota. `get-movie-details` serves it as `rotten_tomatoes_url`; when it is null, web and iOS link to a Rotten Tomatoes search for the title. After scoring, the nightly run also looks up to 15 scored movies nobody has asked about yet, mostly from completed seasons (`job_runs.metadata.rt_pages`).
+
 ### Architecture Simplification
 
 The original three-layer architecture (pgmq queue → pg_cron scheduler → Edge Function worker) was replaced with a simpler single Edge Function (`update-scores`) invoked directly by Vercel Cron. This is sufficient for our scale and easier to maintain.

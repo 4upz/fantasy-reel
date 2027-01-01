@@ -49,3 +49,12 @@ export function flattenMoviePages(
 
   return movies
 }
+
+/** The movie's Rotten Tomatoes page, or a search for its title when we don't know the page. */
+export function rottenTomatoesLink(title: string, pageUrl?: string | null): { label: string; href: string } {
+  if (pageUrl) return { label: 'View on Rotten Tomatoes', href: pageUrl }
+  return {
+    label: 'Search Rotten Tomatoes',
+    href: `https://www.rottentomatoes.com/search?search=${encodeURIComponent(title)}`,
+  }
+}
