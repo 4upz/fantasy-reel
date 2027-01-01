@@ -5,7 +5,8 @@
 // Claim only paths the app's `DeepLink.parse`
 // (apps/ios/Packages/FantasyReelKit/Sources/FantasyReelCore/DeepLinks/DeepLink.swift)
 // routes, so a claimed link never lands in the app with nowhere to go. Auth
-// callbacks, `/unsubscribe`, the landing page and the legal pages stay on the web.
+// callbacks, `/unsubscribe`, the landing page, About and the legal pages stay on
+// the web.
 
 /** Apple team ID + bundle ID of the iPhone app (com.fantasyreel.ios). */
 export const IOS_APP_ID = 'TQC372U58U.com.fantasyreel.ios'
