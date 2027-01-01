@@ -128,12 +128,46 @@ public enum LeagueMovieStatus: Sendable, Hashable {
     case available
     case yours(source: HoldingSource)
     case heldBy(teamName: String, source: HoldingSource)
+    /// No team holds it, and no team can get it this season.
+    case outOfPlay(OutOfPlayReason)
 
-    /// "Available", "On your roster", "Drafted by Reel Deal", "Picked up by Reel Deal".
+    /// Why an unheld movie can't be drafted or bid on in this season.
+    public enum OutOfPlayReason: Sendable, Hashable {
+        /// It came out in an earlier year than the season's. Rosters belong to
+        /// a season, so last season's picks don't show here either.
+        case releasedBeforeSeason
+        /// It has opened, so it can no longer be drafted or picked up.
+        case released
+        /// The season is over, and nobody held it at the end.
+        case seasonOver
+    }
+
+    /// A movie no team holds in `season`: available, unless the season's
+    /// rules keep it out. The draft refuses earlier-season releases, and the
+    /// draft and bids refuse released movies (BidEligibility's UTC day). With
+    /// no `releaseDate` a running season reads it as available; the draft and
+    /// bids re-check it.
+    public static func unheld(releaseDate: DateOnly?, in season: League, now: Date = Date()) -> LeagueMovieStatus {
+        if let releaseDate, releaseDate.year < season.seasonYear { return .outOfPlay(.releasedBeforeSeason) }
+        if season.status == .completed { return .outOfPlay(.seasonOver) }
+        if releaseDate != nil, !BidEligibility.isBiddable(releaseDate: releaseDate, now: now) {
+            return .outOfPlay(.released)
+        }
+        return .available
+    }
+
+    /// "Available", "On your roster", "Drafted by Reel Deal", "Picked up by
+    /// Reel Deal", "Not in this season", "Already released", "Not held".
     public var label: String {
         switch self {
         case .available:
             return "Available"
+        case .outOfPlay(.releasedBeforeSeason):
+            return "Not in this season"
+        case .outOfPlay(.released):
+            return "Already released"
+        case .outOfPlay(.seasonOver):
+            return "Not held"
         case .yours:
             return "On your roster"
         case .heldBy(let team, let source):
@@ -177,8 +211,12 @@ public struct LeagueHoldingsIndex: Sendable, Hashable {
 
     public static let empty = LeagueHoldingsIndex(myTeamID: nil, holders: [:])
 
-    public func status(of tmdbID: TMDbID) -> LeagueMovieStatus {
-        guard let holder = holders[tmdbID] else { return .available }
+    /// Who holds the movie in `season`, or, when nobody does, whether a team
+    /// could still get it there (`LeagueMovieStatus.unheld`).
+    public func status(
+        of tmdbID: TMDbID, releaseDate: DateOnly?, in season: League, now: Date = Date()
+    ) -> LeagueMovieStatus {
+        guard let holder = holders[tmdbID] else { return .unheld(releaseDate: releaseDate, in: season, now: now) }
         if holder.teamID == myTeamID { return .yours(source: holder.source) }
         return .heldBy(teamName: holder.teamName, source: holder.source)
     }
