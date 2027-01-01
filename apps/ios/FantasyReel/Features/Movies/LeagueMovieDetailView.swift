@@ -515,27 +515,36 @@ private struct AboutSection: View {
             .scrollIndicators(.hidden)
             .frCarouselBleed()
         }
-        if let imdb = details.imdbURL {
-            FRRowGroup(separatorInset: FRMetrics.plainSeparatorInset) {
-                Link(destination: imdb) {
-                    HStack {
-                        Text("View on IMDb")
-                            .frFont(.rowLabel)
-                            .foregroundStyle(Color.frGold)
-                        Spacer()
-                        Image(systemName: "arrow.up.right")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(Color.frTextMuted)
-                            .accessibilityHidden(true)
-                    }
-                    .padding(.horizontal, FRMetrics.rowPadding)
-                    .frame(minHeight: 48)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.frRow)
+        FRRowGroup(separatorInset: FRMetrics.plainSeparatorInset) {
+            if let page = details.rottenTomatoesPageURL {
+                externalLink("View on Rotten Tomatoes", to: page)
+            } else if let search = details.rottenTomatoesSearchURL {
+                externalLink("Search Rotten Tomatoes", to: search)
             }
-            .padding(.top, FRMetrics.sectionSpacing)
+            if let imdb = details.imdbURL {
+                externalLink("View on IMDb", to: imdb)
+            }
         }
+        .padding(.top, FRMetrics.sectionSpacing)
+    }
+
+    private func externalLink(_ label: LocalizedStringKey, to url: URL) -> some View {
+        Link(destination: url) {
+            HStack {
+                Text(label)
+                    .frFont(.rowLabel)
+                    .foregroundStyle(Color.frGold)
+                Spacer()
+                Image(systemName: "arrow.up.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Color.frTextMuted)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, FRMetrics.rowPadding)
+            .frame(minHeight: 48)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.frRow)
     }
 
     private var hasOverview: Bool {

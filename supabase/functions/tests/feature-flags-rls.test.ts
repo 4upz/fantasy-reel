@@ -31,6 +31,7 @@ Deno.test('projections tables are service-role only', async (t) => {
     for (const table of [
       'feature_flags',
       'film_corpus',
+      'rotten_tomatoes_pages',
       'film_people',
       'film_credits',
       'film_collections',

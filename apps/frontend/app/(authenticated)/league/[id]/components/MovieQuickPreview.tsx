@@ -6,6 +6,7 @@ import { useAsyncAction } from '@/hooks/useAsyncAction'
 import { useModalDialog } from '@/hooks/useModalDialog'
 import Image from 'next/image'
 import MoviePoster from '@/app/components/MoviePoster'
+import MovieExternalLinks from '@/app/components/MovieExternalLinks'
 import { useMovieDetails } from '@/hooks/useMovieDetails'
 import { useFranchiseHistory } from '@/hooks/useFranchiseHistory'
 import type { TMDbSearchResult } from '@/types'
@@ -13,7 +14,7 @@ import { WishlistToggle } from '@/components/WishlistToggle'
 import FranchiseHistoryPanel from '@/app/components/FranchiseHistoryPanel'
 import { MovieProjectionChip } from '@/app/components/projections/ProjectionChip'
 import { MovieProjectionPanel } from '@/app/components/projections/ProjectionBreakdown'
-import { CloseIcon, CalendarIcon, ClockIcon, CheckIcon, ExternalLinkIcon, UserIcon, SpinnerIcon } from './Icons'
+import { CloseIcon, CalendarIcon, ClockIcon, CheckIcon, UserIcon, SpinnerIcon } from './Icons'
 import { formatReleaseDateFull, formatRuntime, getReleaseYear } from './utils'
 
 const DESCRIPTION_CHAR_THRESHOLD = 200
@@ -278,20 +279,12 @@ export default function MovieQuickPreview({
                 )
               )}
 
-              {/* IMDb Link */}
-              {details?.imdb_id && (
-                <div className="mt-4 text-center">
-                  <a
-                    href={`https://www.imdb.com/title/${details.imdb_id}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="type-body-sm inline-flex items-center gap-1.5 text-gold hover:text-gold-hover transition-colors"
-                  >
-                    View on IMDb
-                    <span className="sr-only"> (opens in new tab)</span>
-                    <ExternalLinkIcon className="w-4 h-4" />
-                  </a>
-                </div>
+              {!loading && (
+                <MovieExternalLinks
+                  title={displayData.title}
+                  details={details}
+                  className="type-body-sm mt-4 justify-center gap-x-5 gap-y-2"
+                />
               )}
             </div>
           </div>
