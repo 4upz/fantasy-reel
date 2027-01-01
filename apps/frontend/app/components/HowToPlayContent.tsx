@@ -15,7 +15,6 @@ import { Fragment } from 'react'
 import Link from 'next/link'
 import DiscordIcon from './icons/DiscordIcon'
 import DiscordBotGuide from './DiscordBotGuide'
-import RottenTomatoesNotice from './RottenTomatoesNotice'
 import { DISCORD_GUIDE_ID } from '@/utils/discordBot'
 
 function Section({
@@ -415,9 +414,6 @@ export default function HowToPlayContent({ publicView = false }: { publicView?: 
                 loses them. Scores update nightly, even before release if critics review early, but
                 a movie&apos;s points only count toward your total once it releases - until then its
                 score shows as Pre-release. A movie without a critic score yet shows as Pending.
-              </p>
-              <p className="type-meta mt-2">
-                <RottenTomatoesNotice />
               </p>
             </div>
           </Section>
