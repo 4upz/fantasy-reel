@@ -220,6 +220,77 @@ const PIECES = {
     ['ticket', (p) => g(136, 34, -9, ticket(p))],
   ],
 
+  // Candidate A · the draft board: empty poster slots, the first pick dropping in.
+  draftBoard: [
+    ['burst', (p) => g(120, 42, 0, pathEl(rayWedges(11, 40).map((t) => d(clip(t, halfDisc(40)))).join(''), p.gold, ` fill-opacity="${p.rayOpacity}"`)
+      + pathEl(d(halfDisc(14)), p.gold))],
+    ['board', (p) => {
+      const slot = mix(p.burgundy, p.ink, 0.4);
+      const slots = [];
+      for (let r = 0; r < 2; r++) for (let c = 0; c < 4; c++) slots.push(rect(58 + c * 32, 58 + r * 30, 28, 24, 3, slot));
+      return [
+        keylineRect(p, 44, 42, 152, 80, 8),
+        rect(44, 42, 152, 80, 8, p.burgundy),
+        rect(44, 42, 152, 80, 8, 'none', ` stroke="${p.ivory}" stroke-width="3"`),
+        ...slots,
+        // The snake: round one runs right, round two comes back.
+        pathEl('M72 83.5H180V85.5H72Z', mix(p.burgundy, p.ivory, 0.35)),
+        rect(62, 122, 8, 5, 2, p.slate), rect(170, 122, 8, 5, 2, p.slate),
+      ].join('');
+    }],
+    ['card', (p) => posterCard(p, 74, 58, -10, p.gold, { w: 32, h: 44 }).replace(/stroke-width="3"/, 'stroke-width="2"')],
+  ],
+
+  // Candidate B · curtain up: a spotlit, still-blank poster on an empty stage.
+  draftCurtain: [
+    ['spot', (p) => (pathEl(rayWedges(6, 150, 58, 122).map((t) => d(clip(shift(t, 120, -6), [[0, 0], [240, 0], [240, 112], [0, 112]]))).join(''), p.gold, ` fill-opacity="${p.rayOpacity * 0.55}"`))
+      + rect(30, 112, 180, 9, 3, p.slate) + rect(40, 121, 160, 6, 2, mix(p.slate, p.ink, 0.3))],
+    ['poster', (p) => posterCard(p, 120, 80, 0, p.gold, { w: 46, h: 62, badge: badge(0, -8, 12, star(0, -8, 7.5, p.goldLight)) })
+      .replace(/stroke-width="3"/, 'stroke-width="2.4"')],
+    ['curtains', (p) => {
+      const fold = mix(p.burgundy, p.ink, 0.28);
+      const drape = (m) => {
+        const X = (x) => (m ? 240 - x : x);
+        const shape = `M${X(14)} 14H${X(84)}C${X(80)} 38 ${X(66)} 58 ${X(58)} 72C${X(64)} 88 ${X(70)} 106 ${X(74)} 124H${X(14)}Z`;
+        const key = p.keyline ? ` stroke="${p.keyline}" stroke-width="2.4" stroke-linejoin="round"` : '';
+        return [
+          pathEl(shape, p.burgundy, key),
+          `<path d="M${X(34)} 18C${X(36)} 46 ${X(38)} 60 ${X(38)} 72C${X(38)} 92 ${X(38)} 108 ${X(36)} 122" fill="none" stroke="${fold}" stroke-width="3" stroke-linecap="round"/>`,
+          `<path d="M${X(52)} 18C${X(52)} 44 ${X(50)} 60 ${X(48)} 72C${X(50)} 92 ${X(54)} 108 ${X(56)} 122" fill="none" stroke="${fold}" stroke-width="3" stroke-linecap="round"/>`,
+          rect(X(m ? 66 : 50) - (m ? 0 : 0), 68, 16, 8, 4, p.gold),
+        ].join('');
+      };
+      const scallops = Array.from({ length: 10 }, (_, i) => circle(24 + i * 21.3, 20, 7.5, p.burgundy)).join('');
+      const fringe = Array.from({ length: 10 }, (_, i) => circle(24 + i * 21.3, 28.5, 2.2, p.goldLight)).join('');
+      return [
+        drape(false), drape(true),
+        keylineRect(p, 12, 4, 216, 16, 3, 1.6),
+        scallops,
+        rect(12, 4, 216, 16, 3, p.burgundy),
+        rect(12, 4, 216, 16, 3, 'none', ` stroke="${p.ivory}" stroke-width="2"`),
+        fringe,
+      ].join('');
+    }],
+  ],
+
+  // Candidate C · the clapperboard: take one, with the season's cards fanned behind.
+  draftClapper: [
+    ['cards', (p) => posterCard(p, 74, 58, -16, p.slate, { w: 52, h: 72 }) + posterCard(p, 166, 58, 16, p.burgundy, { w: 52, h: 72 })],
+    ['board', (p) => {
+      const line = mix(p.ink, p.ivory, 0.55);
+      return [
+        keylineRect(p, 70, 64, 100, 58, 6),
+        rect(70, 64, 100, 58, 6, p.ink),
+        rect(70, 64, 100, 58, 6, 'none', ` stroke="${p.ivory}" stroke-width="3"`),
+        rect(78, 86, 84, 2, 1, line), rect(78, 104, 84, 2, 1, line), rect(119, 88, 2, 16, 1, line),
+        rect(80, 74, 30, 5, 2.5, p.ivory), rect(80, 94, 28, 4, 2, line), rect(127, 94, 18, 4, 2, line),
+        star(150, 76, 6.5, p.gold), rect(80, 110, 46, 5, 2.5, p.gold),
+        stripes(p, 70, 50, 100, 13),
+      ].join('');
+    }],
+    ['clapper', (p) => g(70, 50, -20, stripes(p, 0, -14, 100, 13)) + circle(72, 52, 4, p.ivory) + circle(72, 52, 1.8, p.ink)],
+  ],
+
   // I6 · No leagues yet, season not open: the cinema entrance, a smaller cut of I8.
   entrance: [
     ['building', (p) => [
@@ -279,6 +350,19 @@ function seat(p, x, y) {
   ].join('');
 }
 
+/** A clapperboard stick: a gold bar with slanted ink stripes, top-left at x,y. */
+function stripes(p, x, y, w, h) {
+  const bar = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+  const bands = [];
+  for (let sx = x - 6; sx < x + w; sx += 20) bands.push(d(clip([[sx + 6, y], [sx + 16, y], [sx + 10, y + h], [sx, y + h]], bar)));
+  return [
+    keylineRect(p, x, y, w, h, 2, 1.6),
+    rect(x, y, w, h, 2, p.gold),
+    pathEl(bands.join(''), p.ink),
+    rect(x, y, w, h, 2, 'none', ` stroke="${p.ivory}" stroke-width="2"`),
+  ].join('');
+}
+
 /** An admit-one ticket centered on 0,0: notched sides, a stub, a star. */
 function ticket(p) {
   const w = 92, h = 44, r = 7;
@@ -307,7 +391,7 @@ const camel = (s) => s[0].toUpperCase() + s.slice(1);
 const BASELINE = 127;
 const EXTENT = {
   trades: [16, 116], wishlist: [18, 122], bids: [16, 117.6], notifications: [0, 126],
-  draft: [2.8, 126], entrance: [-8, 132], champion: [14, 132],
+  draft: [2.8, 126], draftBoard: [2, 127], draftCurtain: [0, 127], draftClapper: [2.6, 122], entrance: [-8, 132], champion: [14, 132],
 };
 const TOP_MARGIN = 3;
 const placed = (piece, body) => {
