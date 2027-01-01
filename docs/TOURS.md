@@ -69,6 +69,10 @@ Short walkthroughs that start the first time someone opens a page, so players le
 
 **Writing.** Keep tours to 5 steps or fewer, and each step to one or two short paragraphs. Say what the thing is *for* and when it happens, not where it is. Use the UI's own terms ("Fantasy Budget", never "FAAB").
 
+**Teach each idea once.** The scoring rule lives in `draft-room` step 2, and what a counterpick is lives in `counterpick-round` step 1 and `bidding`. Elsewhere, refer to it in half a sentence.
+
+**Replay only.** A tour whose page already explains itself can set `autoStart: () => false`, so it plays only when asked. `league-settings` does: its fields have their own helper text, and the dashboard's Next step card already sends the commissioner there.
+
 ## Context (`ctx`)
 
 `<FeatureTour ctx>` is how a page tells its tour about the viewer. Declare the facts a tour reads as the type argument of `defineTour<Ctx>()`. Then `<FeatureTour id="trading">` won't compile unless the page passes those facts, so renaming or forgetting one is a type error instead of a step that silently disappears. A tour without a type argument takes any facts, and its ctx is optional.
@@ -106,9 +110,7 @@ Tours always start for a user who asks: the account menu's **Tour this page**, `
 
 ### Onboarding tours start only for newcomers
 
-`welcome`, `league-setup`, `league-waiting`, `draft-room` and `counterpick-round` teach a first season. Each has `autoStart: (ctx) => ctx.newPlayer === true`. The page works out `newPlayer` with `isNewPlayer()` from `utils/onboarding.ts`, reading `getCachedMemberships()`. Someone who has had a team in an active or completed season isn't new. Pass `false` when the read fails, so nobody gets walked through by mistake. Use the same rule for a new beginner tour. Feature tours, such as `bidding`, start for everyone.
-
-`league-settings` is replay only (`autoStart: () => false`): its fields carry their own helper text and the Next step card already sends the commissioner there, so it plays only from "Show me around". Teach each idea in one tour: the scoring rule lives in `draft-room` step 2, and what a counterpick is in `counterpick-round` step 1 and `bidding`. Elsewhere, refer to it in a half sentence. A version bump is for a changed page, not changed words.
+`welcome`, `league-setup`, `league-waiting`, `league-settings`, `draft-room` and `counterpick-round` teach a first season. Each has `autoStart: (ctx) => ctx.newPlayer === true`. The page works out `newPlayer` with `isNewPlayer()` from `utils/onboarding.ts`, reading `getCachedMemberships()`. Someone who has had a team in an active or completed season isn't new. Pass `false` when the read fails, so nobody gets walked through by mistake. Use the same rule for a new beginner tour. Feature tours, such as `bidding`, start for everyone.
 
 ## How a tour ends
 
