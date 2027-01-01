@@ -30,6 +30,7 @@ struct EditTeamView: View {
             }
             .padding(.horizontal, FRMetrics.pageMargin)
             .padding(.bottom, 24)
+            .frReadableColumn()
         }
         .background(Color.frSheetBackground)
         .navigationTitle("Edit Team")

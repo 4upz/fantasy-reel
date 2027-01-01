@@ -30,7 +30,9 @@ const DAYS_PER_YEAR = 365.25
  * when the row carries it, else the same rule computed here -- wide, else
  * limited, else digital, else TMDb's primary date.
  */
-export function effectiveUsDate(film: CorpusFilm): string | null {
+export function effectiveUsDate(
+  film: Pick<CorpusFilm, 'release_date' | 'us_wide_date' | 'us_limited_date' | 'us_digital_date' | 'effective_release_date'>,
+): string | null {
   return film.effective_release_date ?? film.us_wide_date ?? film.us_limited_date ?? film.us_digital_date ??
     film.release_date
 }
@@ -114,6 +116,9 @@ export const KEYWORDS: Readonly<Record<string, string>> = {
   sequel: 'Sequel',
   true_story: 'Based on a true story',
 }
+
+/** TMDb's Documentary genre id. */
+export const DOCUMENTARY_GENRE = 99
 
 /** TMDb movie genres. */
 export const GENRES: Readonly<Record<number, string>> = {
@@ -364,6 +369,8 @@ export interface RawFeatures {
     runtime: number | null
     releaseType: number | null
     budgetKnown: boolean
+    /** Documentaries get their own calibration band: many end at 100%. */
+    documentary: boolean
   }
 }
 
@@ -492,6 +499,7 @@ export function rawFeatures(index: CorpusIndex, film: CorpusFilm, options: RawFe
       runtime: film.runtime,
       releaseType: film.us_release_type,
       budgetKnown: film.budget != null && film.budget >= MIN_KNOWN_BUDGET,
+      documentary: film.genre_ids.includes(DOCUMENTARY_GENRE),
     },
   }
 }

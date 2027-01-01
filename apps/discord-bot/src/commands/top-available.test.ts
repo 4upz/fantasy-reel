@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { mockSupabase, makeInteraction } from '../_test/helpers.js'
+import { makeInteraction, makeProjection, mockSupabase, stubEdgeFunctions } from '../_test/helpers.js'
 
 vi.mock('../supabase.js', () => ({ getSupabase: vi.fn() }))
 
@@ -36,6 +36,30 @@ describe('/top-available', () => {
     await topAvailable.execute(interaction)
 
     expect(interaction.editReply).toHaveBeenCalledWith(expect.stringContaining('not linked to a league'))
+  })
+
+  it('adds projected scores (Beta) when the league is in the Beta', async () => {
+    mockSupabase({ tables: { discord_channels: linkedChannel, team_holdings: { data: [] }, movies: { data: [] } } })
+    const results = [
+      { tmdb_id: 300, title: 'Free Agent', release_date: '2026-09-05', poster_url: null },
+      { tmdb_id: 400, title: 'No Projection', release_date: '2026-09-06', poster_url: null },
+    ]
+    stubEdgeFunctions({
+      'browse-movies': { page: 1, total_pages: 1, total_results: 2, results },
+      'get-movie-projections': {
+        enabled: true,
+        model_version: 3,
+        projections: { 300: makeProjection(300, { early_rt: { score: 91, reviews: 12 } }), 400: null },
+      },
+    })
+    const interaction = makeInteraction()
+
+    await topAvailable.execute(interaction)
+
+    const embed = interaction.editReply.mock.calls[0][0].embeds[0].data
+    expect(embed.description).toContain('1. **Free Agent** -- Sep 5, 2026 · Early RT 91% (12 reviews)')
+    expect(embed.description).toMatch(/2\. \*\*No Projection\*\* -- Sep 6, 2026$/)
+    expect(embed.footer.text).toContain('never count toward your total')
   })
 
   it('excludes rostered movies and shows the top available ones', async () => {

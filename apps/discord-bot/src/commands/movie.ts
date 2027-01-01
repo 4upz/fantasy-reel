@@ -5,6 +5,7 @@ import { resolveLinkedLeague } from '../utils/channel-league.js'
 import { getMovieDetails, searchMovies, TMDbSearchResult } from '../utils/functions-client.js'
 import { truncate } from '../utils/format.js'
 import { hasReleased, leagueFantasyPoints } from '../utils/points.js'
+import { fetchProjections, formatProjection, PROJECTION_FOOTNOTE } from '../utils/projections.js'
 import type { Command } from './index.js'
 
 const AUTOCOMPLETE_LIMIT = 10
@@ -151,6 +152,17 @@ export const movie: Command = {
       }
     }
 
+    // A projection stands in for a score until there is one. Released movies
+    // without a score are left alone: the real number is about to land.
+    let projected = false
+    if (linked && dbMovie?.fantasy_points == null && !hasReleased(releaseDate)) {
+      const projection = (await fetchProjections(linked.leagueId, [tmdbId], { compute: true })).get(tmdbId)
+      if (projection) {
+        descriptionParts.push(`**Projected Score (Beta):** ${formatProjection(projection)}`)
+        projected = true
+      }
+    }
+
     if (linked) {
       const rosterTeam = dbMovie ? await findRosterStatus(supabase, linked.leagueId, dbMovie.id) : null
       descriptionParts.push(rosterTeam ? `**Roster Status:** Owned by ${rosterTeam}` : '**Roster Status:** Available')
@@ -172,6 +184,7 @@ export const movie: Command = {
       .setDescription(descriptionParts.join('\n').slice(0, 4096))
       .setColor(DISCORD_COLORS.gold)
       .setThumbnail(posterUrl)
+    if (projected) embed.setFooter({ text: PROJECTION_FOOTNOTE })
 
     await interaction.editReply({ embeds: [embed] })
   },

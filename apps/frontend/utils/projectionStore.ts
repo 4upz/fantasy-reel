@@ -15,6 +15,8 @@ import type { GetMovieProjectionsResponse, MovieProjection } from '@/types'
 /** Matches the function's 1..100 id limit. */
 const BATCH_SIZE = 100
 const REQUEST_TIMEOUT_MS = 15_000
+/** Projecting a movie on the spot looks it up on TMDb first. */
+const COMPUTE_TIMEOUT_MS = 25_000
 
 type Status = 'unknown' | 'enabled' | 'disabled'
 
@@ -24,6 +26,8 @@ interface LeagueStore {
   projections: Map<number, MovieProjection | null>
   pending: Set<number>
   inFlight: Set<number>
+  /** Movies already asked to be projected on the spot; once each per page. */
+  computed: Set<number>
   /** The first request for a league whose status is unknown; the rest wait on it. */
   probing: boolean
   flushScheduled: boolean
@@ -46,6 +50,7 @@ function storeFor(leagueId: string): LeagueStore {
       projections: new Map(),
       pending: new Set(),
       inFlight: new Set(),
+      computed: new Set(),
       probing: false,
       flushScheduled: false,
     }
@@ -125,6 +130,25 @@ export function requestProjections(leagueId: string, tmdbIds: readonly number[])
     if (Number.isInteger(id) && id > 0 && !store.projections.has(id)) store.pending.add(id)
   })
   scheduleFlush(leagueId, store)
+}
+
+/**
+ * A player opened this movie: if the server has no projection cached for it,
+ * have one made now. Does nothing until the league is known to have
+ * projections on and has answered null for the movie.
+ */
+export async function projectViewedMovie(leagueId: string, tmdbId: number): Promise<void> {
+  const store = stores.get(leagueId)
+  if (store?.status !== 'enabled' || store.projections.get(tmdbId) !== null || store.computed.has(tmdbId)) return
+  store.computed.add(tmdbId)
+  const { data } = await callEdgeFunction<GetMovieProjectionsResponse>('get-movie-projections', {
+    body: { league_id: leagueId, tmdb_ids: [tmdbId], compute: true },
+    timeoutMs: COMPUTE_TIMEOUT_MS,
+  })
+  const projection = data?.enabled === true ? data.projections?.[String(tmdbId)] : null
+  if (!projection) return
+  store.projections.set(tmdbId, projection)
+  notify()
 }
 
 export function subscribe(listener: () => void): () => void {

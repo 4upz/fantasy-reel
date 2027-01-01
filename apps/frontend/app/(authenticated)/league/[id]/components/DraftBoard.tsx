@@ -13,6 +13,7 @@ import DraftProgressRing from './DraftProgressRing'
 import PickOrderQueue from './PickOrderQueue'
 import DraftBoardHeader from './DraftBoardHeader'
 import DraftTurnStatus from './DraftTurnStatus'
+import AutoTag from './AutoTag'
 import CounterpickRound from './CounterpickRound'
 import { ClapperboardIcon } from './Icons'
 import { TourButton } from '@/components/tours'
@@ -29,6 +30,8 @@ interface Props {
   /** Confirms the viewer's own picks to screen readers. */
   onAnnounce?: DraftAnnouncer
   updatesUnavailable?: boolean
+  /** Teams with auto-draft on. */
+  autoTeamIds: ReadonlySet<string>
 }
 
 export default function DraftBoard({
@@ -41,6 +44,7 @@ export default function DraftBoard({
   onCounterpickMade,
   onAnnounce,
   updatesUnavailable = false,
+  autoTeamIds,
 }: Props): React.ReactElement {
   const totalParticipants = participants.length
   const totalPicks = totalParticipants * league.draft_slots
@@ -77,6 +81,7 @@ export default function DraftBoard({
   }, [participants, picksMade, totalParticipants, totalPicks])
 
   const isMyTurn = nextPick?.user_id === currentUserId
+  const isAutoDrafting = Boolean(nextPick && autoTeamIds.has(nextPick.team_id))
   const isDraftComplete = league.status === 'drafting' && totalPicks > 0 && picksMade >= totalPicks
 
   // Set of drafted tmdb_ids (movies that have been picked)
@@ -172,6 +177,7 @@ export default function DraftBoard({
         onCounterpickMade={onCounterpickMade || onPickMade}
         onAnnounce={onAnnounce}
         updatesUnavailable={updatesUnavailable}
+        autoTeamIds={autoTeamIds}
       />
     )
   }
@@ -191,7 +197,8 @@ export default function DraftBoard({
 
   return (
     <div className="space-y-6 pb-24 lg:pb-0" data-testid="draft-board">
-      {nextPick && <DraftTurnStatus label={isMyTurn ? 'Your turn to draft' : `${getTeamName(nextPick.user_id)} is picking`}
+      {nextPick && <DraftTurnStatus label={isMyTurn ? 'Your turn to draft'
+        : isAutoDrafting ? `Auto-drafting for ${getTeamName(nextPick.user_id)}` : `${getTeamName(nextPick.user_id)} is picking`}
         detail={`Round ${nextPick.round}, pick ${nextPick.pick_number}`} isMyTurn={isMyTurn} unavailable={updatesUnavailable} />}
       <DraftBoardHeader
         picksMade={picksMade}
@@ -203,6 +210,7 @@ export default function DraftBoard({
           ownerName: getOwnerName(nextPick.user_id),
         } : null}
         isMyTurn={isMyTurn}
+        isAutoDrafting={isAutoDrafting}
         isDraftComplete={isDraftComplete}
         queue={nextPick ? (
           <PickOrderQueue
@@ -210,6 +218,7 @@ export default function DraftBoard({
             currentPickIndex={picksMade}
             currentUserId={currentUserId}
             rounds={league.draft_slots}
+            autoTeamIds={autoTeamIds}
           />
         ) : null}
       />
@@ -308,7 +317,8 @@ export function PickHistory({ draftPicks, teamInfoById }: PickHistoryProps): Rea
               )}
 
               {/* Round/Pick Badge */}
-              <div className="flex-shrink-0 text-right">
+              <div className="flex flex-shrink-0 flex-col items-end gap-1">
+                {pick.auto_drafted && <AutoTag />}
                 <span
                   aria-hidden="true"
                   className={`type-meta inline-block px-2 py-1 rounded-lg ${

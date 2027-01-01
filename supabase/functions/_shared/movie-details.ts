@@ -1,11 +1,12 @@
 import { buildCacheKey, cachedTmdbFetch } from './tmdb-cache.ts'
 import { TMDbApiError, tmdbGetJson } from './tmdb.ts'
+import { movieReleaseDate, type TMDbReleaseDates } from './us-release-date.ts'
 import type { Logger } from './logger.ts'
 
 /**
- * The `/3/movie/{id}?append_to_response=credits` payload: the movie fields
- * plus a nested `credits` object. Appending is one round trip instead of the
- * two sequential calls this used to make, and TMDb bills it as one request.
+ * The `/3/movie/{id}?append_to_response=credits,release_dates` payload: the
+ * movie fields plus nested `credits` and per-country `release_dates`.
+ * Appending is one round trip, and TMDb bills it as one request.
  */
 interface TMDbMovieDetails {
   id: number
@@ -20,11 +21,14 @@ interface TMDbMovieDetails {
   backdrop_path: string | null
   vote_average: number
   vote_count: number
+  popularity?: number
   budget: number
   revenue: number
   genres: Array<{ id: number; name: string }>
   production_companies: Array<{ id: number; name: string }>
   credits?: TMDbCredits
+  release_dates?: TMDbReleaseDates
+  origin_country?: string[]
 }
 
 interface TMDbCredits {
@@ -56,6 +60,7 @@ export interface MovieDetailsResponse {
   title: string
   tagline: string | null
   overview: string | null
+  /** The US date, or the home country's for an international movie (`movieReleaseDate`). */
   release_date: string | null
   runtime: number | null
   status: string
@@ -63,6 +68,8 @@ export interface MovieDetailsResponse {
   backdrop_url: string | null
   vote_average: number
   vote_count: number
+  /** TMDb's current popularity; absent on rows cached before it was kept. Auto-draft orders by it. */
+  popularity?: number
   genres: Array<{ id: number; name: string }>
   cast: CastMember[]
   director: string | null
@@ -108,7 +115,7 @@ function toMovieDetailsResponse(movieDetails: TMDbMovieDetails): MovieDetailsRes
     title: movieDetails.title,
     tagline: movieDetails.tagline,
     overview: movieDetails.overview,
-    release_date: movieDetails.release_date,
+    release_date: movieReleaseDate(movieDetails),
     runtime: movieDetails.runtime,
     status: movieDetails.status,
     poster_url: movieDetails.poster_path
@@ -119,18 +126,24 @@ function toMovieDetailsResponse(movieDetails: TMDbMovieDetails): MovieDetailsRes
       : null,
     vote_average: movieDetails.vote_average,
     vote_count: movieDetails.vote_count,
+    popularity: movieDetails.popularity,
     genres: movieDetails.genres,
     cast,
     director: credits?.crew?.find((c) => c.job === 'Director')?.name || null,
   }
 }
 
+/** TMDb answered, but its record of the movie is unusable. Not an outage. */
+export class InvalidMovieMetadataError extends TMDbApiError {
+  constructor() { super(502, 'TMDb returned invalid movie metadata') }
+}
+
 async function fetchMovieDetails(tmdbId: number, tmdbToken: string): Promise<MovieDetailsResponse> {
-  const url = `https://api.themoviedb.org/3/movie/${tmdbId}?language=en-US&append_to_response=credits`
+  const url = `https://api.themoviedb.org/3/movie/${tmdbId}?language=en-US&append_to_response=credits,release_dates`
   const details = toMovieDetailsResponse(await tmdbGetJson<TMDbMovieDetails>(url, tmdbToken))
   // Reject malformed successful responses before the shared cache can retain them.
   if (!hasValidMovieMetadata(details, tmdbId)) {
-    throw new TMDbApiError(502, 'TMDb returned invalid movie metadata')
+    throw new InvalidMovieMetadataError()
   }
   return details
 }
@@ -145,6 +158,16 @@ export function hasValidMovieMetadata(details: MovieDetailsResponse, tmdbId: num
     !Number.isNaN(Date.parse(date)) && new Date(date).toISOString().slice(0, 10) === date
 }
 
+/**
+ * The tmdb_cache key for a movie's details. `release: 'home'` versions it:
+ * rows cached under an older release-date rule hold a different date, and must
+ * not be served (or used as process-bids' outage fallback). Change it whenever
+ * `movieReleaseDate` changes.
+ */
+export function movieDetailsCacheKey(tmdbId: number): string {
+  return buildCacheKey('movie_details', { tmdb_id: tmdbId, release: 'home' })
+}
+
 export class MovieDetailsUnavailableError extends Error {
   constructor() { super('Movie details service not configured') }
 }
@@ -152,7 +175,7 @@ export class MovieDetailsUnavailableError extends Error {
 /** Shared trusted source for previews and draft eligibility. Cache hits need no token. */
 export function getMovieDetails(tmdbId: number, log: Logger): Promise<MovieDetailsResponse> {
   return cachedTmdbFetch<MovieDetailsResponse>(
-    buildCacheKey('movie_details', { tmdb_id: tmdbId }),
+    movieDetailsCacheKey(tmdbId),
     ttlSecondsFor,
     () => {
       const token = Deno.env.get('TMDB_API_KEY')

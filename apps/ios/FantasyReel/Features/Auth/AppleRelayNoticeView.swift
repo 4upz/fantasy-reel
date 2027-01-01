@@ -8,37 +8,33 @@ struct AppleRelayNoticeView: View {
     @Environment(SessionStore.self) private var session
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: FRMetrics.sectionSpacing) {
-                Text("New Account Created")
-                    .frFont(.largeTitle)
-                    .foregroundStyle(Color.frText)
-                    .accessibilityAddTraits(.isHeader)
-                Text("You used Hide My Email with Apple, so we made a new Fantasy Reel account for that private address.")
-                    .frFont(.body)
-                    .foregroundStyle(Color.frTextSecondary)
-                InlineBanner(
-                    tone: .info,
-                    title: "Already play Fantasy Reel?",
-                    message: "Your leagues are on the account you made with Google, Discord or email. Sign out, sign in that way, then connect Apple in Account so Sign in with Apple opens those leagues next time.",
-                    systemImage: "person.2.fill",
-                    iconStyle: .badge
-                )
-                .padding(.top, 8)
-                Button("Continue with New Account") {
-                    session.showsAppleRelayNotice = false
-                }
-                .buttonStyle(.frPrimary)
-                .padding(.top, 8)
-                Button("Sign Out") {
-                    Task { await session.signOut() }
-                }
-                .buttonStyle(.frSecondary)
+        FRPage {
+            Text("New Account Created")
+                .frFont(.largeTitle)
+                .foregroundStyle(Color.frText)
+                .accessibilityAddTraits(.isHeader)
+            Text("You used Hide My Email with Apple, so we made a new Fantasy Reel account for that private address.")
+                .frFont(.body)
+                .foregroundStyle(Color.frTextSecondary)
+            InlineBanner(
+                tone: .info,
+                title: "Already play Fantasy Reel?",
+                message: "Your leagues are on the account you made with Google, Discord or email. Sign out, sign in that way, then connect Apple in Account so Sign in with Apple opens those leagues next time.",
+                systemImage: "person.2.fill",
+                iconStyle: .badge
+            )
+            .padding(.top, 8)
+            Button("Continue with New Account") {
+                session.showsAppleRelayNotice = false
             }
-            .padding(.horizontal, FRMetrics.pageMargin)
-            .padding(.vertical, 24)
+            .buttonStyle(.frPrimary)
+            .padding(.top, 8)
+            Button("Sign Out") {
+                Task { await session.signOut() }
+            }
+            .buttonStyle(.frSecondary)
         }
-        .background(Color.frBackground)
+        .contentMargins(.top, 24, for: .scrollContent)
     }
 }
 

@@ -18,6 +18,8 @@ final class TradesStore {
     private var lastStates: [TradeOfferID: OfferState]?
     /// My own action just changed these; skip announcing the echo.
     private var recentOwnActions: [TradeOfferID: Date] = [:]
+    /// My last trade sent or accepted, confirmed on the Trades tab (M7).
+    private(set) var confirmation: ActionConfirmation?
 
     init(leagueID: LeagueID, repository: any TradeRepository) {
         self.leagueID = leagueID
@@ -34,6 +36,7 @@ final class TradesStore {
         if leagueID != self.leagueID {
             state = .idle
             lastStates = nil
+            confirmation = nil
         }
         self.leagueID = leagueID
         self.teamID = teamID
@@ -61,7 +64,6 @@ final class TradesStore {
     // MARK: Derived
 
     var pending: [TradeOffer] { TradeLists.pending(trades) }
-    var mine: [TradeOffer] { TradeLists.mine(trades, teamID: teamID) }
     var history: [TradeOffer] { TradeLists.history(trades) }
     var needingResponse: [TradeOffer] { TradeLists.needingResponse(trades, teamID: teamID) }
 
@@ -157,6 +159,18 @@ final class TradesStore {
         }
         Announcer.announce("Offer extended. It now expires \(TradeExpiry.absolute(expiresAt)).")
         await refresh()
+    }
+
+    /// Confirms a trade a sheet sent or accepted, once the sheet is closing.
+    func confirm(_ title: String) {
+        confirmation = ActionConfirmation(title: title)
+    }
+
+    /// Clears the confirmation, or only the one with `id` when given (a
+    /// banner timing out must not take a newer confirmation with it).
+    func clearConfirmation(_ id: UUID? = nil) {
+        guard id == nil || confirmation?.id == id else { return }
+        confirmation = nil
     }
 
     private func markOwnAction(_ id: TradeOfferID) {

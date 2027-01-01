@@ -255,60 +255,55 @@ struct SettingsEndSeasonView: View {
     private var hasEnded: Bool { season.status == .completed }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: FRMetrics.sectionSpacing) {
-                ScreenHeader("End the season?", eyebrow: "\(season.name) · \(year) Season")
-                FRCard {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Ending the \(year) Season:")
-                            .frFont(.rowTitle)
-                            .foregroundStyle(Color.frText)
-                        SettingsBullet(text: "Runs final scoring and ranks the final standings.")
-                        SettingsBullet(text: "Records the champions. Teams tied for first share the title.")
-                        SettingsBullet(text: "Cancels every pending bid, uncharged.")
-                        SettingsBullet(text: "Expires every open trade offer.")
-                        SettingsBullet(text: "Scores stop updating, and bids, trades and drops close.")
-                        SettingsBullet(text: "Everyone gets the final standings.")
-                    }
-                }
-                if daysEarly > 0 {
-                    InlineBanner(
-                        tone: .warning,
-                        title: "Ending early",
-                        message: "This season isn't scheduled to end until \(season.seasonEnd.formattedFull) — "
-                            + "you're freezing scores \(SettingsText.plural(daysEarly, "day", "days")) early."
-                    )
-                }
-                FRFootnote("This can't be undone. There is no way to reopen a season.")
-                FRRowGroup(separatorInset: FRMetrics.plainSeparatorInset) {
-                    FormFieldRow(label: "Type \(year)", labelWidth: 110) {
-                        TextField(year, text: $confirmText)
-                            .keyboardType(.numberPad)
-                            .autocorrectionDisabled()
-                            .focused($isConfirmFocused)
-                            .accessibilityLabel("Type \(year) to confirm")
-                    }
-                }
-                .disabled(model.completion.isRunning || hasEnded)
-                if hasEnded {
-                    InlineBanner(tone: .success, title: "The \(year) season ended.")
-                } else {
-                    if let message = model.completion.errorMessage {
-                        InlineBanner(tone: .error, title: message)
-                    }
-                    Button {
-                        endSeason()
-                    } label: {
-                        Text(model.completion.isRunning ? "Ending…" : "End Season")
-                    }
-                    .buttonStyle(.fr(.destructive, isLoading: model.completion.isRunning))
-                    .disabled(!isConfirmed || model.completion.isRunning)
+        FRPage {
+            ScreenHeader("End the season?", eyebrow: "\(season.name) · \(year) Season")
+            FRCard {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Ending the \(year) Season:")
+                        .frFont(.rowTitle)
+                        .foregroundStyle(Color.frText)
+                    SettingsBullet(text: "Runs final scoring and ranks the final standings.")
+                    SettingsBullet(text: "Records the champions. Teams tied for first share the title.")
+                    SettingsBullet(text: "Cancels every pending bid, uncharged.")
+                    SettingsBullet(text: "Expires every open trade offer.")
+                    SettingsBullet(text: "Scores stop updating, and bids, trades and drops close.")
+                    SettingsBullet(text: "Everyone gets the final standings.")
                 }
             }
-            .padding(.horizontal, FRMetrics.pageMargin)
-            .padding(.bottom, 32)
+            if daysEarly > 0 {
+                InlineBanner(
+                    tone: .warning,
+                    title: "Ending early",
+                    message: "This season isn't scheduled to end until \(season.seasonEnd.formattedFull) — "
+                        + "you're freezing scores \(SettingsText.plural(daysEarly, "day", "days")) early."
+                )
+            }
+            FRFootnote("This can't be undone. There is no way to reopen a season.")
+            FRRowGroup(separatorInset: FRMetrics.plainSeparatorInset) {
+                FormFieldRow(label: "Type \(year)", labelWidth: 110) {
+                    TextField(year, text: $confirmText)
+                        .keyboardType(.numberPad)
+                        .autocorrectionDisabled()
+                        .focused($isConfirmFocused)
+                        .accessibilityLabel("Type \(year) to confirm")
+                }
+            }
+            .disabled(model.completion.isRunning || hasEnded)
+            if hasEnded {
+                InlineBanner(tone: .success, title: "The \(year) season ended.")
+            } else {
+                if let message = model.completion.errorMessage {
+                    InlineBanner(tone: .error, title: message)
+                }
+                Button {
+                    endSeason()
+                } label: {
+                    Text(model.completion.isRunning ? "Ending…" : "End Season")
+                }
+                .buttonStyle(.fr(.destructive, isLoading: model.completion.isRunning))
+                .disabled(!isConfirmed || model.completion.isRunning)
+            }
         }
-        .background(Color.frBackground)
         .scrollDismissesKeyboard(.interactively)
         .toolbar {
             // The number pad has no return key.
@@ -317,7 +312,7 @@ struct SettingsEndSeasonView: View {
                 Button("Done") { isConfirmFocused = false }
             }
         }
-        .announcesError(model.completion.errorMessage)
+        .announcesFailure(model.completion.errorMessage)
         .onChange(of: hasEnded) { _, ended in
             // A success already announced and closed this screen; this is the
             // uncertain result that turned out to have landed.
@@ -347,51 +342,46 @@ struct SettingsDeleteSeasonView: View {
     private var isConfirmed: Bool { confirmText == season.name }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: FRMetrics.sectionSpacing) {
-                ScreenHeader("Delete season", eyebrow: "\(season.name) · \(String(season.seasonYear)) Season")
-                FRCard(tone: .error) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("This permanently deletes the \(String(season.seasonYear)) season of \(season.name), with:")
-                            .frFont(.rowTitle)
-                            .foregroundStyle(Color.frText)
-                            .fixedSize(horizontal: false, vertical: true)
-                        SettingsBullet(text: "Its participants and their teams")
-                        SettingsBullet(text: "Every invitation and join code sent for it")
-                        SettingsBullet(text: "Its draft settings and draft order")
-                        Text("This action cannot be undone.")
-                            .frFont(.label)
-                            .foregroundStyle(Color.frCrimsonText)
-                            .padding(.top, 4)
-                    }
+        FRPage {
+            ScreenHeader("Delete season", eyebrow: "\(season.name) · \(String(season.seasonYear)) Season")
+            FRCard(tone: .error) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("This permanently deletes the \(String(season.seasonYear)) season of \(season.name), with:")
+                        .frFont(.rowTitle)
+                        .foregroundStyle(Color.frText)
+                        .fixedSize(horizontal: false, vertical: true)
+                    SettingsBullet(text: "Its participants and their teams")
+                    SettingsBullet(text: "Every invitation and join code sent for it")
+                    SettingsBullet(text: "Its draft settings and draft order")
+                    Text("This action cannot be undone.")
+                        .frFont(.label)
+                        .foregroundStyle(Color.frCrimsonText)
+                        .padding(.top, 4)
                 }
-                FRRowGroup(separatorInset: FRMetrics.plainSeparatorInset) {
-                    FormFieldRow(label: "League name", labelWidth: 110) {
-                        TextField("Enter league name", text: $confirmText)
-                            .autocorrectionDisabled()
-                            .textInputAutocapitalization(.never)
-                            .accessibilityLabel("Type \(season.name) to confirm")
-                    }
-                }
-                .disabled(model.deletion.isRunning)
-                FRFootnote("Type \(season.name) to confirm. Must match the league name exactly, including capital letters.")
-                if let message = model.deletion.errorMessage {
-                    InlineBanner(tone: .error, title: message)
-                }
-                Button {
-                    deleteSeason()
-                } label: {
-                    Text(model.deletion.isRunning ? "Deleting…" : "Delete season")
-                }
-                .buttonStyle(.fr(.destructive, isLoading: model.deletion.isRunning))
-                .disabled(!isConfirmed || model.deletion.isRunning)
             }
-            .padding(.horizontal, FRMetrics.pageMargin)
-            .padding(.bottom, 32)
+            FRRowGroup(separatorInset: FRMetrics.plainSeparatorInset) {
+                FormFieldRow(label: "League name", labelWidth: 110) {
+                    TextField("Enter league name", text: $confirmText)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                        .accessibilityLabel("Type \(season.name) to confirm")
+                }
+            }
+            .disabled(model.deletion.isRunning)
+            FRFootnote("Type \(season.name) to confirm. Must match the league name exactly, including capital letters.")
+            if let message = model.deletion.errorMessage {
+                InlineBanner(tone: .error, title: message)
+            }
+            Button {
+                deleteSeason()
+            } label: {
+                Text(model.deletion.isRunning ? "Deleting…" : "Delete season")
+            }
+            .buttonStyle(.fr(.destructive, isLoading: model.deletion.isRunning))
+            .disabled(!isConfirmed || model.deletion.isRunning)
         }
-        .background(Color.frBackground)
         .scrollDismissesKeyboard(.interactively)
-        .announcesError(model.deletion.errorMessage)
+        .announcesFailure(model.deletion.errorMessage)
     }
 
     private func deleteSeason() {

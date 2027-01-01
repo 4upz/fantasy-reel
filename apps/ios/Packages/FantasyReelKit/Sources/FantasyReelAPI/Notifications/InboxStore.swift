@@ -1,4 +1,3 @@
-import FantasyReelAPI
 import FantasyReelCore
 import Foundation
 import Observation
@@ -11,12 +10,12 @@ import Observation
 /// marks through the same store so the badge and list never disagree.
 @Observable
 @MainActor
-final class InboxStore {
-    private(set) var notifications: [AppNotification] = []
-    private(set) var loadError: String?
+public final class InboxStore {
+    public private(set) var notifications: [AppNotification] = []
+    public private(set) var loadError: String?
     /// A mark-read that failed; separate so it doesn't read as a failed load.
-    private(set) var markError: String?
-    private(set) var hasLoaded = false
+    public private(set) var markError: String?
+    public private(set) var hasLoaded = false
 
     private let userID: UserID
     private let repository: any NotificationRepository
@@ -24,17 +23,17 @@ final class InboxStore {
     /// bring the unread dot back.
     private var markedRead: [NotificationID: Date] = [:]
 
-    init(userID: UserID, repository: any NotificationRepository) {
+    public init(userID: UserID, repository: any NotificationRepository) {
         self.userID = userID
         self.repository = repository
     }
 
-    var unreadCount: Int {
+    public var unreadCount: Int {
         notifications.lazy.filter { $0.readAt == nil }.count
     }
 
     /// The badge text: capped at "9+" like the web bell.
-    var badgeText: String? {
+    public var badgeText: String? {
         switch unreadCount {
         case 0: nil
         case 1...9: String(unreadCount)
@@ -42,7 +41,7 @@ final class InboxStore {
         }
     }
 
-    func refresh() async {
+    public func refresh() async {
         do {
             var latest = try await repository.fetchLatest(for: userID)
             for index in latest.indices where latest[index].readAt == nil {
@@ -59,34 +58,44 @@ final class InboxStore {
         hasLoaded = true
     }
 
-    /// Marks one notification read when it's opened.
-    func markRead(_ id: NotificationID) async {
-        guard let index = notifications.firstIndex(where: { $0.id == id }),
-              notifications[index].readAt == nil
-        else { return }
+    /// Marks one notification read as it's opened: at once here, then saved by
+    /// a task this store owns, so leaving the screen can't drop it. Works for a
+    /// notification the inbox hasn't loaded yet (one opened from a push).
+    /// Returns the save, or nil when it was already read.
+    @discardableResult
+    public func markRead(_ id: NotificationID) -> Task<Void, Never>? {
+        guard markedRead[id] == nil,
+              notifications.first(where: { $0.id == id })?.readAt == nil
+        else { return nil }
         let now = Date()
-        do {
-            try await repository.markRead([id], at: now)
-            markLocally([id], at: now)
-        } catch {
-            markError = error.userMessage
-        }
+        markLocally([id], at: now)
+        return Task { await save([id], at: now) }
     }
 
     /// Marks every loaded unread notification read.
-    func markAllRead() async {
+    public func markAllRead() async {
         let unread = notifications.filter { $0.readAt == nil }.map(\.id)
         guard !unread.isEmpty else { return }
         let now = Date()
+        markLocally(unread, at: now)
+        await save(unread, at: now)
+    }
+
+    /// Saves marks already shown; a failure puts the unread state back.
+    private func save(_ ids: [NotificationID], at date: Date) async {
         do {
-            try await repository.markRead(unread, at: now)
-            markLocally(unread, at: now)
+            try await repository.markRead(ids, at: date)
         } catch {
+            let failed = Set(ids)
+            for id in failed { markedRead[id] = nil }
+            for index in notifications.indices
+            where failed.contains(notifications[index].id) && notifications[index].readAt == date {
+                notifications[index].readAt = nil
+            }
             markError = error.userMessage
         }
     }
 
-    /// Updates in place; the next open re-reads the inbox anyway.
     private func markLocally(_ ids: [NotificationID], at date: Date) {
         markError = nil
         let marked = Set(ids)

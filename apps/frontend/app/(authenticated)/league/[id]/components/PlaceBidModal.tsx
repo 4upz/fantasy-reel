@@ -12,6 +12,7 @@ import { WishlistToggle } from '@/components/WishlistToggle'
 import FranchiseSummary from '@/app/components/FranchiseSummary'
 import ScoreLockLabel from '@/app/components/ScoreLockLabel'
 import { MovieProjectionChip } from '@/app/components/projections/ProjectionChip'
+import { useViewedMovieProjection } from '@/hooks/useMovieProjections'
 import { useWishlist } from '@/hooks/useWishlist'
 import { useFranchiseHistory } from '@/hooks/useFranchiseHistory'
 
@@ -226,6 +227,8 @@ export default function PlaceBidModal({
   // Initialized for the first paint, not in an effect: the dialog takes focus
   // as it opens, so a counter bid has to open straight onto its amount step.
   const [selectedMovie, setSelectedMovie] = useState<TMDbSearchResult | null>(() => movieFromBid(counterBidTarget))
+  // Choosing a movie to bid on counts as opening it: the chip below reads the result.
+  useViewedMovieProjection(selectedMovie?.tmdb_id)
   // A counter opens at the smallest amount that takes the lead.
   const [bidAmount, setBidAmount] = useState(() =>
     counterBidTarget?.movie_data ? (activeBidsByTmdbId.get(counterBidTarget.tmdb_id)?.high ?? 0) + 1 : 0

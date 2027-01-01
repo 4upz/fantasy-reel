@@ -18,68 +18,63 @@ struct ResetPasswordView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: FRMetrics.sectionSpacing) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Reset Password")
-                        .frFont(.largeTitle)
-                        .foregroundStyle(Color.frText)
-                        .accessibilityAddTraits(.isHeader)
-                    Text("Enter the email you signed up with. We'll send a link to choose a new password.")
-                        .frFont(.body)
-                        .foregroundStyle(Color.frTextSecondary)
-                }
-
-                if let notice = session.authLinkNotice, notice.isRecovery {
-                    InlineBanner(tone: .info, title: notice.title, message: notice.message)
-                }
-
-                FRRowGroup(separatorInset: FRMetrics.plainSeparatorInset) {
-                    FormFieldRow(label: "Email", labelWidth: 64) {
-                        TextField(AuthPlaceholders.email, text: $email)
-                            .textContentType(.username)
-                            .keyboardType(.emailAddress)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .submitLabel(.send)
-                            .onSubmit(submit)
-                    }
-                }
-                .disabled(send.isRunning)
-                .padding(.top, 8)
-
-                if sent {
-                    InlineBanner(
-                        tone: .success,
-                        title: "Check your email",
-                        message: "If an account exists for that address, a reset link is on its way. It opens Fantasy Reel on this iPhone.",
-                        systemImage: "checkmark",
-                        iconStyle: .badge
-                    )
-                }
-
-                SecurityCheckView(check: securityCheck)
-
-                if let message = localError ?? send.errorMessage {
-                    InlineBanner(tone: .error, title: message)
-                }
-
-                Button(action: submit) {
-                    Text(send.isRunning ? "Sending…" : (sent ? "Send Again" : "Send Reset Link"))
-                }
-                .buttonStyle(.fr(sent ? .secondary : .primary, isLoading: send.isRunning))
-                .disabled(trimmedEmail.isEmpty || send.isRunning)
-
-                SectionHeader("Link Expired?")
-                Text("Reset links work once. If you asked for more than one, use the newest email, or send a fresh link above.")
-                    .frFont(.meta)
+        FRPage {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Reset Password")
+                    .frFont(.largeTitle)
+                    .foregroundStyle(Color.frText)
+                    .accessibilityAddTraits(.isHeader)
+                Text("Enter the email you signed up with. We'll send a link to choose a new password.")
+                    .frFont(.body)
                     .foregroundStyle(Color.frTextSecondary)
-                    .padding(.horizontal, 4)
             }
-            .padding(.horizontal, FRMetrics.pageMargin)
-            .padding(.bottom, 24)
+
+            if let notice = session.authLinkNotice, notice.isRecovery {
+                InlineBanner(tone: .info, title: notice.title, message: notice.message)
+            }
+
+            FRRowGroup(separatorInset: FRMetrics.plainSeparatorInset) {
+                FormFieldRow(label: "Email", labelWidth: 64) {
+                    TextField(AuthPlaceholders.email, text: $email)
+                        .textContentType(.username)
+                        .keyboardType(.emailAddress)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .submitLabel(.send)
+                        .onSubmit(submit)
+                }
+            }
+            .disabled(send.isRunning)
+            .padding(.top, 8)
+
+            if sent {
+                InlineBanner(
+                    tone: .success,
+                    title: "Check your email",
+                    message: "If an account exists for that address, a reset link is on its way. It opens Fantasy Reel on this iPhone.",
+                    systemImage: "checkmark",
+                    iconStyle: .badge
+                )
+            }
+
+            if let message = localError ?? send.errorMessage {
+                InlineBanner(tone: .error, title: message)
+                    .bannerArrival()
+            }
+
+            Button(action: submit) {
+                Text(send.isRunning ? "Sending…" : (sent ? "Send Again" : "Send Reset Link"))
+            }
+            .buttonStyle(.fr(sent ? .secondary : .primary, isLoading: send.isRunning))
+            .disabled(trimmedEmail.isEmpty || send.isRunning)
+            .securityCheck(securityCheck)
+
+            SectionHeader("Link Expired?")
+            Text("Reset links work once. If you asked for more than one, use the newest email, or send a fresh link above.")
+                .frFont(.meta)
+                .foregroundStyle(Color.frTextSecondary)
+                .padding(.horizontal, 4)
         }
-        .background(Color.frBackground)
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle("Reset Password")
         .navigationBarTitleDisplayMode(.inline)
@@ -88,7 +83,8 @@ struct ResetPasswordView: View {
                 Text(verbatim: "").accessibilityHidden(true)
             }
         }
-        .announcesError(localError ?? send.errorMessage)
+        .announcesFailure(localError ?? send.errorMessage)
+        .frAnimation(.change, value: localError ?? send.errorMessage)
     }
 
     private var trimmedEmail: String {
@@ -103,13 +99,13 @@ struct ResetPasswordView: View {
             localError = AuthMessages.invalidEmail
             return
         }
-        guard securityCheck.isReady(environment.configuration) else {
-            localError = AuthMessages.captchaPending
-            return
-        }
         let email = trimmedEmail
-        let token = securityCheck.take()
         send.run {
+            if let message = try await securityCheck.waitUntilReady(environment.configuration) {
+                localError = message
+                return
+            }
+            let token = securityCheck.take()
             try await session.sendPasswordReset(email: email, captchaToken: token)
             sent = true
             // The new link supersedes whatever the failed one was about.
@@ -133,67 +129,65 @@ struct ChooseNewPasswordView: View {
     private enum Field { case password, confirmation }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: FRMetrics.sectionSpacing) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Choose a New Password")
-                        .frFont(.largeTitle)
-                        .foregroundStyle(Color.frText)
-                        .accessibilityAddTraits(.isHeader)
-                    Text(subtitle)
-                        .frFont(.body)
-                        .foregroundStyle(Color.frTextSecondary)
-                }
-
-                FRRowGroup(separatorInset: FRMetrics.plainSeparatorInset) {
-                    FormFieldRow(label: "Password", labelWidth: 92) {
-                        SecureField("Required", text: $password)
-                            .textContentType(.newPassword)
-                            .submitLabel(.next)
-                            .focused($focusedField, equals: .password)
-                            .onSubmit { focusedField = .confirmation }
-                            .accessibilityHint(hint)
-                    }
-                    FormFieldRow(label: "Confirm", labelWidth: 92) {
-                        SecureField("Re-enter password", text: $confirmation)
-                            .textContentType(.newPassword)
-                            .submitLabel(.done)
-                            .focused($focusedField, equals: .confirmation)
-                            .onSubmit(submit)
-                    }
-                }
-                .disabled(save.isRunning)
-                .padding(.top, 8)
-
-                Text(hint)
-                    .frFont(.meta)
+        FRPage {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Choose a New Password")
+                    .frFont(.largeTitle)
+                    .foregroundStyle(Color.frText)
+                    .accessibilityAddTraits(.isHeader)
+                Text(subtitle)
+                    .frFont(.body)
                     .foregroundStyle(Color.frTextSecondary)
-                    .padding(.horizontal, 16)
-                    .padding(.top, -4)
-                    .accessibilityHidden(true)
-
-                if let message = localError ?? save.errorMessage {
-                    InlineBanner(tone: .error, title: message)
-                }
-
-                Button(action: submit) {
-                    Text(save.isRunning ? "Saving…" : "Save Password")
-                }
-                .buttonStyle(.fr(.primary, isLoading: save.isRunning))
-                .disabled(password.isEmpty || confirmation.isEmpty || save.isRunning)
-
-                Button("Sign Out") {
-                    Task { await session.signOut() }
-                }
-                .buttonStyle(.frNeutral)
-                .disabled(save.isRunning)
             }
-            .padding(.horizontal, FRMetrics.pageMargin)
-            .padding(.vertical, 24)
+
+            FRRowGroup(separatorInset: FRMetrics.plainSeparatorInset) {
+                FormFieldRow(label: "Password", labelWidth: 92) {
+                    SecureField("Required", text: $password)
+                        .textContentType(.newPassword)
+                        .submitLabel(.next)
+                        .focused($focusedField, equals: .password)
+                        .onSubmit { focusedField = .confirmation }
+                        .accessibilityHint(hint)
+                }
+                FormFieldRow(label: "Confirm", labelWidth: 92) {
+                    SecureField("Re-enter password", text: $confirmation)
+                        .textContentType(.newPassword)
+                        .submitLabel(.done)
+                        .focused($focusedField, equals: .confirmation)
+                        .onSubmit(submit)
+                }
+            }
+            .disabled(save.isRunning)
+            .padding(.top, 8)
+
+            Text(hint)
+                .frFont(.meta)
+                .foregroundStyle(Color.frTextSecondary)
+                .padding(.horizontal, 16)
+                .padding(.top, -4)
+                .accessibilityHidden(true)
+
+            if let message = localError ?? save.errorMessage {
+                InlineBanner(tone: .error, title: message)
+                    .bannerArrival()
+            }
+
+            Button(action: submit) {
+                Text(save.isRunning ? "Saving…" : "Save Password")
+            }
+            .buttonStyle(.fr(.primary, isLoading: save.isRunning))
+            .disabled(password.isEmpty || confirmation.isEmpty || save.isRunning)
+
+            Button("Sign Out") {
+                Task { await session.signOut() }
+            }
+            .buttonStyle(.frNeutral)
+            .disabled(save.isRunning)
         }
-        .background(Color.frBackground)
+        .contentMargins(.top, 24, for: .scrollContent)
         .scrollDismissesKeyboard(.interactively)
-        .announcesError(localError ?? save.errorMessage)
+        .announcesFailure(localError ?? save.errorMessage)
+        .frAnimation(.change, value: localError ?? save.errorMessage)
         .onAppear { focusedField = .password }
     }
 

@@ -36,8 +36,12 @@ enum MenuRoute: Hashable {
     case editDisplayName
     case changePassword
     case deleteAccount
+    /// Push notification switches (O-01), from Account.
+    case pushSettings
     /// The Discord bot setup guide, from Account (F-17).
     case discordBot
+    /// About Fantasy Reel and its acknowledgements, from Account.
+    case about
     /// App administrators only (F-18); linked from Account.
     case growthDashboard
     /// A league-mate's shared wishlist (F-07).
@@ -77,8 +81,12 @@ enum ShellSheet: Identifiable, Hashable {
     case proposeTrade(TeamID?)
     /// Counter an offer sent to my team (F-13).
     case counterTrade(TradeOfferID)
+    /// Accept, veto, approve or extend an offer (F-13).
+    case tradeAction(TradeOfferID, TradeActionSheet)
     /// Place, raise or counter a pickup or counterpick bid (F-12).
     case placeBid(BidTarget)
+    /// How a team's projected finish adds up (Beta, F-19).
+    case teamProjection(TeamID)
 
     var id: Self { self }
 }
@@ -230,6 +238,10 @@ final class ShellRouter {
             if let section, let status = directory.selection?.season.status {
                 route(to: section, status: status)
             }
+        case .home:
+            // The web's home is the league list; the app already shows the
+            // league it was on, so opening it is enough.
+            break
         case .movies:
             if !sheetHasUnsavedInput { sheet = nil }
             if let selection = directory.selection {

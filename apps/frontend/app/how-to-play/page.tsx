@@ -6,7 +6,7 @@ import styles from '@/app/components/landing/landing.module.css'
 
 export const metadata: Metadata = {
   title: 'How to Play',
-  description: 'Learn how to play Fantasy Reel - drafting, scoring, pickups, trading, and more.',
+  description: 'How a Fantasy Reel season works: drafting upcoming movies, scoring from critic reviews, pickups, trades, and counterpicks.',
   alternates: { canonical: '/how-to-play' },
 }
 

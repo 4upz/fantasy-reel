@@ -118,11 +118,39 @@ enum DraftPreviewData {
         }
     }
 
+    /// Projected scores (Beta) for every title, for the projected variants.
+    static var projections: MovieProjectionsResponse {
+        let ranges: [ClosedRange<Double>] = [
+            74...82, 84...92, 76...84, 62...70, 59...67, 66...74, 38...57,
+            69...77, 45...68, 38...46, 54...62, 83...91, 75...83, 31...39,
+        ]
+        return ProjectionPreviewData.response(titles.indices.map { index in
+            ProjectionPreviewData.projection(
+                movie(index).tmdbID, range50: ranges[index],
+                lowConfidence: index == 8, insufficientHistory: index == 6
+            )
+        })
+    }
+
     // MARK: Rooms
 
     struct Room {
         let environment: AppEnvironment
         let selection: LeagueSelection
+    }
+
+    /// The live room's season and an empty board, in Alice's draft order.
+    private static func liveBoard() -> DraftSnapshot {
+        let league = league("Office Movie Club", year: 2027, status: .drafting)
+        return DraftSnapshot(league: league, participants: members(6, alicePosition: 4, leagueID: league.id), picks: [], counterpicks: [])
+    }
+
+    private static let liveRoomPicks = [0, 1, 2, 3, 12, 13, 6, 7]
+
+    /// Alice's pick in the live room (9th overall, The Legend of Zelda), as
+    /// the board shows it once saved.
+    static var liveRoomNextPick: DraftPickRecord? {
+        picks(liveRoomPicks + [5], in: liveBoard()).last
     }
 
     static func setupRoom() -> Room {
@@ -131,14 +159,18 @@ enum DraftPreviewData {
         return room(league, members: members)
     }
 
-    static func liveRoom() -> Room {
-        let league = league("Office Movie Club", year: 2027, status: .drafting)
-        let members = members(6, alicePosition: 4, leagueID: league.id)
-        let board = DraftSnapshot(league: league, participants: members, picks: [], counterpicks: [])
-        return room(league, members: members, picks: picks([0, 1, 2, 3, 12, 13, 6, 7], in: board))
+    /// - Parameter picksSaveAfter: when set, Alice's pick of The Legend of
+    ///   Zelda answers after this long and lands on the board, so a pick
+    ///   plays from start to finish.
+    static func liveRoom(projected: Bool = false, picksSaveAfter: Duration? = nil) -> Room {
+        let board = liveBoard()
+        return room(
+            board.league, members: board.participants, picks: picks(liveRoomPicks, in: board),
+            projected: projected, picksSaveAfter: picksSaveAfter
+        )
     }
 
-    static func counterpickRoom() -> Room {
+    static func counterpickRoom(projected: Bool = false) -> Room {
         let league = league("Popcorn Syndicate", year: 2026, status: .counterpicking, draftSlots: 2, counterpickSlots: 2)
         let members = members(4, alicePosition: 3, leagueID: league.id)
         let board = DraftSnapshot(league: league, participants: members, picks: [], counterpicks: [])
@@ -174,7 +206,7 @@ enum DraftPreviewData {
                     draftPickID: pick.id
                 )
             }
-        return room(league, members: members, picks: picks, counterpicks: counterpicks, options: options)
+        return room(league, members: members, picks: picks, counterpicks: counterpicks, options: options, projected: projected)
     }
 
     private static func room(
@@ -182,40 +214,123 @@ enum DraftPreviewData {
         members: [LeagueMember],
         picks: [DraftPickRecord] = [],
         counterpicks: [DraftCounterpick] = [],
-        options: [CounterpickOption] = []
+        options: [CounterpickOption] = [],
+        projected: Bool = false,
+        picksSaveAfter: Duration? = nil
     ) -> Room {
+        let draft = InMemoryDraftRepository(picks: picks, counterpicks: counterpicks, options: options)
         let environment = AppEnvironment.preview(
             leagues: InMemoryLeagueRepository(seasons: [league], members: members),
-            movies: InMemoryMovieRepository(catalog: catalog),
-            draft: InMemoryDraftRepository(picks: picks, counterpicks: counterpicks, options: options)
+            movies: InMemoryMovieRepository(catalog: catalog, projections: projected ? projections : .disabled),
+            draft: picksSaveAfter.map { PreviewPickingDraftRepository(base: draft, delay: $0, saves: liveRoomNextPick) } ?? draft
         )
         return Room(environment: environment, selection: LeagueSelection(userID: alice, season: league, seriesSeasons: [league]))
     }
 }
 
+/// The live room's draft repository for previews: Alice's pick answers after
+/// `delay` and then appears on the board, as the server would put it there.
+private actor PreviewPickingDraftRepository: DraftRepository {
+    let base: InMemoryDraftRepository
+    let delay: Duration
+    let saves: DraftPickRecord?
+    private var saved: DraftPickRecord?
+
+    init(base: InMemoryDraftRepository, delay: Duration, saves: DraftPickRecord?) {
+        self.base = base
+        self.delay = delay
+        self.saves = saves
+    }
+
+    func fetchPicks(_ leagueID: LeagueID) async throws(APIError) -> [DraftPickRecord] {
+        try await base.fetchPicks(leagueID) + [saved].compactMap { $0 }
+    }
+
+    func fetchCounterpicks(_ leagueID: LeagueID) async throws(APIError) -> [DraftCounterpick] {
+        try await base.fetchCounterpicks(leagueID)
+    }
+
+    func fetchCounterpickOptions(_ leagueID: LeagueID, teamID: TeamID) async throws(APIError) -> [CounterpickOption] {
+        try await base.fetchCounterpickOptions(leagueID, teamID: teamID)
+    }
+
+    func submit(_ attempt: DraftAttempt) async throws(APIError) -> DraftSubmissionResult {
+        try? await Task.sleep(for: delay)
+        let result = try await base.submit(attempt)
+        if let saves, attempt.selection == .movie(saves.movie?.tmdbID ?? TMDbID(rawValue: 0)) { saved = saves }
+        return result
+    }
+
+    func startDraft(_ leagueID: LeagueID) async throws(APIError) { try await base.startDraft(leagueID) }
+    func startCounterpickRound(_ leagueID: LeagueID) async throws(APIError) { try await base.startCounterpickRound(leagueID) }
+    func skipCounterpickRound(_ leagueID: LeagueID, endRemaining: Bool) async throws(APIError) {
+        try await base.skipCounterpickRound(leagueID, endRemaining: endRemaining)
+    }
+}
+
 /// A draft room screen inside the league tab bar and top bar, as the app shows it.
+private struct PreviewEnvironment: ViewModifier {
+    let room: DraftPreviewData.Room
+    let router: ShellRouter
+    let inbox: InboxStore
+    let wishlist: WishlistStore
+    let projections: ProjectionStore?
+
+    func body(content: Content) -> some View {
+        content
+            .environment(room.environment)
+            .environment(router)
+            .environment(inbox)
+            .environment(wishlist)
+            .environment(\.leagueSelection, room.selection)
+            .environment(\.projectionStore, projections)
+    }
+}
+
 struct DraftPreviewScreen: View {
     enum Variant {
         case setup, live, picker, counterpick, offline
+        /// The live room mid-pick: the slot says "Saving your pick…".
+        case saving
+        /// Alice's pick has landed; the gold ring stays for the screenshot.
+        case landed
+        /// Plays Alice's pick a few seconds after opening, for a recording.
+        case autoPick
     }
 
     let variant: Variant
 
     @State private var room: DraftPreviewData.Room
+    /// Projected scores (Beta) for the projected variants; nil otherwise.
+    @State private var projections: ProjectionStore? = nil
     @State private var router = ShellRouter()
     @State private var inbox: InboxStore
     @State private var wishlist: WishlistStore
     @State private var model: DraftRoomModel?
     @State private var tab = 1
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(_ variant: Variant) {
+    /// Plays the pick as Reduce Motion does whatever the system setting
+    /// (`accessibilityReduceMotion` can't be set from a scene).
+    private let forcesReduceMotion: Bool
+
+    init(_ variant: Variant, projected: Bool = false, reduceMotion: Bool = false) {
         self.variant = variant
+        self.forcesReduceMotion = reduceMotion
         let room: DraftPreviewData.Room = switch variant {
         case .setup: DraftPreviewData.setupRoom()
-        case .live, .picker, .offline: DraftPreviewData.liveRoom()
-        case .counterpick: DraftPreviewData.counterpickRoom()
+        case .offline: DraftPreviewData.liveRoom(projected: projected)
+        // Holds the slot at "Saving your pick…" for the screenshot.
+        case .saving: DraftPreviewData.liveRoom(projected: projected, picksSaveAfter: .seconds(3600))
+        case .live, .picker, .landed, .autoPick: DraftPreviewData.liveRoom(projected: projected, picksSaveAfter: .milliseconds(900))
+        case .counterpick: DraftPreviewData.counterpickRoom(projected: projected)
         }
         _room = State(initialValue: room)
+        if projected {
+            let store = ProjectionStore(leagueID: room.selection.season.id, seasonIsLive: true, repository: room.environment.movies)
+            store.learn(DraftPreviewData.titles.indices.map { (DraftPreviewData.movie($0).id, DraftPreviewData.movie($0).tmdbID) })
+            _projections = State(initialValue: store)
+        }
         _inbox = State(initialValue: InboxStore(userID: DraftPreviewData.alice, repository: InMemoryNotificationRepository()))
         _wishlist = State(initialValue: WishlistStore(userID: DraftPreviewData.alice, repository: room.environment.wishlists))
     }
@@ -242,11 +357,13 @@ struct DraftPreviewScreen: View {
                 Color.frBackground
             }
         }
-        .environment(room.environment)
-        .environment(router)
-        .environment(inbox)
-        .environment(wishlist)
-        .environment(\.leagueSelection, room.selection)
+        .modifier(environment)
+        // The picker sheet, as SignedInRootView presents it.
+        .sheet(item: $router.sheet) { sheet in
+            if case .draftMoviePicker(let handle) = sheet {
+                DraftMoviePickerSheet(room: handle.model).modifier(environment)
+            }
+        }
         .task {
             let environment = room.environment
             let model = DraftRoomModel(
@@ -254,12 +371,31 @@ struct DraftPreviewScreen: View {
                 leagues: environment.leagues,
                 lifecycle: environment.leagueLifecycle,
                 draft: environment.draft,
-                changeFeed: nil
+                changeFeed: nil,
+                picker: DraftMoviePickerModel(movies: environment.movies, wishlist: wishlist, seasonYear: room.selection.season.seasonYear)
             )
             await model.refresh()
             if variant == .offline { await simulateLostConnection(model) }
             self.model = model
+            await playPick(model)
         }
+    }
+
+    private var environment: PreviewEnvironment {
+        PreviewEnvironment(room: room, router: router, inbox: inbox, wishlist: wishlist, projections: projections)
+    }
+
+    /// `.saving`, `.landed` and `.autoPick` make Alice's pick themselves;
+    /// in the others a pick tapped in the picker plays the same way.
+    private func playPick(_ model: DraftRoomModel) async {
+        guard [.saving, .landed, .autoPick].contains(variant),
+              let movie = DraftPreviewData.liveRoomNextPick?.movie
+        else { return }
+        if variant == .landed { model.pickMoment.ringDuration = .seconds(3600) }
+        // Let the picker's first page load and the screen settle first.
+        try? await Task.sleep(for: variant == .autoPick ? .seconds(3) : .seconds(1.5))
+        let result = MovieSearchResult(tmdbID: movie.tmdbID, title: movie.title, posterURL: movie.posterURL)
+        await model.draftWithMoment(result, fromSheet: false, reduceMotion: forcesReduceMotion || reduceMotion)
     }
 
     /// V2DraftOffline: a pick whose response was lost, then the connection drops.
@@ -278,4 +414,8 @@ struct DraftPreviewScreen: View {
 #Preview("Picker") { DraftPreviewScreen(.picker) }
 #Preview("Counterpick") { DraftPreviewScreen(.counterpick) }
 #Preview("Offline") { DraftPreviewScreen(.offline) }
+#Preview("Saving a pick") { DraftPreviewScreen(.saving) }
+#Preview("Pick landed") { DraftPreviewScreen(.landed) }
+#Preview("Picker, projected") { DraftPreviewScreen(.picker, projected: true) }
+#Preview("Counterpick, projected") { DraftPreviewScreen(.counterpick, projected: true) }
 #endif
