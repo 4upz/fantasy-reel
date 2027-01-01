@@ -32,7 +32,8 @@ cd "$PROJECT_ROOT"
 # Ask the CLI that started the stack: versions print different service role keys,
 # and cron functions accept only the running one (docs/CLOUD-SESSIONS.md).
 SUPABASE="npx supabase"
-[ "$CLAUDE_CODE_REMOTE" = "true" ] && command -v supabase > /dev/null && SUPABASE=supabase
+# By full path: under `npm run`, a bare `supabase` is the lockfile's.
+[ "$CLAUDE_CODE_REMOTE" = "true" ] && [ -x /usr/local/bin/supabase ] && SUPABASE=/usr/local/bin/supabase
 
 # Check if Supabase is running
 echo -e "${YELLOW}Checking Supabase status...${NC}"
