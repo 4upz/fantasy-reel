@@ -1,12 +1,13 @@
 'use client'
 
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { Clapperboard, Link2 } from 'lucide-react'
 import { callEdgeFunction } from '@/utils/supabase/functions'
 import { useAsyncAction } from '@/hooks/useAsyncAction'
 import { trackEvent } from '@/utils/analytics'
+import { normalizeJoinCode } from '@/utils/joinCode'
 
 interface Props {
   token?: string
@@ -29,14 +30,19 @@ interface JoinResponse {
   }
 }
 
-// Regex for valid join code format (6 chars, uppercase alphanumeric excluding ambiguous)
-const JOIN_CODE_REGEX = /^[A-HJ-KM-NP-Z2-9]{6}$/i
+// Valid join code format: uppercase alphanumeric excluding ambiguous characters.
+// New codes are 8 characters; leagues may still hold 6-character codes from before.
+const JOIN_CODE_REGEX = /^(?:[A-HJ-KM-NP-Z2-9]{6}|[A-HJ-KM-NP-Z2-9]{8})$/i
+
+const INVALID_CODE_MESSAGE =
+  'Invalid code format. Codes are 6 or 8 characters, letters and numbers, without I, L, O, 0 or 1.'
 
 export default function JoinLeagueClient({ token, code, userDisplayName }: Props) {
   const router = useRouter()
   const [teamName, setTeamName] = useState('')
-  const [manualCode, setManualCode] = useState(code?.toUpperCase() || '')
+  const [manualCode, setManualCode] = useState(normalizeJoinCode(code ?? ''))
   const [joinError, setJoinError] = useState<string | null>(null)
+  const codeInputRef = useRef<HTMLInputElement>(null)
 
   // Determine the mode based on what was provided
   const hasToken = !!token
@@ -52,7 +58,7 @@ export default function JoinLeagueClient({ token, code, userDisplayName }: Props
       if (hasToken) {
         body.invitation_token = token
       } else if (manualCode) {
-        body.join_code = manualCode.toUpperCase()
+        body.join_code = manualCode
       }
 
       const { data, error } = await callEdgeFunction<JoinResponse>('join-league', {
@@ -82,25 +88,21 @@ export default function JoinLeagueClient({ token, code, userDisplayName }: Props
 
     if (isManualEntry && !manualCode.trim()) {
       setJoinError('Please enter a join code')
+      codeInputRef.current?.focus()
       return
     }
 
     if (isManualEntry && !JOIN_CODE_REGEX.test(manualCode.trim())) {
-      setJoinError('Invalid code format. Codes are 6 characters (letters and numbers).')
+      setJoinError(INVALID_CODE_MESSAGE)
+      codeInputRef.current?.focus()
       return
     }
 
     handleJoin()
   }
 
-  // Format the code input (uppercase, remove invalid chars)
   const handleCodeChange = (value: string) => {
-    // Convert to uppercase, remove spaces and invalid characters
-    const cleaned = value
-      .toUpperCase()
-      .replace(/[^A-HJ-KM-NP-Z2-9]/g, '')
-      .slice(0, 6)
-    setManualCode(cleaned)
+    setManualCode(normalizeJoinCode(value))
     setJoinError(null)
   }
 
@@ -116,8 +118,8 @@ export default function JoinLeagueClient({ token, code, userDisplayName }: Props
               </div>
             </div>
             <h1 className="type-page text-foreground">Join a league</h1>
-            <p className="text-foreground-secondary mt-2">
-              Enter the 6-character code shared by your league commissioner
+            <p id="join-code-hint" className="text-foreground-secondary mt-2">
+              Enter the code shared by your league commissioner
             </p>
             {userDisplayName && (
               <p className="type-body-sm text-foreground-secondary mt-1">Joining as {userDisplayName}</p>
@@ -134,6 +136,7 @@ export default function JoinLeagueClient({ token, code, userDisplayName }: Props
                 Join code
               </label>
               <input
+                ref={codeInputRef}
                 type="text"
                 id="joinCode"
                 value={manualCode}
@@ -142,7 +145,8 @@ export default function JoinLeagueClient({ token, code, userDisplayName }: Props
                 autoComplete="off"
                 autoCapitalize="characters"
                 spellCheck={false}
-                aria-describedby={joinError ? 'join-error' : undefined}
+                aria-invalid={joinError ? true : undefined}
+                aria-describedby={joinError ? 'join-code-hint join-error' : 'join-code-hint'}
                 className="input text-center font-mono text-2xl font-bold tracking-[0.3em] uppercase placeholder:text-foreground-muted/50 placeholder:tracking-[0.3em]"
               />
             </div>
@@ -162,9 +166,10 @@ export default function JoinLeagueClient({ token, code, userDisplayName }: Props
                 value={teamName}
                 onChange={(e) => setTeamName(e.target.value)}
                 placeholder="My Production Company"
+                aria-describedby="team-name-hint"
                 className="input"
               />
-              <p className="type-meta text-foreground-secondary mt-1">
+              <p id="team-name-hint" className="type-meta text-foreground-secondary mt-1">
                 Leave blank to use a default name based on your username
               </p>
             </div>
@@ -178,7 +183,7 @@ export default function JoinLeagueClient({ token, code, userDisplayName }: Props
 
             <button
               type="submit"
-              disabled={isLoading || manualCode.length !== 6}
+              disabled={isLoading}
               className="btn btn-primary w-full py-3 text-lg"
               data-testid="join-league-button"
             >
@@ -218,9 +223,11 @@ export default function JoinLeagueClient({ token, code, userDisplayName }: Props
         {hasCode && (
           <div className="mb-6 text-center">
             <p className="type-meta text-foreground-secondary mb-1">Joining with code</p>
-            <div className="font-mono text-xl font-bold tracking-[0.3em] text-gold">
-              {code?.toUpperCase()}
+            {/* Spelled out for screen readers, which read "ABC123" as a word and a number */}
+            <div aria-hidden="true" className="font-mono text-xl font-bold tracking-[0.3em] text-gold">
+              {manualCode}
             </div>
+            <span className="sr-only">{manualCode.split('').join(' ')}</span>
           </div>
         )}
 
@@ -239,9 +246,10 @@ export default function JoinLeagueClient({ token, code, userDisplayName }: Props
               value={teamName}
               onChange={(e) => setTeamName(e.target.value)}
               placeholder="My Production Company"
+              aria-describedby="team-name-token-hint"
               className="input"
             />
-            <p className="type-meta text-foreground-secondary mt-1">
+            <p id="team-name-token-hint" className="type-meta text-foreground-secondary mt-1">
               Leave blank to use a default name based on your username
             </p>
           </div>

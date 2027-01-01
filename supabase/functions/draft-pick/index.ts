@@ -3,6 +3,7 @@ import {
   isAuthError, isValidUUID, createServiceClient, internalErrorResponse,
 } from '../_shared/utils.ts'
 import { createLogger, serializeError } from '../_shared/logger.ts'
+import { startAutoDraft } from '../_shared/auto-draft.ts'
 import { DraftMovieMetadataError, resolveDraftMovieMetadata } from '../_shared/draft-movie-metadata.ts'
 import { DraftSubmissionError, readDraftBody, findDraftReplay, parseDraftAttempt, throwDraftRpcError } from '../_shared/draft-submissions.ts'
 
@@ -89,6 +90,7 @@ Deno.serve(async (req) => {
       p_expected_pick: expectedPick, p_request_id: attempt.requestId,
     })
     throwDraftRpcError(error)
+    startAutoDraft(service, league_id)
     return jsonResponse(data, 201)
   } catch (error) {
     if (error instanceof DraftMovieMetadataError || error instanceof DraftSubmissionError) {

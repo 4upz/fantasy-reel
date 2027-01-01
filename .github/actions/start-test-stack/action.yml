@@ -1,0 +1,83 @@
+name: Start test stack
+description: Install dependencies and start a fresh, health-checked local Supabase. Run after checkout.
+
+outputs:
+  service-role-key:
+    description: Service role key of the local stack (masked in logs)
+    value: ${{ steps.supabase-keys.outputs.service-role-key }}
+
+runs:
+  using: composite
+  steps:
+    - name: Setup Node.js
+      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      with:
+        # Node 26.7.0 corrupts Playwright 1.58.1 trace finalization locally.
+        # Pin the verified runner; do not disable traces to hide that failure.
+        node-version: '24.21.0'
+        cache: 'npm'
+
+    - name: Install dependencies
+      shell: bash
+      run: npm ci
+
+    - name: Setup Supabase CLI
+      uses: supabase/setup-cli@b60b5899c73b63a2d2d651b1e90db8d4c9392f51 # v1
+      with:
+        # Pinned so upstream CLI behavior changes are deliberate diffs, not
+        # silent breakage (version: latest broke CI when the CLI flipped
+        # [api].auto_expose_new_tables — see supabase/cli#5524). Bump on purpose.
+        version: 2.111.0
+
+    - name: Setup Deno
+      uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2
+      with:
+        deno-version: '2.6.4'
+
+    - name: Prepare isolated verification environment
+      shell: bash
+      run: |
+        mkdir -p verification
+        git rev-parse HEAD > verification/commit.txt
+        node --version
+        deno --version
+        supabase --version
+        # `start` applies all migrations to an empty runner database. Disable
+        # only optional development seeds; there is no existing DB to reset.
+        python3 - <<'PY'
+        from pathlib import Path
+        path = Path('supabase/config.toml')
+        config = path.read_text()
+        section, tail = config.split('[db.seed]', 1)
+        seed, rest = tail.split('[realtime]', 1)
+        assert 'enabled = true' in seed
+        path.write_text(section + '[db.seed]' + seed.replace('enabled = true', 'enabled = false', 1) + '[realtime]' + rest)
+        PY
+        # Cache-only movie handlers still require a nonempty provider key.
+        # This inert value cannot authorize live TMDb calls. No production
+        # provider, Discord, email, or monitoring secrets enter this runner.
+        echo 'TMDB_API_KEY=ci-cache-only-placeholder' > supabase/functions/.env
+
+    - name: Start Supabase
+      shell: bash
+      # Stop on an unhealthy start; do not reset or repeatedly retry it.
+      # Pulling images is most of the start time, so skip the dashboard and
+      # log-pipeline services: no test talks to them.
+      run: supabase start --exclude studio,postgres-meta,logflare,vector
+
+    - name: Get Supabase keys and set environment
+      id: supabase-keys
+      shell: bash
+      run: |
+        echo "NEXT_PUBLIC_SUPABASE_URL=$(supabase status --output json | jq -r '.API_URL')" >> $GITHUB_ENV
+        echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$(supabase status --output json | jq -r '.ANON_KEY')" >> $GITHUB_ENV
+        SERVICE_KEY=$(supabase status --output json | jq -r '.SERVICE_ROLE_KEY')
+        echo "::add-mask::$SERVICE_KEY"
+        echo "service-role-key=$SERVICE_KEY" >> $GITHUB_OUTPUT
+
+    - name: Verify stack health and HTTP contracts
+      shell: bash
+      # Composite steps can't set timeout-minutes; keep the 3 minute bound.
+      run: timeout 180 node scripts/check-draft-stack.cjs
+      env:
+        SUPABASE_SERVICE_ROLE_KEY: ${{ steps.supabase-keys.outputs.service-role-key }}

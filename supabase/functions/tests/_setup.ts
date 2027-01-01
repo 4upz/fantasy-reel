@@ -6,8 +6,7 @@
  */
 
 import { createClient, SupabaseClient, FunctionsHttpError } from '@supabase/supabase-js'
-import { buildCacheKey } from '../_shared/tmdb-cache.ts'
-import type { MovieDetailsResponse } from '../_shared/movie-details.ts'
+import { movieDetailsCacheKey, type MovieDetailsResponse } from '../_shared/movie-details.ts'
 
 // Test user credentials - created on first run
 export const TEST_USER = {
@@ -96,6 +95,22 @@ export async function getThirdAuthenticatedClient(): Promise<SupabaseClient> {
 export async function resetInviteRateLimits(): Promise<void> {
   const { error } = await getServiceClient().from('rate_limit_counters').delete().like('bucket', 'invite_email:%')
   if (error) throw new Error(`Failed to reset invite rate limits: ${error.message}`)
+}
+
+/** Clears join-code attempt counters so tests can try codes freely. */
+export async function resetJoinCodeRateLimits(): Promise<void> {
+  const { error } = await getServiceClient().from('rate_limit_counters').delete().like('bucket', 'join_code:%')
+  if (error) throw new Error(`Failed to reset join code rate limits: ${error.message}`)
+}
+
+/**
+ * Clear the per-user Edge Function throttles (`throttleUser` in
+ * _shared/rate-limit.ts). The suite reuses a few test users for far more
+ * bids, trades and searches than a person makes in an hour.
+ */
+export async function resetUserRateLimits(): Promise<void> {
+  const { error } = await getServiceClient().from('rate_limit_counters').delete().like('bucket', 'user:%')
+  if (error) throw new Error(`Failed to reset user rate limits: ${error.message}`)
 }
 
 /**
@@ -465,7 +480,7 @@ export async function seedTmdbFromBidMovieData(fixtures: readonly BidMovieFixtur
   const byKey = new Map<string, BidMovieFixture & { movie_data: NonNullable<BidMovieFixture['movie_data']> }>()
   for (const fixture of fixtures) {
     if (!fixture.movie_data?.title) continue
-    byKey.set(buildCacheKey('movie_details', { tmdb_id: fixture.tmdb_id }), { ...fixture, movie_data: fixture.movie_data })
+    byKey.set(movieDetailsCacheKey(fixture.tmdb_id), { ...fixture, movie_data: fixture.movie_data })
   }
   if (byKey.size === 0) return
 
@@ -588,7 +603,7 @@ export async function cleanupDraftMovieCache(service: SupabaseClient, tmdbIds: r
   const errors: unknown[] = []
   for (let offset = 0; offset < tmdbIds.length; offset += batchSize) {
     const keys = tmdbIds.slice(offset, offset + batchSize)
-      .map(tmdb_id => buildCacheKey('movie_details', { tmdb_id }))
+      .map(tmdb_id => movieDetailsCacheKey(tmdb_id))
     try {
       const { error } = await service.from('tmdb_cache').delete().in('cache_key', keys)
       if (error) errors.push(new Error(error.message, { cause: error }))
@@ -637,7 +652,7 @@ export class TestDataFactory {
       ...overrides, tmdb_id: tmdbId,
     }
     const { error } = await getServiceClient().from('tmdb_cache').upsert({
-      cache_key: buildCacheKey('movie_details', { tmdb_id: tmdbId }), payload,
+      cache_key: movieDetailsCacheKey(tmdbId), payload,
       fetched_at: now.toISOString(), expires_at: new Date(now.getTime() + 3600_000).toISOString(),
     })
     if (error) throw new Error(`Failed to seed draft movie metadata: ${error.message}`)
@@ -1300,6 +1315,7 @@ export async function createTestFactory(): Promise<{
   factory: TestDataFactory
 }> {
   await resetInviteRateLimits()
+  await resetUserRateLimits()
   const client = await getAuthenticatedClient()
   const secondClient = await getSecondAuthenticatedClient()
   const factory = new TestDataFactory(client, secondClient)

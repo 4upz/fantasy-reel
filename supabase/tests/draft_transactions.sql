@@ -25,7 +25,7 @@ SELECT pg_temp.draft_id(n), 1987600000 + n, 'Atomic draft movie ' || n,
   CASE WHEN n = 101 THEN 0 ELSE NULL END
 FROM generate_series(101, 108) n;
 INSERT INTO discord_channels(id, league_id, guild_id, channel_id, webhook_id, webhook_url)
-VALUES(pg_temp.draft_id(500), pg_temp.draft_id(10), 'draft-test', 'draft-test-channel', 'draft-test', 'https://example.invalid/inert');
+VALUES(pg_temp.draft_id(500), pg_temp.draft_id(10), 'draft-test', 'draft-test-channel', 'draft-test', 'https://discord.com/api/webhooks/0/inert');
 
 SELECT set_config('request.jwt.claim.sub', pg_temp.draft_id(1)::TEXT, true);
 SET LOCAL ROLE authenticated;
@@ -106,6 +106,12 @@ SELECT is((SELECT count(*) FROM draft_notification_outbox WHERE league_id = pg_t
 
 SELECT lives_ok($$SELECT commit_draft_pick(pg_temp.draft_id(20), pg_temp.draft_id(1), pg_temp.draft_id(101), 1, pg_temp.draft_id(211))$$, 'counterpick league first draft selection');
 SELECT is(commit_draft_pick(pg_temp.draft_id(20), pg_temp.draft_id(2), pg_temp.draft_id(102), 2, pg_temp.draft_id(212))->'league'->>'status', 'drafting', 'configured counterpicks await explicit owner action');
+-- Connected after the picks, so these channels hold only counterpick-round events.
+RESET ROLE;
+INSERT INTO discord_channels(id, league_id, guild_id, channel_id, webhook_id, webhook_url) VALUES
+  (pg_temp.draft_id(501), pg_temp.draft_id(20), 'draft-test', 'counterpick-test-channel', 'draft-test', 'https://discord.com/api/webhooks/0/inert'),
+  (pg_temp.draft_id(502), pg_temp.draft_id(30), 'draft-test', 'ended-counterpick-test-channel', 'draft-test', 'https://discord.com/api/webhooks/0/inert');
+SET LOCAL ROLE service_role;
 SELECT throws_ok($$SELECT transition_draft_phase(pg_temp.draft_id(20), pg_temp.draft_id(2), 'start_counterpicks')$$, 'PT403', NULL, 'nonowner cannot start counterpicks');
 SELECT is(transition_draft_phase(pg_temp.draft_id(20), pg_temp.draft_id(1), 'start_counterpicks')->'first_pick'->>'user_id', pg_temp.draft_id(2)::TEXT, 'counterpicks begin in reverse order');
 SELECT is(transition_draft_phase(pg_temp.draft_id(20), pg_temp.draft_id(1), 'start_counterpicks')->'league'->>'status', 'counterpicking', 'owner start can replay');
@@ -126,6 +132,18 @@ SELECT is((SELECT status::TEXT FROM leagues WHERE id = pg_temp.draft_id(30)), 'c
 SELECT throws_ok($$SELECT transition_draft_phase(pg_temp.draft_id(30), pg_temp.draft_id(2), 'end_counterpicks')$$, 'PT403', NULL, 'only owner can explicitly end remaining counterpicks');
 SELECT is(transition_draft_phase(pg_temp.draft_id(30), pg_temp.draft_id(1), 'end_counterpicks')->>'round_complete', 'true', 'owner can end remaining counterpicks');
 SELECT is((SELECT count(*) FROM counterpicks WHERE league_id = pg_temp.draft_id(30)), 2::BIGINT, 'explicit ending retains existing counterpicks');
+
+-- Replayed starts and counterpicks above must not add rows here.
+SELECT results_eq(
+  $$SELECT kind, payload->>'next_team_id' FROM draft_notification_outbox WHERE league_id = pg_temp.draft_id(20) ORDER BY sequence$$,
+  $$VALUES ('counterpicks_started', pg_temp.draft_id(1022)::TEXT), ('counterpick', pg_temp.draft_id(1021)::TEXT),
+    ('counterpick', NULL), ('league_activated', NULL)$$,
+  'counterpick round queues its opening, each selection with the next team, then activation');
+SELECT is((SELECT count(*) FROM draft_notification_outbox o JOIN counterpicks c ON c.id = (o.payload->>'counterpick_id')::UUID
+  WHERE o.league_id = pg_temp.draft_id(20)), 2::BIGINT, 'counterpick notifications name the committed counterpicks');
+SELECT is((SELECT string_agg(kind, ',' ORDER BY sequence) FROM draft_notification_outbox WHERE league_id = pg_temp.draft_id(30)),
+  'draft_pick,draft_pick,draft_pick,counterpicks_started,counterpick,counterpick,league_activated', 'ending the round early queues activation after the counterpicks made');
+DELETE FROM draft_notification_outbox WHERE league_id IN (pg_temp.draft_id(20), pg_temp.draft_id(30));
 
 -- Claim one oldest item per channel. A delayed retry also blocks later events.
 RESET ROLE;

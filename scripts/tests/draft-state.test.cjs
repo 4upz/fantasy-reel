@@ -53,6 +53,7 @@ vm.runInNewContext(compiled, {
   require(name) {
     if (name === 'react') return react
     if (name.endsWith('/client')) return { createClient: () => supabase }
+    if (name.endsWith('/autoDraft')) return { AUTO_DRAFT_COLUMNS: 'team_id, enabled, set_by' }
     if (name.endsWith('/realtimeDiagnostics')) return { realtimeErrorText: error => error?.message }
     if (name.endsWith('/sentry')) return { addBreadcrumb() {}, captureMessage() {} }
     if (name.endsWith('/analytics')) return { trackEvent() {} }
@@ -65,11 +66,11 @@ vm.runInNewContext(compiled, {
   queueMicrotask, AbortController, Promise, performance: { now: () => clockMs }, crypto: require("node:crypto").webcrypto,
   window: target, document: { ...target, visibilityState: 'visible' }, navigator: { onLine: true },
 })
-const state = moduleStub.exports.useDraftState({ league: { id: 'league', generation: 0 }, participants: [], draftPicks: [], counterpicks: [] })
+const state = moduleStub.exports.useDraftState({ league: { id: 'league', generation: 0 }, participants: [], draftPicks: [], counterpicks: [], autoDraft: [] })
 const cleanup = effect()
 const flush = async () => { for (let i = 0; i < 12; i++) await Promise.resolve() }
 function resolvePass(generation) {
-  assert.equal(requests.length, 4)
+  assert.equal(requests.length, 5)
   for (const request of requests.splice(0)) request.resolve({ data: request.table === 'leagues' ? { id: 'league', generation } : [], error: null })
 }
 
@@ -91,7 +92,7 @@ async function main() {
   resolvePass(3)
   await boundary
   await flush()
-  assert.equal(requests.length, 4, 'refresh during worker completion starts another read')
+  assert.equal(requests.length, 5, 'refresh during worker completion starts another read')
   resolvePass(4)
   assert.equal(await followup, true)
 
@@ -110,6 +111,21 @@ async function main() {
   resolvePass(5)
   assert.equal(await recovered, true)
   assert.equal(states[1], null)
+
+  // Auto-draft tags are an extra: a failed read keeps the last known ones and
+  // the draft itself stays up to date.
+  {
+    const pass = state.refresh()
+    await flush()
+    for (const request of requests.splice(0)) {
+      request.resolve(request.table === 'team_auto_draft'
+        ? { data: null, error: { message: 'relation does not exist' } }
+        : { data: request.table === 'leagues' ? { id: 'league', generation: 5 } : [], error: null })
+    }
+    assert.equal(await pass, true)
+    assert.equal(states[1], null)
+    assert.deepEqual([...states[0].autoDraft], [])
+  }
 
   // Routine polling must not discard a healthy response simply because it
   // takes longer than the polling interval to arrive.

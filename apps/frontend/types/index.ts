@@ -55,9 +55,6 @@ export interface League {
   double_points_over_90: boolean
   // Draft order customization
   custom_draft_order: boolean
-  // Shareable join link
-  join_code: string | null
-  join_token: string | null
   // Season identity. A league row is one season of a series; `league_series`
   // carries the identity that survives across them.
   series_id: string
@@ -179,6 +176,45 @@ export interface DraftPick {
   created_at: string
   dropped_at: string | null
   counterpicked_by_team_id: string | null
+  /** The auto-draft bot made this pick. */
+  auto_drafted?: boolean
+}
+
+// ============================================================================
+// Auto-draft
+// ============================================================================
+
+export type AutoDraftMode = 'wishlist' | 'projected' | 'popular'
+
+/** What league-mates may read of a `team_auto_draft` row. The mode is never among it. */
+export interface AutoDraftSwitch {
+  team_id: string
+  enabled: boolean
+  set_by: string | null
+}
+
+/** A movie auto-draft would take, and why. Mirrors get-auto-draft's `next_picks`. */
+export interface AutoDraftPick {
+  tmdb_id: number
+  title: string
+  poster_url: string | null
+  release_date: string | null
+  reason:
+    | { type: 'ranked'; rank: number }
+    | { type: 'projected' | 'scored'; points: number }
+    | { type: 'wishlist' | 'popular' | 'unpopular' }
+}
+
+/** get-auto-draft's answer for a league that has auto-draft: the caller's own settings. */
+export interface AutoDraftSettings {
+  available: true
+  team_id: string
+  enabled: boolean
+  set_by_commissioner: boolean
+  mode: AutoDraftMode
+  modes: AutoDraftMode[]
+  /** Null when the movies could not be looked up. */
+  next_picks: AutoDraftPick[] | null
 }
 
 // ============================================================================
@@ -483,6 +519,49 @@ export interface FranchiseHistory {
   last_rt: number | null
 }
 
+/** One factor's push on a projection, in Tomatometer points from the genre baseline. */
+export interface ProjectionContribution {
+  factor: string
+  label: string
+  delta_rt: number
+}
+
+/**
+ * A movie's projected Tomatometer (Beta), as `get-movie-projections` returns
+ * it. Only ever reached through that function, which applies the league's
+ * feature gate; a released and scored movie never has one.
+ */
+export interface MovieProjection {
+  tmdb_id: number
+  /** Point estimate, 0-100. */
+  projected_rt: number
+  /** The middle 50% of likely outcomes, calibrated. */
+  range50: [number, number]
+  range80: [number, number]
+  /** range50 is wider than 15 points: show the point estimate, tagged. */
+  low_confidence: boolean
+  /** Too little history to say anything: show no number at all. */
+  insufficient_history: boolean
+  p_rotten: number
+  p_fresh: number
+  p_90: number
+  /** Already under this league's 90+ points rule. A counterpick scores its negation. */
+  expected_points: number
+  /** The genre baseline the contributions stack on. */
+  baseline_rt: number
+  contributions: ProjectionContribution[]
+  coverage: number
+  /** Predecessors are still being collected, so the estimate may move. */
+  partial: boolean
+  includes_early_reviews: boolean
+  early_rt: { score: number; reviews: number } | null
+  computed_at: string
+}
+
+export type GetMovieProjectionsResponse =
+  | { enabled: false }
+  | { enabled: true; model_version: number; projections: Record<string, MovieProjection | null> }
+
 export interface TMDbCastMember {
   id: number
   name: string
@@ -620,6 +699,11 @@ export type NotificationType =
   | 'trade_vetoed'
   | 'season_completed'
   | 'season_started'
+  | 'league_ownership_transferred'
+  | 'draft_turn'
+  | 'movie_scored'
+  | 'movie_released'
+  | 'league_movie_scored'
 
 export interface Notification {
   id: string
@@ -911,6 +995,8 @@ export interface Counterpick {
   fantasy_points: number | null
   created_at: string
   updated_at: string
+  /** The auto-draft bot made this counterpick. */
+  auto_drafted?: boolean
 }
 
 export interface CounterpickOption {

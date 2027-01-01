@@ -4,6 +4,7 @@ import { createBaseEmbed, DISCORD_COLORS, leagueUrl } from '../utils/embeds.js'
 import { requireLinkedLeague } from '../utils/channel-league.js'
 import { browseMovies } from '../utils/functions-client.js'
 import { truncate } from '../utils/format.js'
+import { fetchProjections, formatProjection, PROJECTION_FOOTNOTE } from '../utils/projections.js'
 import type { Command } from './index.js'
 
 const TOP_N = 10
@@ -82,12 +83,17 @@ export const topAvailable: Command = {
       return
     }
 
+    const projections = await fetchProjections(leagueId, available.map((m) => m.tmdb_id))
+
     const lines = available.map((movie, index) => {
       const title = truncate(movie.title, 40)
       const date = movie.release_date
         ? new Date(movie.release_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
         : 'TBD'
-      return `${index + 1}. **${title}** -- ${date}`
+      const projection = projections.get(movie.tmdb_id)
+      return projection
+        ? `${index + 1}. **${title}** -- ${date} · ${formatProjection(projection)}`
+        : `${index + 1}. **${title}** -- ${date}`
     })
 
     const embed = createBaseEmbed(leagueName, leagueId)
@@ -96,6 +102,7 @@ export const topAvailable: Command = {
       .setColor(DISCORD_COLORS.gold)
       .setURL(leagueUrl(leagueId, '/bidding'))
       .setThumbnail(available[0].poster_url)
+    if (projections.size > 0) embed.setFooter({ text: PROJECTION_FOOTNOTE })
 
     await interaction.editReply({ embeds: [embed] })
   },

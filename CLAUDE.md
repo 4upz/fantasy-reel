@@ -191,6 +191,18 @@ npm run build
 - When deploying Edge Functions, verify: function is deployed, config.toml has the entry, and all migrations are applied.
 - Environment variables: use NEXT_PUBLIC_SITE_URL for client-side, SITE_URL for server-side. Clarify with user before introducing new env vars like APP_URL.
 
+## Feature Flags
+
+Operator switches live in the `feature_flags` table (`key`, `enabled`, `config` JSONB, `description`). **Edit them in Supabase Studio → Table Editor → `feature_flags`** — toggle `enabled`, edit `config` inline. No deploy; Edge Functions memoize reads for 60 s (`getFlag` in `_shared/feature-flags.ts`). The table is **service-role only**: the frontend never reads flags, so anything user-visible must be gated inside an Edge Function. Pass a real `SupabaseClient` through `asFlagClient(client)` (same module) — it exists to sidestep a TS2589 error and is the only sanctioned cast. A missing row or read error is `disabled`. Series-scoped flags use `flagAllowsSeries(flag, seriesId)`: on only when `enabled` and `config.series_ids` is absent or lists the league's `leagues.series_id` (series, not league, so the gate survives season rollover; a malformed list fails closed). Current flags:
+
+| Key | Gates | Config |
+|---|---|---|
+| `projections_ingestion` | `ingest-film-corpus` spending MDBList quota (the `mdblist:projections` budget slice) — **off by default; enable in Studio after the first supervised run**, the cron is a no-op while off. Also gates `fit-projection-model` (no quota, but nothing to fit until the corpus fills) | `mdblist_daily_budget` (460), `per_run_cap` (160) |
+| `projections_display` | Projected scores (Beta), served only through `get-movie-projections` — off until the backtest ship gate passes | `series_ids` (allowlisted series; League of Culture at launch) |
+| `auto_draft` | Auto-draft: the bot, its switches and wishlist ranking. **Off by default.** Turning it off mid-draft stops the bot within about a minute and hides every control; saved switches and rankings stay, so turning it back on resumes them. Players with a switch on in an open draft are notified both times | `series_ids` (optional allowlist) |
+
+Every new flag gets a `description` row that tells the operator what turning it off does.
+
 ---
 
 ## Observability Conventions
@@ -203,13 +215,17 @@ Tier 1 of `docs/OBSERVABILITY-AUDIT.md` is implemented. Use these primitives —
 - **Outbound HTTP:** use `fetchWithTimeout` / `fetchWithRetry` from `_shared/http.ts` — never bare `fetch`. Retries are for idempotent GETs only.
 - **Cron functions:** record outcomes with `startJobRun(name)` → `run.finish(client, { processed, failed, errors, metadata })` (or `run.fail` in the catch) into the `job_runs` table, and include `job_status` in the response JSON. `proxyCronRequest` turns non-`ok` job_status into HTTP 500 so Vercel's cron dashboard shows degraded runs. All scheduled jobs (including process-trades) run via Vercel Cron → `/api/cron/*` — do not add pg_cron jobs.
 - **Email sends:** log every delivery outcome through `logNotificationDelivery` (`_shared/notification-log.ts`, service-role client required) with a stable snake_case `notification_type`. Query the `failed_notifications` view for failures.
+- **Push notifications (iOS, O-01):** every `notifications` insert queues one `push_outbox` row per registered device (`enqueue_push_for_notification` trigger), unless the person turned that category off in `push_preferences` (no row = all on; `push_category()` maps types to the six switches and must match `PushCategory` in the iOS package). `send-push-notifications` (Vercel Cron, every minute) leases rows through `claim_push_notifications`, sends to APNs with token auth and records outcomes with `finish_push_notifications` inside a 40 s run deadline (pushes not started in time go back `unsent`, attempt refunded); a dead token deletes its device. A push not sent within 3 hours expires (late is worse than never); `purge_expired_data()` marks such rows expired before purging settled ones, so it never deletes a pending push. Urgency is `interruptionLevel()` in `_shared/push-notifications.ts`. Needs the `APNS_KEY_P8` / `APNS_KEY_ID` / `APNS_TEAM_ID` secrets and is a no-op without them. A new notification type gets a category in `push_category()` and the iOS `PushCategory.category(for:)`, or it is never pushed. `push_devices` and `push_outbox` are service-role only; the app registers through `register_push_device` / `unregister_push_device`.
 - **Ops alerts:** `alertOps(title, fields)` from `_shared/ops-alerts.ts` posts to the private ops Discord channel (`OPS_DISCORD_WEBHOOK_URL` secret; no-op when unset). Fires automatically on non-ok job runs and webhook health threshold crossings — reserve manual calls for genuinely actionable conditions.
 - **Frontend errors:** `@sentry/nextjs` is wired via `instrumentation.ts` / `instrumentation-client.ts`, active only when `NEXT_PUBLIC_SENTRY_DSN` / `SENTRY_DSN` are set. `app/error.tsx` and `app/global-error.tsx` are the error boundaries — keep them in sync with design-system changes.
 - **TMDb cache telemetry:** every cache decision emits a `tmdb_cache.requests` Sentry counter metric (attributes `cache_status`, `cache_namespace` — bounded enums only, never raw keys) via `recordCacheOutcome` (`_shared/monitoring.ts`), and stale-serving threshold crossings raise one grouped Sentry error event for frequency alerting. No-ops without the `SENTRY_DSN` secret. Client-side latency comes free from the existing browser tracing (`http.client` spans on every `callEdgeFunction`).
 - **Edge Function calls from the frontend:** always go through `callEdgeFunction` (`utils/supabase/functions.ts`) — never raw `fetch` to `/functions/v1/*`. It sends a client `x-request-id`, records duration/status Sentry breadcrumbs, and captures unexpected failures.
 - **Product events:** `trackEvent(name, props)` from `utils/analytics.ts` (wraps Vercel Analytics). Fire only on success paths, ids-only props (no names/emails). Canonical event names are listed in that file's doc comment — reuse them, don't invent variants.
-- **Rate limits:** per-user throttles go through `consumeRateLimit` / `rateLimitResponse` (`_shared/rate-limit.ts`, backed by the service-role-only `consume_rate_limit` RPC). Consume after validation, right before the costly step; it fails open if the counter can't be read. Invitation emails use it via `consumeInvitationEmailAllowance` (`_shared/invitations.ts`); integration tests reset counters with `resetInviteRateLimits()`.
+- **Rate limits:** per-user throttles go through `consumeRateLimit` / `rateLimitResponse` (`_shared/rate-limit.ts`, backed by the service-role-only `consume_rate_limit` RPC). Consume after validation, right before the costly step; it fails open if the counter can't be read. Invitation emails use it via `consumeInvitationEmailAllowance` (`_shared/invitations.ts`), and `join-league` limits join-code attempts per user. Per-function user throttles use `throttleUser(name, userId)` with limits in `USER_RATE_LIMITS` (TMDb lookups, user search, trades, bids); the service role (Discord bot) is exempt, and `authenticateCaller` gives the user id on the TMDb endpoints. Integration tests reset counters with `resetInviteRateLimits()` / `resetUserRateLimits()` / `resetJoinCodeRateLimits()`.
+- **Data retention:** `purge_expired_data()` (service-role SQL, run daily by the `purge-expired-data` cron) is the one place retention windows live; `job_runs` and the TMDb cache keep their own purges in `sync-release-dates`. A new table holding personal data or growing without bound gets a window there, plus a matching sentence in the privacy policy. Never purge rows something still reads: open invitations, undelivered outbox rows, or Discord dedupe rows of a season that can still post.
+- **Optional email:** a non-essential email (today only the season recap) must go only to users `seasonRecapTokens()` (`_shared/email-preferences.ts`) returns, carry `listUnsubscribeHeaders()` and a footer unsubscribe link. Transactional emails (invites, bids, trades) don't.
 - **Health:** `/api/health` probes Supabase reachability (200/503) for external uptime monitors — keep it dependency-light and unauthenticated.
+- **MDBList budget:** any call to `api.mdblist.com` outside `update-scores` must first reserve through `reserve_external_api_calls` under a per-feature key of `external_api_budgets` — `reserveApiCalls(client, MDBLIST_PROJECTIONS_KEY, n, limit)` (`_shared/mdblist-budget.ts`) for projections; franchise history uses `mdblist:franchise-history`. User traffic must never spend projections quota. The free plan is 1,000/day: scoring (unreserved, first in line), 300 franchise history, the projections slice, and a reserve ingestion never touches.
 
 ---
 
@@ -244,14 +260,16 @@ For illustration and graphic work, follow the canonical [illustration guide](doc
 | `elevated` | `#2a2a2a` | Raised elements, inputs |
 | `gold` | `#c9a227` | Primary accent, CTAs, links |
 | `gold-hover` | `#d4b23a` | Gold hover state |
-| `crimson` | `#a8505c` | Danger actions (muted burgundy) |
-| `crimson-hover` | `#b85c68` | Crimson hover state |
+| `crimson` | `#a8505c` | Danger fills (muted burgundy) behind white text |
+| `crimson-hover` | `#96444f` | Crimson fill hover state |
+| `crimson-text` | `#e07a86` | Crimson as text (danger labels, negative points); light theme `#9b3948` |
+| `crimson-text-hover` | `#e5838e` | Crimson text hover state |
 | `foreground` | `#e8e8e8` | Primary text |
 | `foreground-secondary` | `#b8b0a4` | Secondary text (warm gray) |
-| `foreground-muted` | `#8a8078` | De-emphasized text where contrast permits; use secondary for meaningful small text on cards/inputs |
+| `foreground-muted` | `#9a9087` | De-emphasized text (4.5:1 on every surface); use secondary for meaningful small text on cards/inputs |
 | `border` | `#2e2e2e` | Default borders |
 | `border-hover` | `#404040` | Hover borders |
-| `error` | `#d65c5c` | Error states (muted red) |
+| `error` | `#e57373` | Error states (muted red) |
 
 **Status Colors:**
 - `status-setup` / `status-setup-bg` - Blue for setup phase
@@ -339,6 +357,7 @@ For illustration and graphic work, follow the canonical [illustration guide](doc
 5. **Animations for state changes** - Use `animate-fade-in` for appearing content
 6. **"Your turn" glow** - Use `animate-glow-pulse` with `bg-success-bg border-success`
 7. **Protect async actions from double-clicks** - Use `useAsyncAction` hook for API calls
+8. **Keep it accessible** - The app is at zero axe/jsx-a11y violations; CI fails on new ones. Follow [docs/ACCESSIBILITY.md](docs/ACCESSIBILITY.md): page `metadata.title`, one `<h1>` and `<main id="main-content">` per page, modals via `app/components/Modal.tsx` (never a `fixed inset-0` div), transient news via `announce()` (`utils/announce.ts`), no `aria-label` that hides visible content, nothing conveyed by color alone, and `text-crimson-text` (not `text-crimson`) for crimson text.
 
 ### Double-Click Protection: `useAsyncAction` Hook
 
@@ -457,6 +476,38 @@ apps/frontend/app/
 ### Key Relationships
 
 `auth.users` → `profiles` (1:1) → `league_participants` (1:N) → `teams` (1:1 per league) → `draft_picks`/`pickup_bids`/`trades`/`team_scores`. Movies have reviews (1:N). Leagues have bidding config (1:1).
+
+### Account deletion
+
+Users delete their own account from Settings through the `delete-account` Edge
+Function (typed confirmation + a sign-in within 15 minutes, read from the JWT
+`amr` claim). The database work is the `on_auth_user_deleted` BEFORE DELETE
+trigger on `auth.users` (`handle_auth_user_deletion()`), so dashboard deletes
+and merge-accounts behave the same way:
+
+- A live draft (`drafting`/`counterpicking`) blocks deletion
+  (`account_deletion_blockers()`).
+- Owned seasons pass to the longest-standing other member (active first, then
+  `left`; never `kicked`), who gets a `league_ownership_transferred` notification
+  unless the season is completed; a season with nobody to take it is deleted.
+  Owned series follow their newest season's owner.
+- `reject_writes_from_deleted_accounts` (BEFORE UPDATE on `profiles`/`teams`)
+  stops the deleted person's still-valid access token from undoing the
+  anonymizing in the hour before it expires.
+- Setup seasons drop the person. Active and completed seasons keep the team
+  and roster: the participant becomes `status = 'left'` (so an active season's
+  `league_standings()` and its eventual `final_standings` no longer rank the
+  team, like anyone who leaves mid-season), pending bids and open trade offers
+  are cancelled, and the profile row stays as an anonymous "Former member".
+  **`profiles.user_id` and `league_participants.user_id` may therefore point at
+  a user that no longer exists** — neither references `auth.users` any more.
+  Notifications to such ids are dropped by a trigger rather than failing the
+  insert; email lookups already tolerate a missing auth user.
+- `final_standings` names them "Former member", and `notification_log` rows and
+  invitations addressed to their email are deleted (skipped when another
+  account shares the email, which is merge-accounts' duplicate).
+- `leagues.owner_id` / `league_series.owner_id` are `ON DELETE RESTRICT`: never
+  make them cascade again.
 
 ### Series and Seasons
 
@@ -765,11 +816,30 @@ Below 50, the slope halves every 10 points, so penalties approach an asymptote a
 - Nightly cron job fetches latest scores from MDBList
 - Updates released movies, and rostered movies before release: a **pre-release score** is posted to Discord as soon as RT has one
 - **Points count only from release day.** `movie_has_released()` (UTC date) gates every team-score leg, so standings, rank changes and standings posts wait for release; the release-day run rescores the movie's teams and posts that its score now counts (`movies.announced_before_release`). The frontend (`hasReleased`) and bot show a pre-release score muted, "at release". See "Pre-release scores" in `supabase/SCORING.md`
+- **Release dates are US dates, except for international movies, which use their home country's.** TMDb's top-level `release_date` is the first opening anywhere (often a Wednesday abroad before the US Friday), so `movies.release_date` comes from `movieReleaseDate()` (`_shared/us-release-date.ts`, which documents the rule). International means TMDb's `origin_country` is set without the US; a co-production listing the US keeps its US date. `getMovieDetails` (drafts, bids, previews, `sync-movies`) and `sync-release-dates` apply it. Search and discover pass `region=US` and look up upcoming non-English results, and trending looks each upcoming result up (`_shared/discovery-dates.ts`). Any new TMDb read that stores or judges a release date must do the same. Projections' `film_corpus` stays on US dates
 - Recalculates fantasy points and team totals after each sync
 - A movie with no RT score yet is unscored (`combined_score` and `fantasy_points` are `NULL`, shown as "Pending")
 - **Scored movies are locked.** Once a movie has a score (`fantasy_points` set) its outcome is known, so it can no longer be bid on (pickup or counterpick) or traded (itself, or the counterpick on it), released or not. Placement refuses it, `process-bids` cancels bids still pending on it (uncharged, `resolution_reason = 'movie_scored'`), `validate_trade_items` / `_shared/trade-validation.ts` refuse it with the same sentence, and `process-trades` expires open offers naming it. Drops, the draft and the draft's counterpick round are unaffected. See "Pre-release scores" in `supabase/SCORING.md`
 - Discord score posts need a `SCORE_CHANGE_THRESHOLD` move. A movie is measured from its last *posted* score (`movies.announced_*`), never the previous run; see "Change threshold" in `supabase/SCORING.md`
 - See `supabase/SCORING.md` for full architecture details
+
+### Movie Projections (Beta) — plumbing
+
+A projected Tomatometer for unreleased movies, learned from the track record of the people, franchise and label behind each film. Nothing is user-visible yet: `projections_display` is off and every projections table is service-role only (see [Feature Flags](#feature-flags)). Historical design: `docs/superpowers/specs/2026-08-26-movie-projections-design.md`; the code and this section win where they differ.
+
+- **Corpus:** `film_corpus` / `film_people` / `film_credits` / `film_collections`, kept apart from `movies` because most rows are never in a league. Filled by `ingest-film-corpus` (Vercel Cron → `/api/cron/ingest-film-corpus`, 02:00/07:00/12:00/15:00/19:00 UTC; MDBList rate-limits a run after ~100 lookups, so five runs are what reach the daily budget) in three stages per run, each with its own wall-clock slice (`IngestConfig.stageBudgetMs`) inside the cron proxy's 55 s abort:
+  1. **Seed.** A discover sweep of US limited, wide and digital releases (types 2/3/4) from 2012, runtime ≥ 70, vote floor 25 only to drop junk — never a post-release popularity filter. Each year resumes at its page in `film_corpus_seed_progress`; the current and previous year re-sweep weekly. League movies come from `team_holdings` (unreleased or released in the last 60 days) plus wishlists of active players in running seasons, at priority 100. **Before the sweep,** the ~400 most popular upcoming movies (`popularPages` × 20, the draft board's own discover query; window `popularWindow()`: to New Year, or through next year from October) are seeded at priority 75 (`PROJECTED_PRIORITY`). A movie never drops back a tier.
+  2. **Metadata.** TMDb details for new rows, and a weekly refresh of unreleased rows at priority 75+ (dates move). Stores `us_wide_date` / `us_limited_date` / `us_digital_date`, `festival_premiere`, `keyword_flags`, `label_id` (curated map in `_shared/film-labels.ts`), `original_language`. **Expansion is one level deep and DB-driven:** directors, writers, top-3 cast and the collection of rows at priority 75+, league movies first, whose `film_people.credits_fetched_at` / `film_collections.parts_fetched_at` is NULL; predecessors land at priority 50 and are never expanded. Unreleased league movies get one `film_feature_snapshots` row per week.
+  3. **Ratings.** MDBList for released rows, reserved 25 calls at a time and fetched 4 at a time. Re-polled weekly until `rt_settled_at` (≥ 20 reviews and ≥ 60 days past release) or 74 days out; transient failures back off (`ratings_error_count`). The one pre-release exception: rows at priority 75+ opening within `PRE_RELEASE_WINDOW_DAYS` (21) are polled once per UTC day, so early reviews reach their projection; such a score never settles before release.
+  Progress is in `job_runs.metadata` (`remaining_metadata`, `remaining_expansion`, `remaining_ratings`, `mdblist_used_today`, `mdblist_stopped`, `deadlines`).
+- **Dates and labels for the model:** use `film_corpus.effective_release_date` (generated: wide → limited → digital → TMDb primary) for release month, backtest year and earlier-films windows; TMDb's `release_date` is often a festival date. Train only on rows with `rt_settled_at`. `vote_count` / `vote_average` are post-release for history and never features.
+- **Quota:** ingestion reserves through `reserveApiCalls` under `mdblist:projections` before every MDBList call, always leaves `MDBLIST_SAFETY_RESERVE` (150) of the account's daily cap unspent, and spends nothing when MDBList's `/user` counter cannot be read.
+- **Model:** `_shared/projection-model.ts` (pure; features in `projection-features.ts`, ridge in `ridge.ts`). Ranges are split-conformal on forward-chained residuals grouped by quartile of projected logit, with documentaries in a band of their own (`calibrate` / `bandFor`): residual spread barely varies with track-record coverage or genre, but does with projected level. Models stored before this (`calibration.by` absent) keep reading their coverage bands until the next refit. Corpus rows are read through `_shared/projection-corpus.ts` (`loadCorpus`, paged), shared by the fit job and `scripts/backtest-projections.ts`.
+- **Fitting:** `fit-projection-model` (Vercel Cron → `/api/cron/fit-projection-model`, 10:00 UTC on the 1st) is a no-op until `projections_ingestion` is on, and skips with fewer than 500 settled films. It fits on settled rows, stores the model through `activate_projection_model(coefficients, metrics)` (service-role RPC: next version + the only active row, one transaction; `metrics` holds forward-chained `mae_rt` vs `baseline_mae_rt`), then upserts `movie_projections` for rows at priority 75+ with no `rt_settled_at` (priority 75 only until release), never touching frozen rows. `/api/cron/refresh-projections` (19:30 UTC daily, after the last ingestion run) posts `{ mode: 'refresh' }` to the same function, which re-projects those rows with the active model and no refit (job name `refresh-projections`), so cached projections never wait a month for new early reviews or track records. The fit starts from the active model's per-factor shrinkage instead of re-searching it (the search costs ~10× the CPU; the backtest owns it).
+- **Serving:** `get-movie-projections` (`POST { league_id, tmdb_ids }`, 1–100 ids, active members only, or the service role for the Discord bot, which answers for its linked channel's league) reads `projections_display` **first** and answers `{ enabled: false }` when it is off or the league's series is not in `config.series_ids`. When on it serves cached `movie_projections` rows — `null` for uncached, frozen, or released-and-scored movies — with `expected_points` resolved by the league's `double_points_over_90` (`toMovieProjection`); `model_version` is the highest version among the rows served (0 when none). Lists only ever read the cache. The bot's `/movie`, `/roster` and `/top-available` show the same one-number reading as the web chip (`apps/discord-bot/src/utils/projections.ts`), only for movies with no score yet.
+- **On view:** with `compute: true` (exactly one id, sent by `useViewedMovieProjection` when a player opens a movie), a movie with no cached row is projected on the spot by `projectOnDemand` (`_shared/projection-on-demand.ts`), limited per user (`movie_projection`). It joins `film_corpus` at priority 75 (`seed_source = 'viewed'`, never who viewed it), so the crons keep it fresh. It spends TMDb only, never MDBList, so a first projection rests on the track records already in the corpus (`partial`). `loadCorpusFor` reads just the rows that can affect that movie and must keep giving the same features as `loadCorpus` (there is a test for it).
+- **Freezing:** `update-scores` calls `freezeProjection` (`_shared/projection-freeze.ts`) after each successful score: only once the movie has released (a pre-release festival score is never the outcome), stamping `frozen_at` once and keeping `actual_rt` current so it ends at the settled score.
+- **Live accuracy:** every fit and refresh stores the week's first projection of each movie still to open in `movie_projection_snapshots` (ISO week; once without and once with early reviews, so at most two rows a week; with-review rows keep the Beta prior for refitting the discount). The `projection_accuracy` view (Studio-readable) puts each snapshot next to the released movie's Tomatometer with `lead_days` / `lead_bucket`. `_shared/projection-accuracy.ts` summarizes it into `job_runs.metadata.accuracy` (one forecast per film: headline = pre-review, 7+ days out; by lead bucket; with early reviews) and `fitEarlyReviewDiscount` reports which discount would have fit the settled early-versus-final pairs — **report-only**, flagged `sufficient` from 30 pairs; the model's `early_review_discount` changes only when an owner decides. The monthly fit calls `alertOps('Projection accuracy drift')` when, over films released in the last 120 days (10+ films), the headline MAE is worse than the genre baseline, the bias exceeds 10 points, or the 50% range holds under 30% / over 70%.
 
 ---
 
@@ -792,7 +862,17 @@ Below 50, the slope halves every 10 points, so penalties approach an asymptote a
 
 `useDraftState` refreshes league, active participants, picks, and counterpicks together after subscription, recovery, focus/online, auth refresh, and mutations. It coalesces superseded reads and applies a request deadline. A unique channel topic per mount avoids the installed SDK's asynchronous same-topic cleanup race. SDK retries own the connection; the UI identifies the bounded polling fallback as periodic updates.
 
-Draft notifications use `draft_notification_outbox`, enqueued in the mutation transaction for existing enabled channels with draft notifications enabled. The authenticated `process-draft-notifications` cron worker leases and delivers events in channel order, records bounded retries, and respects preference changes. Delivery is at least once: a successful webhook followed by a lost acknowledgement can be repeated. Notification failures do not change a saved pick's response.
+Draft notifications use `draft_notification_outbox`, enqueued in the mutation transaction for existing enabled channels with draft notifications enabled: draft start, each pick, counterpick-round start, each counterpick, and activation. A post @mentions the next player only if they are still on the clock when it is delivered. The authenticated `process-draft-notifications` cron worker leases and delivers events in channel order, records bounded retries, and respects preference changes. Delivery is at least once: a successful webhook followed by a lost acknowledgement can be repeated. Notification failures do not change a saved pick's response.
+
+### Auto-draft
+
+Behind the `auto_draft` flag. A team's turns are picked for it while `team_auto_draft.enabled`; players switch their own through `set-auto-draft`, and the commissioner can switch anyone's (never choose how they pick).
+
+- **One order, two readers.** `_shared/auto-draft-choice.ts` (pure) yields what comes next; the bot and the "Would pick next" preview (`get-auto-draft`) both use it, so they cannot disagree. Wishlist = ranked movies in order, then unranked by popularity; Projected = highest `movie_projections` points (offered only where `projections_display` allows and the season has some); Popular = TMDb's list for the season. Every mode ends in Popular. A Tomatometer that is already out (`movies.combined_score`, else `film_corpus.rt_critic`) replaces the projection, and one worth negative points rules the movie out unless the player ranked it. Counterpicks ignore the mode: expected to lose points (worst first), then unknown (least popular first), then expected to earn.
+- **The mode and ranking are private.** `mode` has no column grant, so a client `select('*')` on `team_auto_draft` fails: use `AUTO_DRAFT_COLUMNS`. `wishlist_ranks` is readable by its owner only, whatever the wishlist's sharing, and written through `set_wishlist_ranking`. The "Auto" tag must never say how a pick was chosen.
+- **Running.** Every draft mutation calls `startAutoDraft` (`EdgeRuntime.waitUntil`), which picks while consecutive turns are on auto-draft, pausing 5 seconds before each so the board can be followed and the player can still pick. `process-auto-drafts` (Vercel Cron, every minute) picks up whatever a run left. Both commit through `commit_auto_draft_pick`, which rechecks the switch, flag and turn under the league lock, so a switch turned off or a manual pick always wins.
+- `draft_picks.auto_drafted` / `counterpicks.auto_drafted` mark the bot's picks, on the board and in Discord. Teams on auto-draft get no "your turn" notice or @mention.
+- When nothing can be picked, or lookups have failed for 10 minutes, the player and commissioner are told once per turn (`report_auto_draft_stuck`). The bot never takes a worse movie because a lookup failed: it retries every minute, and a person can pick meanwhile.
 
 See `docs/PLAN-draft-production-readiness.md` for verification evidence and release gates.
 
@@ -1062,10 +1142,8 @@ Edge Functions use **Deno's native testing framework**. Tests are located alongs
 ```
 supabase/functions/
 ├── deno.json                    # Test config with imports
-├── _test_utils/
-│   ├── mocks.ts                 # Mock Supabase client & utilities
-│   └── fixtures.ts              # Test data fixtures (valid UUIDs!)
 ├── _shared/
+│   ├── _mock-client.ts          # createMockDbClient (in-memory client: filters, upsert, neq, not-is-null, deferred update().eq().in().is()), stubFetch
 │   ├── utils.ts
 │   ├── utils.test.ts            # Shared utility tests
 │   └── email.test.ts            # Email module tests
@@ -1095,23 +1173,12 @@ npm run test:functions:watch
 
 **1. Use the mock utilities:**
 ```typescript
-import { createMockSupabaseClient, createMockAuthRequest, mockEnvVars } from '../_test_utils/mocks.ts'
-import { mockUser, mockLeague } from '../_test_utils/fixtures.ts'
+import { createMockDbClient, stubFetch, type MockDb } from '../_shared/_mock-client.ts'
 
-// Configure mock responses
-const mockConfig = {
-  user: mockUser,
-  tables: {
-    leagues: {
-      select: { data: mockLeague, error: null },
-      insert: { data: mockLeague, error: null },
-    },
-  },
-  rpc: {
-    get_next_draft_pick: { data: [mockNextPickInfo], error: null },
-  },
-}
-const mockClient = createMockSupabaseClient(mockConfig)
+const db: MockDb = { movies: [{ id: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890', tmdb_id: 1, title: 'X' }] }
+const client = createMockDbClient(db, { unique: { movies: ['tmdb_id'] }, rpc: { calculate_movie_score: 12 } })
+const { calls, restore } = stubFetch((url) => url.includes('api.mdblist.com') ? new Response('{}', { status: 200 }) : undefined)
+try { /* call the handler with `client` */ } finally { restore() }
 ```
 
 **2. Test categories to cover:**

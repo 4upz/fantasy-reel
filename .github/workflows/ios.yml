@@ -1,0 +1,127 @@
+name: iOS
+
+on:
+  pull_request:
+    # No `labeled`: the ios-screenshots label runs ios-screenshots.yml. A
+    # labeled run here would record a skipped "Build and test" check on the
+    # PR's commit, which hides the real result and counts as passing.
+    types: [opened, synchronize, reopened]
+    paths:
+      - 'apps/ios/**'
+      - '.github/workflows/ios.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'apps/ios/**'
+      - '.github/workflows/ios.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to a PR supersedes its running build. A push to main doesn't
+# cancel a main build that is already running, so it keeps the Mac it was
+# given: hosted xcode-27 machines can take a long time to come free, and GitHub
+# drops a job it can't place after about 15 minutes. (A main push still
+# replaces one that is only waiting, which is fine: the newest main matters.)
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build-and-test:
+    name: Build and test (iOS Simulator)
+    # The Xcode 27 image (macOS 27, Apple Silicon); macos-26 stops at Xcode 26.6.
+    runs-on: xcode-27
+    timeout-minutes: 75
+    defaults:
+      run:
+        working-directory: apps/ios
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      # Built with the iOS 27.1 SDK for iPhone Duo; see the script.
+      - name: Select Xcode 27.1 or newer
+        run: scripts/select-xcode.sh
+
+      - name: Pick a simulator
+        id: sim
+        run: |
+          UDID=$(xcrun simctl list devices available --json \
+            | python3 -c 'import json,sys
+          d=json.load(sys.stdin)["devices"]
+          import re
+          ver=lambda k: tuple(int(x) for x in re.search(r"iOS-(\d+)-(\d+)", k).groups())
+          ios=sorted((kv for kv in d.items() if re.search(r"iOS-2\d-\d+", kv[0])), key=lambda kv: ver(kv[0]))
+          for k,v in reversed(ios):
+              for dev in v:
+                  if dev["name"].startswith("iPhone") and "Duo" not in dev["name"]:
+                      print(dev["udid"]); sys.exit()')
+          if [ -z "$UDID" ]; then echo "::error::No iPhone simulator on an iOS 26+ runtime"; xcrun simctl list devices available; exit 1; fi
+          echo "Simulator: $UDID"
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+
+      - name: Resolve packages
+        run: xcodebuild -resolvePackageDependencies -project FantasyReel.xcodeproj -scheme FantasyReel
+
+      - name: Build the app
+        run: |
+          set -o pipefail
+          mkdir -p build
+          xcodebuild build \
+            -project FantasyReel.xcodeproj \
+            -scheme FantasyReel \
+            -configuration Debug \
+            -destination "id=${{ steps.sim.outputs.udid }}" \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee build/xcodebuild.log
+
+      - name: Test FantasyReelKit
+        working-directory: apps/ios/Packages/FantasyReelKit
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -scheme FantasyReelKit-Package \
+            -destination "id=${{ steps.sim.outputs.udid }}" \
+            -resultBundlePath ../../build/FantasyReelKit.xcresult \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee -a ../../build/xcodebuild.log
+
+      # Fixed screens (FantasyReel/App/ScreenshotScenes.swift) in light and
+      # dark, for reviewers. Uploaded as the ios-screenshots artifact.
+      - name: Capture screenshots
+        env:
+          UDID: ${{ steps.sim.outputs.udid }}
+        run: |
+          set -euo pipefail
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          scripts/capture-screenshots.sh "$UDID" \
+            build/DerivedData/Build/Products/Debug-iphonesimulator/FantasyReel.app build/screenshots
+          ls build/screenshots
+
+      - name: Upload screenshots
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ios-screenshots
+          path: apps/ios/build/screenshots
+          if-no-files-found: error
+
+      - name: Summarize errors
+        if: failure()
+        run: |
+          echo "### Compiler errors"
+          grep -E "error:" build/xcodebuild.log | sort -u | head -200 || true
+          echo "### Failed tests"
+          grep -E "✘|failed|Test .* recorded an issue" build/xcodebuild.log | head -100 || true
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ios-results
+          path: |
+            apps/ios/build/xcodebuild.log
+            apps/ios/build/FantasyReelKit.xcresult
+          if-no-files-found: ignore

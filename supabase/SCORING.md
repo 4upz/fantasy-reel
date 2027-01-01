@@ -353,6 +353,10 @@ from OpenCritic before launch. A score is not points earned, though.
   changes and `Standings Update` posts all wait for release. The frontend
   (`hasReleased` in `utils/date.ts`) and the Discord bot (`utils/points.ts`)
   apply the same rule, showing a pre-release score muted, "at release".
+- **Which release date.** The US one, except that an international movie (TMDb's
+  `origin_country` is set without the US) releases on its home country's date,
+  so a late or delayed US opening doesn't hold back points for a movie critics
+  have already scored. See `movieReleaseDate` in `_shared/us-release-date.ts`.
 - **What is looked up.** On top of its 30 released movies, each nightly run
   looks up `PRERELEASE_BATCH_LIMIT` (15) movies that are held or counterpicked
   in a season still being played (`score_update_candidates.in_live_season`)
@@ -376,9 +380,11 @@ from OpenCritic before launch. A score is not points earned, though.
   the standings don't show. The run reports `releases_counted`.
 - A movie whose first score arrives after release posts a plain first score,
   as before, and counts immediately.
-- If a release date moves later after release day (`sync-release-dates` edits
-  dates up to 14 days back), the movie stops counting at its teams' next
-  rescore and counts again from its new date.
+- **A released, scored movie stays released.** `sync-release-dates` edits dates
+  up to 14 days back, but never moves a movie that has released and has a score
+  to a future date: a wrong TMDb edit would take away points that already
+  count. It logs a warning instead. A released movie with no score yet can
+  still be postponed.
 - **A scored movie is locked against bids and trades**, released or not: its
   outcome is known (`20261002200000_lock_scored_movies.sql`). "Scored" means
   `movies.fantasy_points` is set.
@@ -401,31 +407,11 @@ from OpenCritic before launch. A score is not points earned, though.
 
 ## Cron Jobs
 
-Two pg_cron jobs manage the scoring system:
-
-### 1. Queue Movies (Daily at Midnight UTC)
-
-```sql
-SELECT cron.schedule(
-    'queue-movies-for-scoring',
-    '0 0 * * *',
-    $$SELECT queue_movies_for_scoring()$$
-);
-```
-
-Finds all released, drafted movies that haven't been scored today.
-
-### 2. Process Queue (Every Minute)
-
-```sql
-SELECT cron.schedule(
-    'process-score-queue',
-    '* * * * *',
-    $$SELECT process_score_queue()$$
-);
-```
-
-Processes batches of 5 movies from the queue.
+Scoring runs from Vercel Cron: `/api/cron/update-scores` (see
+`apps/frontend/vercel.json`) calls the `update-scores` Edge Function. The old
+pg_cron queue jobs were unscheduled in `20260209_disable_scoring_pgcron.sql`,
+and `process_score_queue()`, which read the service-role key from a database
+setting, was dropped in `20261004130500_size_and_count_limits.sql`.
 
 ## Configuration
 
@@ -440,18 +426,9 @@ TMDB_API_KEY=your_tmdb_api_key
 
 ### Database Settings
 
-For the queue processor to invoke Edge Functions, configure these in your database:
-
-```sql
--- Set in Supabase Dashboard > Database > Settings > Database Settings
-ALTER DATABASE postgres SET app.supabase_url = 'https://your-project.supabase.co';
-ALTER DATABASE postgres SET app.service_role_key = 'your-service-role-key';
-```
-
-**Security Note**: The service role key is stored in the database for pg_cron to use. This is secure because:
-- Only the database can access these settings
-- pg_cron runs with database privileges
-- The key is not exposed to client applications
+None. Never store the service-role key in a database setting
+(`ALTER DATABASE ... SET app.service_role_key`) or Vault for this: every
+database role can read a database setting.
 
 ## Manual Operations
 
@@ -463,10 +440,7 @@ SELECT queue_movie_for_scoring('movie-uuid-here');
 
 ### Trigger Immediate Score Update
 
-```sql
--- Process one batch immediately
-SELECT process_score_queue();
-```
+Call `/api/cron/update-scores` with the cron secret, as Vercel Cron does.
 
 ### Recalculate a Team's Score
 

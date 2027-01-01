@@ -12,10 +12,29 @@ interface Props {
     ownerName: string | null
   } | null
   isMyTurn?: boolean
+  /** The team on the clock has auto-draft on. */
+  isAutoDrafting?: boolean
   isDraftComplete?: boolean
   queue?: ReactNode
   /** A preview shows the wide app layout inside its resizable camera. */
   layout?: 'responsive' | 'wide'
+}
+
+/** Whose pick it is, for the draft and the counterpick round alike. */
+export function turnHeadline(teamName: string, isMyTurn: boolean, isAutoDrafting: boolean): string {
+  if (isMyTurn) return "It's your turn!"
+  return isAutoDrafting ? `Auto-drafting for ${teamName}` : `${teamName}'s pick`
+}
+
+export function TurnDetail({ ownerName, isMyTurn, isAutoDrafting }: {
+  ownerName: string | null
+  isMyTurn: boolean
+  isAutoDrafting: boolean
+}): React.ReactElement | null {
+  let text = isMyTurn ? null : ownerName
+  if (isAutoDrafting && isMyTurn) text = 'Auto-draft picks in a few seconds, unless you pick first.'
+  else if (isAutoDrafting) text = `${ownerName ?? 'The player'} can still pick before it does`
+  return text ? <p className="type-meta text-foreground-secondary">{text}</p> : null
 }
 
 /** @design-system League */
@@ -24,6 +43,7 @@ export default function DraftBoardHeader({
   totalPicks,
   turn,
   isMyTurn = false,
+  isAutoDrafting = false,
   isDraftComplete = false,
   queue,
   layout = 'responsive',
@@ -37,10 +57,11 @@ export default function DraftBoardHeader({
         : 'flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 sm:gap-6'}>
         <div className="flex-1">
           <div className="flex items-center gap-3 mb-4">
-            <h2 className="type-section text-foreground">Draft board</h2>
+            <h2 className="type-section text-foreground" tabIndex={-1} data-draft-heading>Draft board</h2>
           </div>
           {turn && (
             <div
+              data-tour="draft-turn"
               className={`p-4 rounded-xl border-2 transition-all ${isMyTurn
                 ? 'bg-success-bg border-success shadow-glow-gold animate-glow-pulse'
                 : 'bg-elevated border-border'}`}
@@ -49,7 +70,7 @@ export default function DraftBoardHeader({
                 className={`flex items-center gap-3${wide ? ' w-fit max-w-full' : ''}`}
                 data-preview-focus="turn"
               >
-                <div className={`w-12 h-12 rounded-full flex items-center justify-center ${isMyTurn
+                <div className={`w-12 h-12 shrink-0 rounded-full flex items-center justify-center ${isMyTurn
                   ? 'bg-success text-foreground-inverse'
                   : 'bg-gold text-foreground-inverse'}`}>
                   {isMyTurn ? <ArrowUpIcon className="w-6 h-6" /> : <ClockIcon className="w-6 h-6" />}
@@ -57,11 +78,9 @@ export default function DraftBoardHeader({
                 <div>
                   <p className="type-body-sm text-foreground-secondary">Round {turn.round}, Pick {turn.pickNumber}</p>
                   <p className={`type-card ${isMyTurn ? 'text-success' : 'text-foreground'}`}>
-                    {isMyTurn ? "It's your turn!" : `${turn.teamName}'s pick`}
+                    {turnHeadline(turn.teamName, isMyTurn, isAutoDrafting)}
                   </p>
-                  {!isMyTurn && turn.ownerName && (
-                    <p className="type-meta text-foreground-secondary">{turn.ownerName}</p>
-                  )}
+                  <TurnDetail ownerName={turn.ownerName} isMyTurn={isMyTurn} isAutoDrafting={isAutoDrafting} />
                 </div>
               </div>
             </div>

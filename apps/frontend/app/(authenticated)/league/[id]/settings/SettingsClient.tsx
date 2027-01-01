@@ -8,20 +8,25 @@ import LeagueInfoSection from './components/LeagueInfoSection'
 import JoinLinkSection from './components/JoinLinkSection'
 import DraftConfigSection from './components/DraftConfigSection'
 import DraftOrderSection from './components/DraftOrderSection'
+import AutoDraftSection from './components/AutoDraftSection'
 import CounterpickConfigSection from './components/CounterpickConfigSection'
 import BiddingConfigSection from './components/BiddingConfigSection'
 import TradeConfigSection from './components/TradeConfigSection'
 import ScoringConfigSection from './components/ScoringConfigSection'
 import ParticipantsSection from './components/ParticipantsSection'
+import DiscordBotSection from './components/DiscordBotSection'
 import DiscordAnnouncementSection from './components/DiscordAnnouncementSection'
 import SeasonSection from './components/SeasonSection'
 import DangerZoneSection from './components/DangerZoneSection'
+import { FeatureTour, TourButton } from '@/components/tours'
 
 interface Props {
   league: League
   participants: ParticipantWithProfile[]
   currentUserId: string
   nextSeasonId?: string
+  /** Hasn't played a season yet: the settings tour starts by itself. */
+  newPlayer: boolean
 }
 
 export default function SettingsClient({
@@ -29,6 +34,7 @@ export default function SettingsClient({
   participants: initialParticipants,
   currentUserId,
   nextSeasonId,
+  newPlayer,
 }: Props): React.ReactElement {
   const router = useRouter()
   const [league, setLeague] = useState(initialLeague)
@@ -58,14 +64,17 @@ export default function SettingsClient({
 
   return (
     <div className="animate-fade-in">
+      <FeatureTour id="league-settings" ctx={{ leagueStatus: league.status, newPlayer }} />
       {/* Header */}
       <header className="mb-8">
-        <h1 className="type-page text-foreground">
+        {/* An h2: the league layout's name is this page's h1. */}
+        <h2 className="type-page text-foreground">
           League settings
-        </h1>
+        </h2>
         <p className="text-foreground-secondary mt-2">
           Manage settings for <span className="text-foreground font-medium">{league.name}</span>
         </p>
+        <TourButton id="league-settings" className="mt-3" />
       </header>
 
       {/* Settings Sections */}
@@ -76,9 +85,8 @@ export default function SettingsClient({
         />
 
         <JoinLinkSection
-          league={league}
+          leagueId={league.id}
           isLocked={!isSetup}
-          onUpdate={handleLeagueUpdate}
         />
 
         <DraftConfigSection
@@ -94,6 +102,8 @@ export default function SettingsClient({
           isLocked={!isSetup}
           onReorder={handleParticipantsReordered}
         />
+
+        <AutoDraftSection league={league} participants={participants} currentUserId={currentUserId} />
 
         {/* Scoring stays open through the draft and locks once it is over. */}
         <ScoringConfigSection
@@ -135,6 +145,8 @@ export default function SettingsClient({
           isLocked={!isSetup}
           onKick={handleParticipantKicked}
         />
+
+        <DiscordBotSection leagueId={league.id} />
 
         <DiscordAnnouncementSection leagueId={league.id} />
 

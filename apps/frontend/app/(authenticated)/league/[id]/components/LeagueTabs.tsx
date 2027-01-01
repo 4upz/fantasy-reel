@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useLeagueNavigation, type LeagueNavigateEvent } from './LeagueNavigation'
 import { useLayoutEffect, useRef, useState } from 'react'
-import { getVisibleTabs, isTabActive } from './leagueNav'
+import { getVisibleTabs, isTabActive, outbidBadgeLabel } from './leagueNav'
 import type { League } from '@/types'
 
 interface Props {
@@ -64,6 +64,7 @@ export default function LeagueTabs({
       className="relative flex gap-2 border-b border-border"
       aria-label="League navigation"
       data-testid="league-tabs"
+      data-tour="league-nav"
     >
       {tabs.map((tab) => {
         const isActive = isTabActive(pathname, tab.href)
@@ -86,13 +87,13 @@ export default function LeagueTabs({
             }`}
             aria-current={isActive ? 'page' : undefined}
           >
-            {tab.name}
+            {tab.name === 'Settings' ? <span data-tour="settings-tab">{tab.name}</span> : tab.name}
             {tab.badge && (
               <>
                 <span aria-hidden="true" className="type-meta rounded-full bg-crimson px-1.5 py-0.5 text-foreground">
                   {tab.badge}
                 </span>
-                <span className="sr-only">{tab.badge} notifications</span>
+                <span className="sr-only">{outbidBadgeLabel(tab.badge)}</span>
               </>
             )}
           </Link>

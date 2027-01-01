@@ -1,11 +1,12 @@
 import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
-import { jsonResponse, errorResponse, handleCorsPreflightRequest, isValidUUID, internalErrorResponse, hasReleased, utcDate } from '../_shared/utils.ts'
+import { jsonResponse, errorResponse, handleCorsPreflightRequest, isValidUUID, internalErrorResponse, hasReleased, utcDate, isAuthorizedCronRequest } from '../_shared/utils.ts'
 import { fetchMDBListRatings, MDBLIST_NOT_FOUND } from '../_shared/scoring.ts'
 import type { MovieRecord } from '../_shared/scoring.ts'
 import { captureScoreContext, sendScoreNotifications } from '../_shared/score-notifications.ts'
 import { createLogger, serializeError } from '../_shared/logger.ts'
 import { startJobRun, type JobRun, type JobRunsClient } from '../_shared/job-runs.ts'
 import { alertOps } from '../_shared/ops-alerts.ts'
+import { freezeProjection } from '../_shared/projection-freeze.ts'
 
 const log = createLogger('update-scores')
 
@@ -217,21 +218,14 @@ Deno.serve(async (req) => {
   let runClient: JobRunsClient | undefined
 
   try {
-    // Verify caller is authorized (cron secret OR service role key)
-    const cronSecret = Deno.env.get('CRON_SECRET')
-    const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
-
-    const isAuthorizedByCron = cronSecret && req.headers.get('X-Cron-Secret') === cronSecret
-    const isAuthorizedByServiceRole =
-      serviceRoleKey && req.headers.get('Authorization') === `Bearer ${serviceRoleKey}`
-
-    if (!isAuthorizedByCron && !isAuthorizedByServiceRole) {
+    if (!isAuthorizedCronRequest(req)) {
       return errorResponse('Forbidden', 403)
     }
 
     run = startJobRun('update-scores')
 
     const supabaseUrl = Deno.env.get('SUPABASE_URL')
+    const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
     if (!supabaseUrl || !serviceRoleKey) {
       log.error('Missing required env: SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY')
       return errorResponse('Score update service not configured', 503)
@@ -528,6 +522,11 @@ Deno.serve(async (req) => {
           } else {
             log.info('Calculated score', { movie_title: movie.title, fantasy_points: fantasyPts })
             results.scores_updated++
+
+            // Freeze the projection (if any) once the movie has released, so
+            // projected-vs-actual is never rewritten and a pre-release score
+            // is never recorded as the outcome. No row is fine.
+            await freezeProjection(serviceClient, movie.tmdb_id, ratings, hasReleased(movie.release_date, today))
           }
         }
 

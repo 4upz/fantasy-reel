@@ -1,0 +1,17 @@
+#include "Base.xcconfig"
+
+// Production values. All of them are public: the website ships the same URL,
+// anon key (NEXT_PUBLIC_SUPABASE_ANON_KEY) and Turnstile site key
+// (NEXT_PUBLIC_TURNSTILE_SITE_KEY). They name the project; RLS protects the data.
+// The URL is the project's custom domain, never <ref>.supabase.co: iOS names
+// this host in the "wants to use … to sign in" prompt for Google and Discord.
+// Local.xcconfig is still included last, so a machine can point Release elsewhere.
+SUPABASE_URL = https:/$()/api.fantasyreel.com
+SUPABASE_ANON_KEY = eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imhnc3VzcmdyeXlieHNkanpseWRxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjkzMTQ2NTcsImV4cCI6MjA4NDg5MDY1N30.I4HSZmDKHz9_casKeWzfGW_kq90gUp33AO9NzhkWkAY
+
+// Production Supabase rejects password sign-in, sign-up, reset and resend
+// without a security-check token (requirements N-03). The widget's allowed
+// hostnames include fantasyreel.com, the origin of the app's challenge page.
+TURNSTILE_SITE_KEY = 0x4AAAAAAFNODaGPFGq-fA0n
+
+#include? "Local.xcconfig"

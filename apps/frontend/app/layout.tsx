@@ -5,6 +5,7 @@ import { SpeedInsights } from "@vercel/speed-insights/next";
 import "./globals.css";
 import { Providers } from "./providers";
 import { ThemeScript } from "@/components/theme/ThemeScript";
+import { SITE_URL } from "@/utils/siteUrl";
 
 const bricolage = localFont({
   src: "./fonts/bricolage.woff2",
@@ -23,9 +24,19 @@ const dmSans = localFont({
   display: "swap",
 });
 
+// Every page names itself: Next's route announcer reads document.title to
+// screen readers on each client-side navigation.
+//
+// Next fills each page's Open Graph and Twitter title and description from the
+// page's own, and the image from opengraph-image.png. A page that exports its
+// own `openGraph` replaces this one entirely, so prefer title and description.
 export const metadata: Metadata = {
-  title: "Fantasy Reel",
-  description: "Fantasy leagues for movies",
+  metadataBase: new URL(SITE_URL),
+  title: { default: "Fantasy Reel", template: "%s | Fantasy Reel" },
+  description:
+    "Draft upcoming movies with friends. Critic scores become fantasy points. Free, no ads, no subscription.",
+  openGraph: { type: "website", siteName: "Fantasy Reel", url: "./" },
+  twitter: { card: "summary_large_image" },
 };
 
 export default function RootLayout({
@@ -39,6 +50,8 @@ export default function RootLayout({
         <ThemeScript />
       </head>
       <body className="antialiased">
+        {/* Every page renders <main id="main-content" tabIndex={-1}>. */}
+        <a href="#main-content" className="skip-link">Skip to main content</a>
         <Providers>{children}</Providers>
         <Analytics />
         <SpeedInsights />

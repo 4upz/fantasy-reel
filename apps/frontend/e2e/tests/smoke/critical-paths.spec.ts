@@ -22,12 +22,12 @@ test.describe('Critical Path: Authentication @critical @smoke', () => {
 
     // Verify successful authentication
     await page.waitForURL('/dashboard')
-    await expect(page.getByText(/your leagues/i)).toBeVisible({ timeout: 10000 })
+    await expect(page.getByRole('heading', { name: 'Your leagues', level: 1 })).toBeVisible({ timeout: 10000 })
   })
 
   test('user can logout successfully', async ({ authenticatedPage }) => {
     await authenticatedPage.goto('/dashboard')
-    await expect(authenticatedPage.getByText(/your leagues/i)).toBeVisible()
+    await expect(authenticatedPage.getByRole('heading', { name: 'Your leagues', level: 1 })).toBeVisible()
 
     // Logout via direct POST to signout endpoint (sidebar is collapsed by default)
     await authenticatedPage.request.post('/auth/signout')
@@ -90,6 +90,20 @@ test.describe('Critical Path: Navigation @critical @smoke', () => {
       // Public page: no redirect to login
       await page.waitForURL(path)
       await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
+    })
+  }
+
+  for (const [where, testId] of [
+    ['the home page', 'landing-discord-bot-link'],
+    ['the header', 'marketing-discord-bot-link'],
+    ['the footer', 'footer-discord-bot-link'],
+  ]) {
+    test(`unauthenticated user can open the Discord bot guide from ${where}`, async ({ page }) => {
+      await page.goto('/')
+      await page.getByTestId(testId).click()
+
+      await page.waitForURL('/how-to-play#discord')
+      await expect(page.getByRole('heading', { level: 2, name: 'Discord bot' })).toBeVisible()
     })
   }
 

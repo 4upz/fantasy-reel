@@ -1,3 +1,4 @@
+import type { Metadata } from 'next'
 import { createClient } from '@/utils/supabase/server'
 import { getCachedActiveParticipant, getCachedLeague, getCachedUser } from '@/utils/supabase/cached'
 import { redirect, notFound } from 'next/navigation'
@@ -13,6 +14,8 @@ import type {
   PickupHolding,
   TeamHolding,
 } from '@/types'
+
+export const metadata: Metadata = { title: 'Standings' }
 
 interface PageProps {
   params: Promise<{ id: string }>
@@ -170,6 +173,7 @@ export default async function StandingsPage({ params }: PageProps) {
       currentUserId={user.id}
       startingBudget={league.faab_budget ?? 0}
       seasonYear={typedLeague.season_year}
+      doublePointsOver90={typedLeague.double_points_over_90}
       isCompleted={typedLeague.status === 'completed'}
       champions={champions}
       reigningChampions={reigningChampions}
