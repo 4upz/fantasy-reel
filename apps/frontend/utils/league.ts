@@ -123,6 +123,11 @@ export function getMovieStatus(
   return 'upcoming'
 }
 
+/** Whether the league plays counterpicks at all, in the draft or in bidding. */
+export function hasCounterpicks(league: Pick<League, 'draft_counterpick_slots' | 'bidding_counterpick_slots'>): boolean {
+  return league.draft_counterpick_slots + league.bidding_counterpick_slots > 0
+}
+
 /**
  * Whether teams can propose trades right now. Trade validation refuses offers
  * from the trade deadline's date on, the same on-or-before-today UTC rule as a

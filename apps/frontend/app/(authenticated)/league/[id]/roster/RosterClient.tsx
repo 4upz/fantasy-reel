@@ -10,6 +10,7 @@ import { findDropBlocker, type DropBlocker } from './dropRules'
 import LeagueMovieModal from '../components/LeagueMovieModal'
 import { RosterHeader, RosterMovieCard, RosterPoster } from './RosterPresentation'
 import { holdingMovie } from '@/utils/holdings'
+import { hasCounterpicks } from '@/utils/league'
 import { useMovieProjections } from '@/hooks/useMovieProjections'
 import { HoldingProjection } from '@/app/components/projections/ProjectionChip'
 import RosterProjectionSummary from './RosterProjectionSummary'
@@ -144,7 +145,7 @@ export default function RosterClient({
         ctx={{
           leagueStatus: league.status,
           dropLimit: league.drop_limit,
-          counterpicksEnabled: league.draft_counterpick_slots + league.bidding_counterpick_slots > 0,
+          counterpicksEnabled: hasCounterpicks(league),
           firstSeason,
         }}
       />
@@ -156,7 +157,7 @@ export default function RosterClient({
         dropCount={dropCount}
         dropLimit={league.drop_limit}
       />
-      <div className="flex justify-end">
+      <div className="flex justify-end empty:hidden">
         <TourButton />
       </div>
 

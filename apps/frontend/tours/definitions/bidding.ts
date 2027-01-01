@@ -6,7 +6,7 @@ import { defineTour } from '../types'
  * placing a bid, and counterpick bids. Being outbid and bid priority are left
  * to the page, which shows both when they happen.
  */
-export const biddingTour = defineTour<{ leagueStatus: LeagueStatus; counterpicksEnabled: boolean; firstSeason: boolean }>({
+export const biddingTour = defineTour<{ leagueStatus: LeagueStatus; counterpicksEnabled: boolean; dropLimit: number; firstSeason: boolean }>({
   id: 'bidding',
   version: 1,
   title: 'Bidding for pickups',
@@ -27,7 +27,11 @@ export const biddingTour = defineTour<{ leagueStatus: LeagueStatus; counterpicks
     {
       anchor: 'place-bid',
       title: 'Bid, even with a full roster',
-      body: 'Pick a movie and an amount. If you have drops left, you can also choose a movie of yours to drop if the bid wins. A bid that still doesn’t fit when bids settle loses and costs nothing.',
+      body: (ctx) => [
+        'Pick a movie and an amount.',
+        ctx.dropLimit !== 0 && 'If you have drops left, you can also choose a movie of yours to drop if the bid wins.',
+        'A bid that still doesn’t fit when bids settle loses and costs nothing.',
+      ].filter(Boolean).join(' '),
     },
     {
       anchor: 'place-counterpick-bid',

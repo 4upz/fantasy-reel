@@ -22,7 +22,7 @@ export const standingsTour = defineTour<{ leagueStatus: LeagueStatus }>({
     {
       anchor: 'standings-list',
       title: 'Scout the other teams',
-      body: 'Teams on the same total share a rank. Open any team to see the movies and counterpicks behind its score, and to spot a trade partner.',
+      body: 'Teams on the same total share a rank. Open any team to see what’s on its roster and how each movie has scored.',
     },
   ],
 })

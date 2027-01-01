@@ -110,7 +110,7 @@ Tours always start for a user who asks: the account menu's **Tour this page**, `
 
 ### Season-tab tours start in a first season
 
-`league-overview`, `roster`, `bidding` and `trading` can't use `newPlayer`, because anyone on those tabs already has an active season. They use `autoStart: (ctx) => ctx.firstSeason`, worked out with `isFirstSeason()`: true until a season of the player's has finished. `standings` repeats Overview's point, so it has `autoStart: () => false`.
+`league-overview`, `roster`, `bidding` and `trading` can't use `newPlayer`, because anyone on those tabs already has an active season. They use `autoStart: (ctx) => ctx.firstSeason`, worked out with `isFirstSeason()`: true until a season of the player's has finished. `standings` repeats Overview's point, so it has `autoStart: () => false`. `season-results` has no `autoStart`, so it starts for everyone the first time they open a finished season.
 
 ## How a tour ends
 

@@ -24,7 +24,7 @@ export const rosterTour = defineTour<{ leagueStatus: LeagueStatus; dropLimit: nu
       // Only cards that can be dropped carry this anchor, so the step drops out when none can.
       anchor: 'roster-movie',
       title: 'Drop before it opens',
-      body: 'Open a movie to drop it. Do it before release day: once a movie opens, it can’t be dropped.',
+      body: 'Select a movie to drop it. Do it before release: once its release day has passed, it can’t be dropped.',
     },
     {
       anchor: 'roster-counterpicks',

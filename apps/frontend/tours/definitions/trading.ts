@@ -4,6 +4,7 @@ import { defineTour } from '../types'
 type TradingCtx = {
   leagueStatus: LeagueStatus
   tradesOpen: boolean
+  counterpicksEnabled: boolean
   reviewEnabled: boolean
   reviewHours: number
   isOwner: boolean
@@ -12,13 +13,13 @@ type TradingCtx = {
 
 const COMPETING_OFFERS = 'Several offers can name the same movie. The first to go through gets it, and the others expire.'
 
-/** What happens after a yes: straight through, or a review period of the league's `trade_veto_hours`. */
+/** What happens after a yes: straight through, or a review period of the league's `trade_veto_hours` (0 skips it). */
 function afterAccept(ctx: TradingCtx): string {
-  if (!ctx.reviewEnabled) return 'Once the other team accepts, the trade goes through shortly after, as long as it’s still valid.'
-  const period = `a ${ctx.reviewHours}-hour review period`
+  if (!ctx.reviewEnabled || ctx.reviewHours === 0) return 'Once the other team accepts, the trade goes through shortly after, as long as it’s still valid.'
+  const period = `${ctx.reviewHours} ${ctx.reviewHours === 1 ? 'hour' : 'hours'}`
   return ctx.isOwner
-    ? `Nothing moves when the other team accepts. As commissioner, you get ${period} to approve it early or veto it. If you do neither, it goes through when the period ends.`
-    : `Nothing moves when the other team accepts. The commissioner gets ${period} to approve it early or veto it. If they do neither, it goes through when the period ends.`
+    ? `Nothing moves when the other team accepts. As commissioner, you have ${period} to approve it early or veto it. If you do neither, it goes through after that, as long as it’s still valid.`
+    : `Nothing moves when the other team accepts. The commissioner has ${period} to approve it early or veto it. If they do neither, it goes through after that, as long as it’s still valid.`
 }
 
 /**
@@ -37,7 +38,10 @@ export const tradingTour = defineTour<TradingCtx>({
     {
       anchor: 'propose-trade',
       title: 'Make an offer',
-      body: 'Offer movies, counterpicks or Fantasy Budget for what another team holds. A movie with a score, or a counterpick on one, can’t be traded. You can set an offer to expire.',
+      body: (ctx) =>
+        ctx.counterpicksEnabled
+          ? 'Offer movies, counterpicks or Fantasy Budget for what another team holds. A movie with a score, or a counterpick on one, can’t be traded. You can set an offer to expire.'
+          : 'Offer movies or Fantasy Budget for what another team holds. A movie with a score can’t be traded. You can set an offer to expire.',
     },
     {
       anchor: 'trade-respond',

@@ -6,7 +6,7 @@ import { defineTour } from '../types'
  * scored and won, and the moves a team has between releases. The Roster,
  * Bidding and Trading tours teach each move in detail.
  */
-export const leagueOverviewTour = defineTour<{ leagueStatus: LeagueStatus; tradesOpen: boolean; dropLimit: number; doublePoints: boolean; firstSeason: boolean }>({
+export const leagueOverviewTour = defineTour<{ leagueStatus: LeagueStatus; tradesOpen: boolean; counterpicksEnabled: boolean; dropLimit: number; doublePoints: boolean; firstSeason: boolean }>({
   id: 'league-overview',
   version: 1,
   title: 'Your season',
@@ -31,7 +31,7 @@ export const leagueOverviewTour = defineTour<{ leagueStatus: LeagueStatus; trade
       title: 'Improve your team between releases',
       body: (ctx) => [
         'Bid for unscored movies no team holds; bids settle weekly.',
-        ctx.tradesOpen && 'Trade movies, counterpicks or Fantasy Budget with other teams.',
+        ctx.tradesOpen && `Trade movies${ctx.counterpicksEnabled ? ', counterpicks' : ''} or Fantasy Budget with other teams.`,
         ctx.dropLimit !== 0 && 'Drop a movie that’s lost its buzz, before it opens, to make room.',
       ].filter(Boolean).join(' '),
     },

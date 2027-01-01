@@ -10,7 +10,7 @@ import { resolveExpiryBounds, type ResolvedExpiry } from '@/utils/tradeExpiry'
 import { useAsyncAction } from '@/hooks/useAsyncAction'
 import { announce } from '@/utils/announce'
 import { FeatureTour } from '@/components/tours'
-import { tradesOpen } from '@/utils/league'
+import { hasCounterpicks, tradesOpen } from '@/utils/league'
 
 // Start the dialog chunk alongside its data; Suspense keeps preparation cancellable.
 const loadProposeTradeModal = () => import('../components/ProposeTradeModal')
@@ -96,6 +96,7 @@ export default function TradingClient({ league, team, currentTeam, otherTeams, i
         ctx={{
           leagueStatus: league.status,
           tradesOpen: tradesOpen(league),
+          counterpicksEnabled: hasCounterpicks(league),
           reviewEnabled: league.trade_review_enabled,
           reviewHours: league.trade_veto_hours,
           isOwner,

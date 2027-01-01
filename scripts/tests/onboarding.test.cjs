@@ -116,16 +116,26 @@ test('season-tab tours start by themselves until a season has finished', () => {
   assert.equal(isFirstSeason(null), false)
 
   const ctxFor = {
-    'league-overview': { leagueStatus: 'active', tradesOpen: true, dropLimit: 2, doublePoints: false },
+    'league-overview': { leagueStatus: 'active', tradesOpen: true, counterpicksEnabled: true, dropLimit: 2, doublePoints: false },
     roster: { leagueStatus: 'active', dropLimit: 2, counterpicksEnabled: true },
-    bidding: { leagueStatus: 'active', counterpicksEnabled: true },
-    trading: { leagueStatus: 'active', tradesOpen: true, reviewEnabled: false, reviewHours: 24, isOwner: false },
+    bidding: { leagueStatus: 'active', counterpicksEnabled: true, dropLimit: 2 },
+    trading: { leagueStatus: 'active', tradesOpen: true, counterpicksEnabled: true, reviewEnabled: false, reviewHours: 24, isOwner: false },
   }
   for (const [id, ctx] of Object.entries(ctxFor)) {
     const candidate = (firstSeason) => [{ tour: getTour(id), ctx: { ...ctx, firstSeason }, order: 0 }]
     assert.ok(pickAutoStart(candidate(true), new Map(), new Date()), `${id} starts in a first season`)
     assert.equal(pickAutoStart(candidate(false), new Map(), new Date()), null, `${id} waits to be asked by a veteran`)
   }
+
+  // A league without drops or counterpicks never reads about them.
+  for (const [id, ctx] of Object.entries(ctxFor)) {
+    const copy = JSON.stringify(applicableSteps(getTour(id), { ...ctx, dropLimit: 0, counterpicksEnabled: false }))
+    assert.doesNotMatch(copy, /\bdrop\b|\bdrops\b|counterpick/i, id)
+  }
+  // A zero-hour review period skips the review, as respond_to_trade does.
+  const noReview = JSON.stringify(applicableSteps(getTour('trading'), { ...ctxFor.trading, reviewEnabled: true, reviewHours: 0 }))
+  assert.doesNotMatch(noReview, /commissioner/i)
+
   // Standings repeats Overview's point, so it only plays when asked.
   assert.equal(pickAutoStart([{ tour: getTour('standings'), ctx: { leagueStatus: 'active' }, order: 0 }], new Map(), new Date()), null)
 })

@@ -15,7 +15,7 @@ import MovieGrid from '../components/MovieGrid'
 import LeagueReleaseBoard from '../components/LeagueReleaseBoard'
 import EditTeamModal from '../components/EditTeamModal'
 import { FeatureTour, TourButton } from '@/components/tours'
-import { tradesOpen } from '@/utils/league'
+import { hasCounterpicks, tradesOpen } from '@/utils/league'
 
 interface Props {
   league: League
@@ -107,6 +107,7 @@ export default function DashboardClient({
         ctx={{
           leagueStatus: league.status,
           tradesOpen: tradesOpen(league),
+          counterpicksEnabled: hasCounterpicks(league),
           dropLimit: league.drop_limit,
           doublePoints: league.double_points_over_90,
           firstSeason,

@@ -292,7 +292,7 @@ export default function BiddingShell({
 
   return (
     <BiddingProvider value={contextValue}>
-      <FeatureTour id="bidding" ctx={{ leagueStatus: league.status, counterpicksEnabled: hasCounterpicks, firstSeason }} />
+      <FeatureTour id="bidding" ctx={{ leagueStatus: league.status, counterpicksEnabled: hasCounterpicks, dropLimit: league.drop_limit, firstSeason }} />
       <div className="space-y-6" data-testid="bidding-panel">
         {/* Header: budget and slots, then the two ways to spend them */}
         <div className="card p-4 sm:p-5">
