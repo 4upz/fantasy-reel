@@ -149,11 +149,11 @@ export default function RosterClient({
         }}
       />
       <RosterHeader
-          teamName={team.name}
-          slotsFilled={totalMovies}
-          totalSlots={league.total_slots}
-          remainingBudget={budget?.remaining_budget ?? null}
-          dropCount={dropCount}
+        teamName={team.name}
+        slotsFilled={totalMovies}
+        totalSlots={league.total_slots}
+        remainingBudget={budget?.remaining_budget ?? null}
+        dropCount={dropCount}
         dropLimit={league.drop_limit}
       />
       <div className="flex justify-end">

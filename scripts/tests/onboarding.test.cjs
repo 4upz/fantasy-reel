@@ -110,23 +110,6 @@ test('the counterpick round needs a team, and only the owner learns to end it', 
   assert.deepEqual(titles('counterpick-round', { ...ctx, hasTeam: false }), [])
 })
 
-test('onboarding tours start by themselves only for newcomers', () => {
-  const ids = ['welcome', 'league-setup', 'league-waiting', 'league-settings', 'draft-room', 'counterpick-round']
-  const ctxFor = {
-    welcome: { loaded: true },
-    'league-setup': { isOwner: true, leagueStatus: 'setup' },
-    'league-waiting': { isOwner: false, leagueStatus: 'setup' },
-    'league-settings': { leagueStatus: 'setup' },
-    'draft-room': { leagueStatus: 'drafting' },
-    'counterpick-round': { leagueStatus: 'counterpicking', hasTeam: true },
-  }
-  for (const id of ids) {
-    const candidate = (newPlayer) => [{ tour: getTour(id), ctx: { ...ctxFor[id], newPlayer }, order: 0 }]
-    assert.ok(pickAutoStart(candidate(true), new Map(), new Date()), `${id} starts for a newcomer`)
-    assert.equal(pickAutoStart(candidate(false), new Map(), new Date()), null, `${id} waits to be asked by a veteran`)
-  }
-})
-
 test('season-tab tours start by themselves until a season has finished', () => {
   assert.equal(isFirstSeason([membership('a', 'active')]), true)
   assert.equal(isFirstSeason([membership('a', 'active'), membership('b', 'completed', { participant: 'left' })]), false)
@@ -145,4 +128,21 @@ test('season-tab tours start by themselves until a season has finished', () => {
   }
   // Standings repeats Overview's point, so it only plays when asked.
   assert.equal(pickAutoStart([{ tour: getTour('standings'), ctx: { leagueStatus: 'active' }, order: 0 }], new Map(), new Date()), null)
+})
+
+test('onboarding tours start by themselves only for newcomers', () => {
+  const ids = ['welcome', 'league-setup', 'league-waiting', 'league-settings', 'draft-room', 'counterpick-round']
+  const ctxFor = {
+    welcome: { loaded: true },
+    'league-setup': { isOwner: true, leagueStatus: 'setup' },
+    'league-waiting': { isOwner: false, leagueStatus: 'setup' },
+    'league-settings': { leagueStatus: 'setup' },
+    'draft-room': { leagueStatus: 'drafting' },
+    'counterpick-round': { leagueStatus: 'counterpicking', hasTeam: true },
+  }
+  for (const id of ids) {
+    const candidate = (newPlayer) => [{ tour: getTour(id), ctx: { ...ctxFor[id], newPlayer }, order: 0 }]
+    assert.ok(pickAutoStart(candidate(true), new Map(), new Date()), `${id} starts for a newcomer`)
+    assert.equal(pickAutoStart(candidate(false), new Map(), new Date()), null, `${id} waits to be asked by a veteran`)
+  }
 })
