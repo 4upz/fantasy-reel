@@ -12,7 +12,7 @@ first release, each made of two or three layers so the parts can slide into plac
 | I2 `wishlist` | Wishlist, empty (mine and league-mates) | back, front, heart |
 | I3 `bids` | Bids, empty; bid history, empty | card, slip, coin |
 | I4 `notifications` | Notifications, empty | crest, board, bulbs |
-| I5 `draft` | Draft before it starts; roster before the draft | seats, ticket |
+| I5 `draft` | Draft before it starts; roster before the draft | spot, poster, curtains |
 | I6 `entrance` | No leagues yet; season not open | building, canopy, doors |
 | I7 `champion` | Season complete, behind the champion card | sunburst, card, stars |
 
