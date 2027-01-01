@@ -591,8 +591,14 @@ Deno.test('isUpcomingMovie', async (t) => {
   })
 
   await t.step('rejects a movie that is already out, even in its own season', () => {
-    // Last year's season: this year's 1 January is not "already out" on that day.
-    const result = isUpcomingMovie(`${THIS_YEAR - 1}-06-15`, THIS_YEAR - 1)
+    // Yesterday, judged by yesterday's season: always already out, and
+    // never tripping the previous-season cutoff first. (Jan 1 of the
+    // current year is not < today on Jan 1 itself.)
+    const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000)
+    const result = isUpcomingMovie(
+      yesterday.toISOString().slice(0, 10),
+      yesterday.getUTCFullYear(),
+    )
     assertEquals(result.valid, false)
     assertEquals(result.reason, 'Movie has already been released')
   })
