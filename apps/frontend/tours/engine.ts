@@ -133,7 +133,8 @@ function clamp(value: number, min: number, max: number): number {
 /**
  * Where to put a step's card, inside the band the fixed chrome leaves free.
  * With no anchor it is centered. On a narrow screen it docks to whichever edge
- * is farther from the anchor, so it never covers what it points at. Otherwise
+ * is farther from the anchor, but to the top only when the anchor starts below
+ * it, so it never hides where a tall anchor begins. Otherwise
  * it sits beside the anchor on the preferred side, falling back through the
  * others to the first that fits, and is clamped to the band either way.
  */
@@ -165,7 +166,7 @@ export function placeCard(
     const anchorMiddle = anchor.top + anchor.height / 2
     const bandMiddle = (bandTop + bandBottom) / 2
     return {
-      top: anchorMiddle > bandMiddle ? bandTop : maxTop,
+      top: anchorMiddle > bandMiddle && anchor.top >= bandTop + height ? bandTop : maxTop,
       left: VIEWPORT_MARGIN,
       docked: true,
       maxHeight,
@@ -205,25 +206,22 @@ export function placeCard(
 }
 
 /**
- * How far to scroll so the card no longer covers the element it points at,
- * given both as they sit now. On a phone the card is docked: the element goes
- * to the free part of the screen, its top first when it's too tall to fit.
- * When no side of a desktop element had room, the element goes to the top of the
- * free band with room for the card below it; when the two can't fit one
- * above the other, it stays put and the card keeps to the roomier edge.
+ * How far to scroll when the card covers the element it points at. The element
+ * goes to the top of the free band with the card below it, or, when the page
+ * ends before that, below the card. On a phone an element too tall for that
+ * still shows its top; on a wider screen the card stays pinned to the roomier
+ * edge, and the page moves only if the element's top is cut off.
+ * `scrollRoom` is how much farther down the page can scroll.
  */
-export function scrollClearOfCard(anchor: Box, card: Box, viewport: Size, insets: Insets = { top: 0, bottom: 0 }): number {
+export function scrollClearOfCard(anchor: Box, card: Size, viewport: Size, insets: Insets, scrollRoom: number): number {
   const bandTop = insets.top + VIEWPORT_MARGIN
   const bandBottom = viewport.height - insets.bottom - VIEWPORT_MARGIN
-  const cardTop = card.top
-  const cardBottom = card.top + card.height
-  if (viewport.width < DOCK_BELOW_WIDTH) {
-    // Moving the element further toward the edge it's near keeps the card
-    // docked where it is, so this settles in one scroll.
-    return cardTop > viewport.height / 2
-      ? Math.min(anchor.top + anchor.height - (cardTop - VIEWPORT_MARGIN), anchor.top - bandTop)
-      : anchor.top - (cardBottom + VIEWPORT_MARGIN)
-  }
-  if (anchor.height + ANCHOR_GAP + card.height > bandBottom - bandTop) return 0
-  return anchor.top - bandTop
+  const toBandTop = anchor.top - bandTop
+  const spare = bandBottom - bandTop - anchor.height - ANCHOR_GAP - card.height
+  if (spare < 0 && viewport.width >= DOCK_BELOW_WIDTH) return Math.min(toBandTop, 0)
+
+  // Anywhere within `slack` of the band's top leaves room for the card below.
+  const slack = Math.max(spare, 0)
+  if (toBandTop - slack <= scrollRoom) return toBandTop
+  return toBandTop - card.height - ANCHOR_GAP - slack
 }

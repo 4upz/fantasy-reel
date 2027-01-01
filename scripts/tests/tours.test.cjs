@@ -210,24 +210,58 @@ test('a card taller than the free band scrolls inside itself (200% zoom)', () =>
   assert.equal(position.top, 56 + engine.VIEWPORT_MARGIN)
 })
 
-test('a desktop element the card had to cover scrolls up so the card fits below it', () => {
-  const viewport = { width: 1280, height: 720 }
-  const anchor = { top: 155, left: 330, width: 690, height: 414 }
-  const card = { top: 245, left: 916, width: 352, height: 235 }
-  const delta = engine.scrollClearOfCard(anchor, card, viewport)
-  assert.equal(delta, 155 - engine.VIEWPORT_MARGIN)
-  const moved = { ...anchor, top: anchor.top - delta }
-  assert.equal(engine.placeCard(moved, card, viewport).top, moved.top + moved.height + engine.ANCHOR_GAP, 'the card now sits below')
-  assert.equal(engine.scrollClearOfCard({ ...anchor, height: 600 }, card, viewport), 0, 'too tall for both: leave it')
+test('on a phone the card never docks over the start of a tall anchor', () => {
+  const phone = { width: 390, height: 844 }
+  const insets = { top: 113, bottom: 76 }
+  const tall = engine.placeCard({ top: 300, left: 16, width: 358, height: 700 }, card, phone, insets)
+  assert.equal(tall.top, 844 - 76 - engine.VIEWPORT_MARGIN - 220, 'low on the screen, but the card stays at the bottom')
 })
 
-test('on a phone, a tall element starts just below a card docked at the top', () => {
-  const viewport = { width: 390, height: 844 }
-  const insets = { top: 120, bottom: 80 }
-  const card = { top: 132, left: 12, width: 366, height: 340 }
-  const anchor = { top: 320, left: 16, width: 358, height: 450 }
-  assert.equal(engine.scrollClearOfCard(anchor, card, viewport, insets), 320 - (472 + engine.VIEWPORT_MARGIN))
-  const docked = { top: 452, left: 12, width: 366, height: 300 }
-  const low = { top: 500, left: 16, width: 358, height: 120 }
-  assert.equal(engine.scrollClearOfCard(low, docked, viewport, insets), 620 - (452 - engine.VIEWPORT_MARGIN), 'a short one moves just above a card at the bottom')
+/** Scrolls the anchor as the overlay would and places the card again. */
+function afterScroll(anchor, size, screen, insets, scrollRoom) {
+  const delta = Math.min(engine.scrollClearOfCard(anchor, size, screen, insets, scrollRoom), scrollRoom)
+  const moved = { ...anchor, top: anchor.top - delta }
+  return { delta, top: moved.top, bottom: moved.top + moved.height, card: engine.placeCard(moved, size, screen, insets) }
+}
+
+test('a desktop element the card had to cover scrolls up so the card fits below it', () => {
+  const screen = { width: 1280, height: 720 }
+  const insets = { top: 62, bottom: 0, left: 68 }
+  const size = { width: 352, height: 235 }
+  const anchor = { top: 200, left: 330, width: 690, height: 360 }
+  const plenty = afterScroll(anchor, size, screen, insets, 1000)
+  assert.equal(plenty.top, insets.top + engine.VIEWPORT_MARGIN)
+  assert.equal(plenty.card.top, plenty.bottom + engine.ANCHOR_GAP, 'the card now sits below')
+
+  const pageEnd = afterScroll(anchor, size, screen, insets, 20)
+  assert.ok(pageEnd.delta < 0, 'no page left below: scroll the other way')
+  assert.equal(pageEnd.card.top + size.height, pageEnd.top - engine.ANCHOR_GAP, 'the card now sits above')
+})
+
+test('a desktop element too tall to stack with the card moves only if its top is cut off', () => {
+  const screen = { width: 1280, height: 720 }
+  const insets = { top: 62, bottom: 0 }
+  const tall = { top: 100, left: 330, width: 690, height: 600 }
+  assert.equal(engine.scrollClearOfCard(tall, card, screen, insets, 1000), 0)
+  assert.equal(afterScroll({ ...tall, top: -200 }, card, screen, insets, 1000).top, insets.top + engine.VIEWPORT_MARGIN)
+})
+
+test('on a phone a covered element ends up clear of the card, or showing its top', () => {
+  const phone = { width: 390, height: 844 }
+  const insets = { top: 113, bottom: 76 }
+  const bandTop = insets.top + engine.VIEWPORT_MARGIN
+  // 337px docks at the bottom with its top edge above the middle of the screen.
+  const size = { width: 366, height: 337 }
+  for (const height of [120, 280, 400, 800, 1600]) {
+    for (const top of [-300, 130, 300, 420]) {
+      const anchor = { top, left: 16, width: 358, height }
+      const down = afterScroll(anchor, size, phone, insets, 1000)
+      assert.equal(down.top, bandTop, `${height}px from ${top}: top of the free band`)
+      assert.ok(down.card.top > bandTop, 'card at the bottom')
+      assert.equal(engine.scrollClearOfCard({ ...anchor, top: down.top }, size, phone, insets, 1000), 0, 'settled')
+    }
+    const pageEnd = afterScroll({ top: 420, left: 16, width: 358, height }, size, phone, insets, 0)
+    assert.equal(pageEnd.card.top, bandTop, `${height}px at the page end: card at the top`)
+    assert.ok(pageEnd.top >= bandTop + size.height, 'element starts below it')
+  }
 })
