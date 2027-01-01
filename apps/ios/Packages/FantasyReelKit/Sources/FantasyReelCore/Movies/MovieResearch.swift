@@ -195,12 +195,12 @@ public struct MovieDetails: Codable, Sendable, Hashable, Identifiable {
 
     /// A Rotten Tomatoes search for the title, for a movie whose page isn't known.
     public var rottenTomatoesSearchURL: URL? {
-        var components = URLComponents(string: "https://www.rottentomatoes.com/search")
-        components?.queryItems = [URLQueryItem(name: "search", value: title)]
+        guard var components = URLComponents(string: "https://www.rottentomatoes.com/search") else { return nil }
+        components.queryItems = [URLQueryItem(name: "search", value: title)]
         // URLQueryItem leaves "+" alone, which a server reads as a space.
-        components?.percentEncodedQuery = components?.percentEncodedQuery?
-            .replacingOccurrences(of: "+", with: "%2B")
-        return components?.url
+        let query = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        components.percentEncodedQuery = query
+        return components.url
     }
 }
 
