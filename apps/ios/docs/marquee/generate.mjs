@@ -216,12 +216,18 @@ const PIECES = {
   // I5 · Draft before it starts, roster before the draft: curtain up on a spotlit,
   // still-blank poster. The season's movies haven't been picked yet.
   draft: [
-    ['spot', (p) => (pathEl(rayWedges(6, 150, 58, 122).map((t) => d(clip(shift(t, 120, -6), [[0, 20], [240, 20], [240, 112], [0, 112]]))).join(''), p.gold, ` fill-opacity="${p.rayOpacity * 0.55}"`))
+    // A dim back wall, so the opening reads as a stage rather than a hole in the page.
+    ['spot', (p) => rect(30, 20, 180, 92, 0, p.keyline ? mix(p.page, p.slate, 0.16) : mix(p.ink, p.burgundy, 0.2)) + (pathEl(rayWedges(6, 150, 58, 122).map((t) => d(clip(shift(t, 120, -6), [[0, 20], [240, 20], [240, 112], [0, 112]]))).join(''), p.gold, ` fill-opacity="${p.rayOpacity * 0.55}"`))
       + rect(30, 112, 180, 9, 3, p.slate) + rect(40, 121, 160, 6, 2, mix(p.slate, p.ink, 0.3))
       // Footlights along the stage lip, lit: the show is about to start.
-      + bulbs(56, 124, 184, 124, 9, 1.7, p.goldLight)],
-    ['poster', (p) => posterCard(p, 120, 80, 0, p.gold, { w: 46, h: 62, badge: badge(0, -8, 12, star(0, -8, 7.5, p.goldLight)) })
-      .replace(/stroke-width="3"/, 'stroke-width="2.4"')],
+      + bulbs(80, 124, 160, 124, 6, 1.7, p.goldLight)],
+    // Still blank: no picks yet, so no sun, rays or star, just the frame waiting for one.
+    ['poster', (p) => g(120, 80, 0, [
+      keylineRect(p, -23, -31, 46, 62, 6),
+      rect(-23, -31, 46, 62, 6, p.gold),
+      rect(-15, -23, 30, 46, 3, mix(p.gold, '#ffffff', 0.16)),
+      rect(-23, -31, 46, 62, 6, 'none', ` stroke="${p.ivory}" stroke-width="2.4"`),
+    ].join(''))],
     ['curtains', (p) => {
       const fold = mix(p.burgundy, p.ink, 0.28);
       const drape = (m) => {
