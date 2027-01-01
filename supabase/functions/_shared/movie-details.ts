@@ -21,6 +21,7 @@ interface TMDbMovieDetails {
   backdrop_path: string | null
   vote_average: number
   vote_count: number
+  popularity?: number
   budget: number
   revenue: number
   genres: Array<{ id: number; name: string }>
@@ -67,6 +68,8 @@ export interface MovieDetailsResponse {
   backdrop_url: string | null
   vote_average: number
   vote_count: number
+  /** TMDb's current popularity; absent on rows cached before it was kept. Auto-draft orders by it. */
+  popularity?: number
   genres: Array<{ id: number; name: string }>
   cast: CastMember[]
   director: string | null
@@ -123,10 +126,16 @@ function toMovieDetailsResponse(movieDetails: TMDbMovieDetails): MovieDetailsRes
       : null,
     vote_average: movieDetails.vote_average,
     vote_count: movieDetails.vote_count,
+    popularity: movieDetails.popularity,
     genres: movieDetails.genres,
     cast,
     director: credits?.crew?.find((c) => c.job === 'Director')?.name || null,
   }
+}
+
+/** TMDb answered, but its record of the movie is unusable. Not an outage. */
+export class InvalidMovieMetadataError extends TMDbApiError {
+  constructor() { super(502, 'TMDb returned invalid movie metadata') }
 }
 
 async function fetchMovieDetails(tmdbId: number, tmdbToken: string): Promise<MovieDetailsResponse> {
@@ -134,7 +143,7 @@ async function fetchMovieDetails(tmdbId: number, tmdbToken: string): Promise<Mov
   const details = toMovieDetailsResponse(await tmdbGetJson<TMDbMovieDetails>(url, tmdbToken))
   // Reject malformed successful responses before the shared cache can retain them.
   if (!hasValidMovieMetadata(details, tmdbId)) {
-    throw new TMDbApiError(502, 'TMDb returned invalid movie metadata')
+    throw new InvalidMovieMetadataError()
   }
   return details
 }

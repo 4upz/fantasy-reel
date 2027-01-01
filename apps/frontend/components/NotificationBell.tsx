@@ -124,10 +124,8 @@ export default function NotificationBell() {
     void markAllAsRead()
   }
 
-  const handleNotificationClick = async (notification: Notification) => {
-    if (!notification.read_at) {
-      await markAsRead(notification.id)
-    }
+  const handleNotificationClick = (notification: Notification) => {
+    if (!notification.read_at) void markAsRead(notification.id)
     close()
   }
 

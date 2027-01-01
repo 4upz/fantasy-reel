@@ -1,10 +1,11 @@
-import { getMovieDetails, hasValidMovieMetadata, type MovieDetailsResponse } from './movie-details.ts'
+import { getMovieDetails, InvalidMovieMetadataError, hasValidMovieMetadata, type MovieDetailsResponse } from './movie-details.ts'
 import { TMDbApiError } from './tmdb.ts'
 import { isUpcomingMovie } from './utils.ts'
 import { serializeError, type Logger } from './logger.ts'
 
 export class DraftMovieMetadataError extends Error {
-  constructor(message: string, readonly status: 400 | 404 | 503) {
+  /** `unusable`: TMDb answered with a record nobody can draft from, rather than failing to answer. */
+  constructor(message: string, readonly status: 400 | 404 | 503, readonly unusable = false) {
     super(message)
   }
 }
@@ -14,7 +15,7 @@ const LOOKUP_FAILED = 'Movie details could not be verified. Please try again.'
 /** Only these canonical metadata columns may be written; fantasy scores stay intact. */
 export function toDraftMovieMetadata(tmdbId: number, details: MovieDetailsResponse, seasonYear: number) {
   if (!hasValidMovieMetadata(details, tmdbId)) {
-    throw new DraftMovieMetadataError(LOOKUP_FAILED, 503)
+    throw new DraftMovieMetadataError(LOOKUP_FAILED, 503, true)
   }
 
   const releaseDate = details.release_date || null
@@ -47,7 +48,7 @@ export async function resolveDraftMovieMetadata(tmdbId: number, seasonYear: numb
       throw new DraftMovieMetadataError('Movie not found', 404)
     }
     log.warn('Draft movie lookup failed', { tmdb_id: tmdbId, error: serializeError(error) })
-    throw new DraftMovieMetadataError(LOOKUP_FAILED, 503)
+    throw new DraftMovieMetadataError(LOOKUP_FAILED, 503, error instanceof InvalidMovieMetadataError)
   }
   return toDraftMovieMetadata(tmdbId, details, seasonYear)
 }

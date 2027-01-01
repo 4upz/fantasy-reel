@@ -3,6 +3,7 @@ import {
   isAuthError, isValidUUID, createServiceClient, internalErrorResponse,
 } from '../_shared/utils.ts'
 import { createLogger } from '../_shared/logger.ts'
+import { startAutoDraft } from '../_shared/auto-draft.ts'
 import { DraftSubmissionError, readDraftBody, findDraftReplay, parseDraftAttempt, throwDraftRpcError } from '../_shared/draft-submissions.ts'
 
 const log = createLogger('make-counterpick')
@@ -51,6 +52,7 @@ Deno.serve(async (req) => {
       p_expected_pick: expectedPick, p_request_id: attempt.requestId,
     })
     throwDraftRpcError(error)
+    startAutoDraft(service, league_id)
     return jsonResponse(data, 201)
   } catch (error) {
     if (error instanceof DraftSubmissionError) return errorResponse(error.message, error.status)

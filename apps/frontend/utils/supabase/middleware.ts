@@ -12,7 +12,7 @@ const EXPECTED_AUTH_ERROR_CODES = new Set([
   'refresh_token_already_used',
 ])
 
-const PUBLIC_PATHS = ['/', '/login', '/signup', '/auth', '/forgot-password', '/reset-password', '/join']
+const PUBLIC_PATHS = ['/', '/login', '/signup', '/auth', '/forgot-password', '/reset-password']
 
 /** Single public pages; unlike PUBLIC_PATHS, nothing below them is public. */
 const PUBLIC_PAGES = ['/how-to-play', '/privacy', '/terms', '/unsubscribe']
@@ -80,6 +80,14 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   if (!user && !isPublicPath(pathname)) {
     const url = request.nextUrl.clone()
     url.pathname = '/login'
+    // An invite link carries its code or token through sign-in. This has to
+    // happen here: the (authenticated) layout can't see the URL, and it would
+    // redirect to a bare /login before the join page could.
+    const { searchParams, search } = request.nextUrl
+    if (pathname === '/join' && (searchParams.get('code') || searchParams.get('token'))) {
+      url.search = ''
+      url.searchParams.set('next', `${pathname}${search}`)
+    }
     return NextResponse.redirect(url)
   }
 

@@ -18,14 +18,8 @@ export default async function JoinPage({ searchParams }: PageProps) {
   } = await supabase.auth.getUser()
 
   if (!user) {
-    // Redirect to login with return URL, preserving the token or code
-    let returnUrl = '/join'
-    if (token) {
-      returnUrl = `/join?token=${token}`
-    } else if (code) {
-      returnUrl = `/join?code=${code}`
-    }
-    redirect(`/login?returnUrl=${encodeURIComponent(returnUrl)}`)
+    // The middleware already sent signed-out visitors to login with their invite
+    redirect('/login')
   }
 
   const displayName = user.user_metadata?.display_name || user.email || 'User'

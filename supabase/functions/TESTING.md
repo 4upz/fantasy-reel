@@ -359,7 +359,7 @@ The E2E Tests workflow (`.github/workflows/e2e-tests.yml`) runs these jobs at th
 - **API integration tests (4 shards):** `scripts/shard-function-tests.cjs` splits `tests/*.test.ts` by file size, so new files are picked up automatically. List a shard's files with `node scripts/shard-function-tests.cjs 2/4`.
 - **Browser tests (3 shards):** Playwright's `--shard`, with Chromium, 2 workers, and no retries.
 
-`E2E Tests (Chromium)` passes only if every job did. A test must not depend on data left by another file: they may run on different machines. The shared setup is `.github/actions/start-test-stack`; it leaves out Studio, postgres-meta and the log services, so a test that needs one must add it back there.
+`E2E Tests (Chromium)` passes only if every job did. On a PR that only changes `apps/ios` or the iOS workflows, the test jobs are skipped and it passes; pushes to `main` always run everything. A test must not depend on data left by another file: they may run on different machines. The shared setup is `.github/actions/start-test-stack`; it leaves out Studio, postgres-meta and the log services, so a test that needs one must add it back there.
 
 ---
 

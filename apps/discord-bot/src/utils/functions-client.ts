@@ -33,6 +33,7 @@ function stableKey(obj: Record<string, unknown>): string {
 const SEARCH_TTL_MS = 10 * 60 * 1000 // 10 minutes -- autocomplete re-queries the same prefixes constantly
 const DETAILS_TTL_MS = 60 * 60 * 1000 // 1 hour -- movie metadata rarely changes within a session
 const BROWSE_TTL_MS = 15 * 60 * 1000 // 15 minutes -- top-available filters this against league state per call, so the raw list is safe to reuse
+const PROJECTIONS_TTL_MS = 10 * 60 * 1000 // 10 minutes -- projections are re-computed daily, and the display gate memoizes for 60 s server-side
 
 // One shared cache for all edge-function lookups, keyed `${fnName}:${stableKey(...)}`
 // so entries from different endpoints never collide. Each call supplies its own
@@ -173,5 +174,37 @@ export function getMovieDetails(tmdbId: number): Promise<EdgeFunctionResult<Movi
     { tmdb_id: tmdbId },
     DETAILS_TTL_MS,
     () => callEdgeFunction('get-movie-details', { tmdb_id: tmdbId })
+  )
+}
+
+/** One movie's projected score, as get-movie-projections serves it (`_shared/projection-types.ts`). */
+export interface MovieProjection {
+  tmdb_id: number
+  projected_rt: number
+  /** Middle 50%, calibrated. */
+  range50: [number, number]
+  low_confidence: boolean
+  insufficient_history: boolean
+  expected_points: number
+  early_rt: { score: number; reviews: number } | null
+}
+
+export type GetMovieProjectionsResponse =
+  | { enabled: false }
+  | { enabled: true; model_version: number; projections: Record<string, MovieProjection | null> }
+
+/**
+ * Projected scores (Beta) for movies in one league. The Edge Function owns the
+ * gate: a league outside the `projections_display` allowlist answers
+ * `{ enabled: false }`. Callers go through `fetchProjections` (utils/projections.ts).
+ */
+export function getMovieProjections(
+  leagueId: string,
+  tmdbIds: number[],
+  opts: { compute?: boolean } = {}
+): Promise<EdgeFunctionResult<GetMovieProjectionsResponse>> {
+  const body = { league_id: leagueId, tmdb_ids: tmdbIds, ...(opts.compute ? { compute: true } : {}) }
+  return cachedCall<GetMovieProjectionsResponse>('get-movie-projections', body, PROJECTIONS_TTL_MS, () =>
+    callEdgeFunction('get-movie-projections', body)
   )
 }
