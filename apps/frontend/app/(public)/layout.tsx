@@ -1,5 +1,5 @@
 import ThemeMenu from '@/components/theme/ThemeMenu'
-import LegalLinks from '../components/LegalLinks'
+import FooterLinks from '../components/FooterLinks'
 
 interface Props {
   children: React.ReactNode
@@ -16,7 +16,7 @@ export default function PublicLayout({ children }: Props) {
       </main>
       {/* Sign-up collects personal information, so the policy stays one tap away. */}
       <footer className="flex justify-center px-4 py-6">
-        <LegalLinks />
+        <FooterLinks />
       </footer>
     </div>
   )

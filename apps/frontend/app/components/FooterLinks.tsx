@@ -3,25 +3,26 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 
-interface LegalLink {
+interface FooterLink {
   label: string
   href: string
   testId: string
 }
 
-/** Add new policy pages here; every footer picks them up. */
-const LEGAL_LINKS: LegalLink[] = [
+/** Add new About or policy pages here; every footer picks them up. */
+const FOOTER_LINKS: FooterLink[] = [
+  { label: 'About', href: '/about', testId: 'footer-about-link' },
   { label: 'Terms of service', href: '/terms', testId: 'footer-terms-link' },
   { label: 'Privacy policy', href: '/privacy', testId: 'footer-privacy-link' },
 ]
 
-/** Text links to the site's policy pages, shown in every footer. */
-export default function LegalLinks(): React.ReactElement {
+/** Text links to the About page and the site's policy pages, shown in every footer. */
+export default function FooterLinks(): React.ReactElement {
   const pathname = usePathname()
 
   return (
     <ul className="flex flex-wrap justify-center gap-x-1">
-      {LEGAL_LINKS.map(({ label, href, testId }) => (
+      {FOOTER_LINKS.map(({ label, href, testId }) => (
         <li key={href}>
           {/* Rarely opened: don't fetch the page every time a footer scrolls into view. */}
           <Link

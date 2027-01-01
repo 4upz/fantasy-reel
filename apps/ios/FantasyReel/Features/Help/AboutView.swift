@@ -14,7 +14,7 @@ struct AboutView: View {
         FRPage(spacing: 28) {
             header
             VStack(alignment: .leading, spacing: 12) {
-                Paragraph("Fantasy Reel is a fantasy league for movies. Each season you and your friends draft upcoming releases, then earn points from their Rotten Tomatoes Tomatometer scores once they open.")
+                Paragraph("Fantasy Reel is a fantasy league for movies. Each season you and your friends draft upcoming releases, then earn points from their Rotten Tomatoes critic scores once they open.")
                 Paragraph("Between releases, bid on movies nobody drafted, trade with other teams, and counterpick an opponent's movie you expect to flop. The team with the highest-scoring roster when the season ends wins.")
             }
             if let history = Self.history {
