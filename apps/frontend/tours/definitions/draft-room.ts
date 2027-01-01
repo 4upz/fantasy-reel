@@ -21,13 +21,13 @@ export const draftRoomTour = defineTour<{
     {
       anchor: 'draft-turn',
       title: 'Whose turn it is',
-      body: 'Teams pick one at a time, and the order reverses each round. There’s no timer: the draft waits for whoever is picking. This lights up when it’s your turn.',
+      body: 'Teams pick one at a time, and the order reverses each round. There’s no timer. This lights up when it’s your turn.',
     },
     {
       title: 'How movies score',
       body: (ctx) => [
-        'A movie scores its Tomatometer minus 60, from release day. 84% earns 24 points, 60% earns nothing, and flops cost you.',
-        ...(ctx.doublePoints ? ['Your league doubles points above 90%, so each point over 90 counts twice.'] : []),
+        'A movie scores its Rotten Tomatoes Tomatometer minus 60, counted from release day: 84% earns 24 points and 60% earns nothing. A flop costs you points, but never more than 20.',
+        ...(ctx.doublePoints ? ['Your league doubles points above 90%, so a 96% movie earns 42 points instead of 36.'] : []),
       ],
     },
     {

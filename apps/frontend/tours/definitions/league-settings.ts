@@ -27,7 +27,7 @@ export const leagueSettingsTour = defineTour<{ leagueStatus: LeagueStatus }>({
     {
       anchor: 'settings-counterpicks',
       title: 'Counterpicks',
-      body: 'Counterpick slots set how many counterpicks each team gets; a counterpick scores a rival’s movie in reverse. They lock when the draft starts.',
+      body: 'A counterpick scores a rival’s movie in reverse. These slots set how many each team gets. They lock when the draft starts.',
     },
     {
       anchor: 'settings-roster',

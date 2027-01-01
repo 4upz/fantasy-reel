@@ -71,7 +71,7 @@ Short walkthroughs that start the first time someone opens a page, so players le
 
 **Teach each idea once.** The scoring rule lives in `draft-room` step 2, and what a counterpick is lives in `counterpick-round` step 1 and `bidding`. Elsewhere, refer to it in half a sentence.
 
-**Replay only.** A tour whose page already explains itself can set `autoStart: () => false`, so it plays only when asked. `league-settings` does: its fields have their own helper text, and the dashboard's Next step card already sends the commissioner there.
+**Replay only.** A tour whose page already explains itself can set `autoStart: () => false`, so it plays only when asked. `league-settings` does: its fields have their own helper text, and the setup tour already says to check Settings. That makes it the one exception to the newcomers rule below.
 
 ## Context (`ctx`)
 

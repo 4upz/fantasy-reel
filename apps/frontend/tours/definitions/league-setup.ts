@@ -24,7 +24,7 @@ export const leagueSetupTour = defineTour<{ isOwner: boolean; leagueStatus: Leag
       title: 'Start the draft',
       body: [
         'You need at least 2 players. Teams take turns picking on this page, and there’s no timer.',
-        'Check Settings first: starting closes the league to new players, and most settings lock.',
+        'Check Settings first: starting closes the league to new players and locks the draft order, roster slots and counterpicks.',
       ],
     },
   ],
