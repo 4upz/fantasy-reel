@@ -1,7 +1,7 @@
 {
   "images": [
     {
-      "filename": "DraftTicket-light.svg",
+      "filename": "DraftCurtains-light.svg",
       "idiom": "universal"
     },
     {
@@ -11,7 +11,7 @@
           "value": "dark"
         }
       ],
-      "filename": "DraftTicket-dark.svg",
+      "filename": "DraftCurtains-dark.svg",
       "idiom": "universal"
     }
   ],

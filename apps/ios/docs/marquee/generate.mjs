@@ -213,38 +213,13 @@ const PIECES = {
     }],
   ],
 
-  // I5 · Draft before it starts, roster before the draft: seats and a ticket.
+  // I5 · Draft before it starts, roster before the draft: curtain up on a spotlit,
+  // still-blank poster. The season's movies haven't been picked yet.
   draft: [
-    ['seats', (p) => [80, 120, 160].map((x) => seat(p, x, 126)).join('')
-      + rect(54, 120, 132, 6, 3, mix(p.slate, p.ink, 0.25))],
-    ['ticket', (p) => g(136, 34, -9, ticket(p))],
-  ],
-
-  // Candidate A · the draft board: empty poster slots, the first pick dropping in.
-  draftBoard: [
-    ['burst', (p) => g(120, 42, 0, pathEl(rayWedges(11, 40).map((t) => d(clip(t, halfDisc(40)))).join(''), p.gold, ` fill-opacity="${p.rayOpacity}"`)
-      + pathEl(d(halfDisc(14)), p.gold))],
-    ['board', (p) => {
-      const slot = mix(p.burgundy, p.ink, 0.4);
-      const slots = [];
-      for (let r = 0; r < 2; r++) for (let c = 0; c < 4; c++) slots.push(rect(58 + c * 32, 58 + r * 30, 28, 24, 3, slot));
-      return [
-        keylineRect(p, 44, 42, 152, 80, 8),
-        rect(44, 42, 152, 80, 8, p.burgundy),
-        rect(44, 42, 152, 80, 8, 'none', ` stroke="${p.ivory}" stroke-width="3"`),
-        ...slots,
-        // The snake: round one runs right, round two comes back.
-        pathEl('M72 83.5H180V85.5H72Z', mix(p.burgundy, p.ivory, 0.35)),
-        rect(62, 122, 8, 5, 2, p.slate), rect(170, 122, 8, 5, 2, p.slate),
-      ].join('');
-    }],
-    ['card', (p) => posterCard(p, 74, 58, -10, p.gold, { w: 32, h: 44 }).replace(/stroke-width="3"/, 'stroke-width="2"')],
-  ],
-
-  // Candidate B · curtain up: a spotlit, still-blank poster on an empty stage.
-  draftCurtain: [
-    ['spot', (p) => (pathEl(rayWedges(6, 150, 58, 122).map((t) => d(clip(shift(t, 120, -6), [[0, 0], [240, 0], [240, 112], [0, 112]]))).join(''), p.gold, ` fill-opacity="${p.rayOpacity * 0.55}"`))
-      + rect(30, 112, 180, 9, 3, p.slate) + rect(40, 121, 160, 6, 2, mix(p.slate, p.ink, 0.3))],
+    ['spot', (p) => (pathEl(rayWedges(6, 150, 58, 122).map((t) => d(clip(shift(t, 120, -6), [[0, 20], [240, 20], [240, 112], [0, 112]]))).join(''), p.gold, ` fill-opacity="${p.rayOpacity * 0.55}"`))
+      + rect(30, 112, 180, 9, 3, p.slate) + rect(40, 121, 160, 6, 2, mix(p.slate, p.ink, 0.3))
+      // Footlights along the stage lip, lit: the show is about to start.
+      + bulbs(56, 124, 184, 124, 9, 1.7, p.goldLight)],
     ['poster', (p) => posterCard(p, 120, 80, 0, p.gold, { w: 46, h: 62, badge: badge(0, -8, 12, star(0, -8, 7.5, p.goldLight)) })
       .replace(/stroke-width="3"/, 'stroke-width="2.4"')],
     ['curtains', (p) => {
@@ -257,11 +232,11 @@ const PIECES = {
           pathEl(shape, p.burgundy, key),
           `<path d="M${X(34)} 18C${X(36)} 46 ${X(38)} 60 ${X(38)} 72C${X(38)} 92 ${X(38)} 108 ${X(36)} 122" fill="none" stroke="${fold}" stroke-width="3" stroke-linecap="round"/>`,
           `<path d="M${X(52)} 18C${X(52)} 44 ${X(50)} 60 ${X(48)} 72C${X(50)} 92 ${X(54)} 108 ${X(56)} 122" fill="none" stroke="${fold}" stroke-width="3" stroke-linecap="round"/>`,
-          rect(X(m ? 66 : 50) - (m ? 0 : 0), 68, 16, 8, 4, p.gold),
+          rect(m ? 174 : 50, 68, 16, 8, 4, p.gold),
         ].join('');
       };
-      const scallops = Array.from({ length: 10 }, (_, i) => circle(24 + i * 21.3, 20, 7.5, p.burgundy)).join('');
-      const fringe = Array.from({ length: 10 }, (_, i) => circle(24 + i * 21.3, 28.5, 2.2, p.goldLight)).join('');
+      const scallops = Array.from({ length: 10 }, (_, i) => circle(24 + i * 21.3, 20, 8, p.burgundy)).join('');
+      const fringe = Array.from({ length: 10 }, (_, i) => circle(24 + i * 21.3, 29.5, 2.2, p.goldLight)).join('');
       return [
         drape(false), drape(true),
         keylineRect(p, 12, 4, 216, 16, 3, 1.6),
@@ -271,24 +246,6 @@ const PIECES = {
         fringe,
       ].join('');
     }],
-  ],
-
-  // Candidate C · the clapperboard: take one, with the season's cards fanned behind.
-  draftClapper: [
-    ['cards', (p) => posterCard(p, 74, 58, -16, p.slate, { w: 52, h: 72 }) + posterCard(p, 166, 58, 16, p.burgundy, { w: 52, h: 72 })],
-    ['board', (p) => {
-      const line = mix(p.ink, p.ivory, 0.55);
-      return [
-        keylineRect(p, 70, 64, 100, 58, 6),
-        rect(70, 64, 100, 58, 6, p.ink),
-        rect(70, 64, 100, 58, 6, 'none', ` stroke="${p.ivory}" stroke-width="3"`),
-        rect(78, 86, 84, 2, 1, line), rect(78, 104, 84, 2, 1, line), rect(119, 88, 2, 16, 1, line),
-        rect(80, 74, 30, 5, 2.5, p.ivory), rect(80, 94, 28, 4, 2, line), rect(127, 94, 18, 4, 2, line),
-        star(150, 76, 6.5, p.gold), rect(80, 110, 46, 5, 2.5, p.gold),
-        stripes(p, 70, 50, 100, 13),
-      ].join('');
-    }],
-    ['clapper', (p) => g(70, 50, -20, stripes(p, 0, -14, 100, 13)) + circle(72, 52, 4, p.ivory) + circle(72, 52, 1.8, p.ink)],
   ],
 
   // I6 · No leagues yet, season not open: the cinema entrance, a smaller cut of I8.
@@ -337,48 +294,6 @@ function halfDisc(r, seg = 60) {
   });
 }
 
-/** A theatre seat: a rounded back with deco channels, a cushion and arms. Bottom at y. */
-function seat(p, x, y) {
-  const back = `M${n(x - 17)} ${n(y - 10)}V${n(y - 46)}A17 17 0 0 1 ${n(x + 17)} ${n(y - 46)}V${n(y - 10)}Z`;
-  const channel = mix(p.burgundy, p.ink, 0.22);
-  return [
-    p.keyline ? pathEl(`M${n(x - 18.5)} ${n(y - 8.5)}V${n(y - 46)}A18.5 18.5 0 0 1 ${n(x + 18.5)} ${n(y - 46)}V${n(y - 8.5)}Z`, p.keyline) : '',
-    pathEl(back, p.burgundy),
-    rect(x - 9, y - 50, 3, 34, 1.5, channel), rect(x - 1.5, y - 54, 3, 38, 1.5, channel), rect(x + 6, y - 50, 3, 34, 1.5, channel),
-    rect(x - 19, y - 16, 38, 10, 4, mix(p.burgundy, p.ink, 0.35)),
-    rect(x - 22, y - 26, 5, 20, 2.5, p.slate), rect(x + 17, y - 26, 5, 20, 2.5, p.slate),
-  ].join('');
-}
-
-/** A clapperboard stick: a gold bar with slanted ink stripes, top-left at x,y. */
-function stripes(p, x, y, w, h) {
-  const bar = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
-  const bands = [];
-  for (let sx = x - 6; sx < x + w; sx += 20) bands.push(d(clip([[sx + 6, y], [sx + 16, y], [sx + 10, y + h], [sx, y + h]], bar)));
-  return [
-    keylineRect(p, x, y, w, h, 2, 1.6),
-    rect(x, y, w, h, 2, p.gold),
-    pathEl(bands.join(''), p.ink),
-    rect(x, y, w, h, 2, 'none', ` stroke="${p.ivory}" stroke-width="2"`),
-  ].join('');
-}
-
-/** An admit-one ticket centered on 0,0: notched sides, a stub, a star. */
-function ticket(p) {
-  const w = 92, h = 44, r = 7;
-  const shape = `M${-w / 2} ${-h / 2}H${w / 2}V${-r}A${r} ${r} 0 0 0 ${w / 2} ${r}V${h / 2}H${-w / 2}V${r}A${r} ${r} 0 0 0 ${-w / 2} ${-r}Z`;
-  const grown = `M${-w / 2 - 2} ${-h / 2 - 2}H${w / 2 + 2}V${-r + 2}A${r - 2} ${r - 2} 0 0 0 ${w / 2 + 2} ${r - 2}V${h / 2 + 2}H${-w / 2 - 2}V${r - 2}A${r - 2} ${r - 2} 0 0 0 ${-w / 2 - 2} ${-r + 2}Z`;
-  const perf = mix(p.gold, p.ink, 0.45);
-  return [
-    pathEl(grown, p.keyline ?? p.ink),
-    pathEl(shape, p.gold),
-    rect(-w / 2 + 6, -h / 2 + 6, w - 12, h - 12, 3, 'none').replace('fill="none"', `fill="none" stroke="${p.ivory}" stroke-width="1.6"`),
-    ...[-14, -7, 0, 7, 14].map((y) => rect(20, y - 2, 2, 4, 1, perf)),
-    star(-8, 0, 11, p.ink),
-    rect(28, -9, 9, 3, 1.5, perf), rect(28, -2, 9, 3, 1.5, perf), rect(28, 5, 6, 3, 1.5, perf),
-  ].join('');
-}
-
 // ---------------------------------------------------------------- output
 const svg = (body, { width = 216 } = {}) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${n((width * H) / W)}" viewBox="0 0 ${W} ${H}">${body}</svg>\n`;
@@ -391,7 +306,7 @@ const camel = (s) => s[0].toUpperCase() + s.slice(1);
 const BASELINE = 127;
 const EXTENT = {
   trades: [16, 116], wishlist: [18, 122], bids: [16, 117.6], notifications: [0, 126],
-  draft: [2.8, 126], draftBoard: [2, 127], draftCurtain: [0, 127], draftClapper: [2.6, 122], entrance: [-8, 132], champion: [14, 132],
+  draft: [4, 127], entrance: [-8, 132], champion: [14, 132],
 };
 const TOP_MARGIN = 3;
 const placed = (piece, body) => {
