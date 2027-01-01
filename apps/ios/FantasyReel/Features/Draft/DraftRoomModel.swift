@@ -39,9 +39,17 @@ final class DraftRoomModel {
     private(set) var submissionStatus: SubmissionStatus = .idle
     /// Bumped each time this user's pick is saved (or found saved), for haptics.
     private(set) var savedPickCount = 0
+    /// Bumped when this user starts the draft, for its haptic.
+    private(set) var startedDraftCount = 0
     /// Owner phase calls and draft-order edits, each double-tap protected.
     let phaseAction = AsyncAction()
     let orderAction = AsyncAction()
+    /// The movie picker's catalog, owned once per room so the sheet and the
+    /// side-by-side pane share one query, tab, filters and results (nil in
+    /// Draft Results, which has no picker).
+    let picker: DraftMoviePickerModel?
+    /// Your own pick from Pick to the ring on the board.
+    let pickMoment = DraftPickMoment()
 
     private let leagues: any LeagueRepository
     private let lifecycle: any LeagueLifecycleRepository
@@ -65,9 +73,11 @@ final class DraftRoomModel {
         leagues: any LeagueRepository,
         lifecycle: any LeagueLifecycleRepository,
         draft: any DraftRepository,
-        changeFeed: ChangeFeed?
+        changeFeed: ChangeFeed?,
+        picker: DraftMoviePickerModel? = nil
     ) {
         self.selection = selection
+        self.picker = picker
         self.leagueID = selection.season.id
         self.userID = selection.userID
         self.leagues = leagues
@@ -254,8 +264,14 @@ final class DraftRoomModel {
 
     /// Draft a TMDb movie, or counterpick an opponent's movie, at the open
     /// turn. Returns true once the pick is saved (or found saved).
+    /// `whileRefreshing` runs once the pick is saved, alongside the read that
+    /// puts it on the board (the picker sheet closes then, not after the read).
     @discardableResult
-    func submit(_ selection: DraftSelection, title: String) async -> Bool {
+    func submit(
+        _ selection: DraftSelection,
+        title: String,
+        whileRefreshing: @MainActor () async -> Void = {}
+    ) async -> Bool {
         guard submissionStatus != .submitting,
               let turn = myTurn, turn.kind == selection.kind
         else { return false }
@@ -269,7 +285,9 @@ final class DraftRoomModel {
             submissionStatus = .idle
             savedPickCount += 1
             Announcer.announce(selection.kind == .draft ? "You drafted \(title)." : "You counterpicked \(title).")
-            await refresh()
+            async let refreshed: Void = refresh()
+            await whileRefreshing()
+            await refreshed
             return true
         } catch {
             if error.isCancellation {
@@ -292,7 +310,10 @@ final class DraftRoomModel {
                 submissionStatus = .failed(error.userMessage)
             }
             await refresh()
-            return pendingAttempt == nil && submissionStatus == .idle
+            // The read found the uncertain pick saved after all.
+            guard pendingAttempt == nil, submissionStatus == .idle else { return false }
+            await whileRefreshing()
+            return true
         }
     }
 
@@ -347,6 +368,7 @@ final class DraftRoomModel {
     func startDraft() {
         runThenRefresh(phaseAction) { [self] in
             try await draft.startDraft(leagueID)
+            startedDraftCount += 1
             Announcer.announce("The draft has started.")
         }
     }

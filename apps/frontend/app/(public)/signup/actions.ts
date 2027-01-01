@@ -4,6 +4,7 @@ import { createClient } from '@/utils/supabase/server'
 import { headers } from 'next/headers'
 import { CAPTCHA_FAILED_MESSAGE, isCaptchaError, readCaptchaToken } from '@/utils/captcha'
 import { isPasswordLongEnough, PASSWORD_TOO_SHORT_MESSAGE, passwordPolicyErrorMessage } from '@/utils/password'
+import { withNextPath } from '@/utils/redirect'
 
 /** The field an error is about, so the form can mark and focus it. */
 export type SignupField = 'email' | 'password' | 'confirmPassword'
@@ -39,7 +40,7 @@ export async function signup(
       data: {
         display_name: formData.get('displayName') as string,
       },
-      emailRedirectTo: `${baseUrl}/auth/callback`,
+      emailRedirectTo: `${baseUrl}${withNextPath('/auth/callback', formData.get('next')?.toString())}`,
       captchaToken: readCaptchaToken(formData),
     }
   })

@@ -4,6 +4,7 @@ import {
   fetchMetadataStage,
   fetchRatingsStage,
   runIngestFilmCorpus,
+  popularWindow,
   weekOf,
   type IngestConfig,
   DEFAULT_INGEST_CONFIG,
@@ -11,7 +12,7 @@ import {
 import { createMockDbClient, stubFetch, type MockDb, type Row } from './_mock-client.ts'
 
 const TODAY = '2026-08-26'
-const CONFIG: IngestConfig = { ...DEFAULT_INGEST_CONFIG, discoverFromYear: 2024, today: TODAY }
+const CONFIG: IngestConfig = { ...DEFAULT_INGEST_CONFIG, discoverFromYear: 2024, popularPages: 0, today: TODAY }
 const DEPS = { tmdbToken: 'tok', mdblistApiKey: 'key' }
 
 const UNIQUE = {
@@ -207,6 +208,60 @@ Deno.test('ingest-film-corpus: seed', async (t) => {
   })
 })
 
+Deno.test('ingest-film-corpus: popular upcoming movies', async (t) => {
+  await t.step('the window runs to New Year, and through next year once that is close', () => {
+    assertEquals(popularWindow('2026-08-26'), { gte: '2026-08-26', lte: '2026-12-31' })
+    assertEquals(popularWindow('2026-10-01'), { gte: '2026-10-01', lte: '2027-12-31' })
+    assertEquals(popularWindow('2026-12-31'), { gte: '2026-12-31', lte: '2027-12-31' })
+    assertEquals(popularWindow('2027-01-01'), { gte: '2027-01-01', lte: '2027-12-31' })
+  })
+
+  const popularPage = (url: string): Response | undefined => {
+    if (!url.includes('primary_release_date.gte')) return emptyDiscover()
+    const page = Number(discoverPage(url))
+    return new Response(JSON.stringify({
+      total_pages: 3,
+      results: page > 3 ? [] : [{ id: 500 + page, title: `Popular ${page}`, release_date: '2026-11-01', vote_count: 2 }],
+    }), { status: 200 })
+  }
+
+  await t.step('are seeded at the projected tier, raising but never lowering a known row', async () => {
+    const db = seedDb({
+      film_corpus: [
+        { tmdb_id: 501, title: 'On a roster', seed_source: 'league', priority: 100 },
+        { tmdb_id: 502, title: 'Swept', seed_source: 'discover', priority: 0 },
+      ],
+    })
+    const { calls, restore } = stubFetch(popularPage)
+    try {
+      const result = await seedCorpus(client(db), DEPS, { ...CONFIG, discoverFromYear: 2026, popularPages: 20 })
+      assertEquals([result.popular_movies, result.seeded, result.errors], [3, 1, []])
+      const rows = new Map(db.film_corpus.map((r) => [r.tmdb_id, r]))
+      assertEquals([501, 502, 503].map((id) => [rows.get(id)!.priority, rows.get(id)!.seed_source]), [
+        [100, 'league'], [75, 'discover'], [75, 'popular'],
+      ])
+      // Pages past the last are not asked for (beyond the first few already in flight).
+      assert(calls.filter((c) => c.url.includes('primary_release_date.gte')).length <= 5)
+    } finally {
+      restore()
+    }
+  })
+
+  await t.step('a failed page keeps the others', async () => {
+    const db = seedDb()
+    const { restore } = stubFetch((url) =>
+      url.includes('primary_release_date.gte') && discoverPage(url) === '2' ? new Response('', { status: 404 }) : popularPage(url)
+    )
+    try {
+      const result = await seedCorpus(client(db), DEPS, { ...CONFIG, discoverFromYear: 2026, popularPages: 3 })
+      assertEquals(result.errors.map((e) => [e.stage, e.id]), [['seed:popular', 2]])
+      assertEquals(db.film_corpus.map((r) => r.tmdb_id).sort(), [501, 503])
+    } finally {
+      restore()
+    }
+  })
+})
+
 // ---------------------------------------------------------------------------
 // Stage B
 // ---------------------------------------------------------------------------
@@ -319,6 +374,42 @@ Deno.test('ingest-film-corpus: metadata', async (t) => {
       assertEquals(calls.filter((c) => c.url.includes('/movie/10?')).length, 0)
       assert(db.film_people[0].credits_fetched_at)
       assert(db.film_corpus.some((r) => r.tmdb_id === 11))
+    } finally {
+      restore()
+    }
+  })
+
+  await t.step('a popular movie is expanded like a league movie, but not snapshotted', async () => {
+    const db = metadataDb([leagueSequel({ seed_source: 'popular', priority: 75 })])
+    const { restore } = stubFetch(tmdbResponder())
+    try {
+      const result = await fetchMetadataStage(client(db), DEPS, CONFIG)
+      assertEquals([result.metadata_fetched, result.people_expanded, result.collections_expanded], [1, 2, 1])
+      assertEquals(result.snapshots_written, 0)
+      assertEquals(db.film_corpus.find((r) => r.tmdb_id === 11)!.priority, 50)
+      // The franchise lists the movie itself: it keeps its own tier.
+      assertEquals(db.film_corpus.find((r) => r.tmdb_id === 10)!.priority, 75)
+    } finally {
+      restore()
+    }
+  })
+
+  await t.step('people behind league movies are expanded before the pool\'s', async () => {
+    const fetched = { metadata_fetched_at: `${TODAY}T01:00:00Z` }
+    const db = metadataDb([
+      leagueSequel({ tmdb_id: 5, seed_source: 'popular', priority: 75, ...fetched }),
+      leagueSequel(fetched),
+    ], {
+      film_people: [{ tmdb_person_id: 1001, name: 'Lead', credits_fetched_at: null }, { tmdb_person_id: 2001, name: 'Dir', credits_fetched_at: null }],
+      film_credits: [
+        { tmdb_id: 5, tmdb_person_id: 1001, role: 'cast', billing: 0 },
+        { tmdb_id: 10, tmdb_person_id: 2001, role: 'director', billing: null },
+      ],
+    })
+    const { restore } = stubFetch(tmdbResponder())
+    try {
+      await fetchMetadataStage(client(db), DEPS, { ...CONFIG, expansionPerRun: 1 })
+      assertEquals(db.film_people.map((p) => [p.tmdb_person_id, p.credits_fetched_at != null]), [[1001, false], [2001, true]])
     } finally {
       restore()
     }
@@ -539,7 +630,7 @@ Deno.test('ingest-film-corpus: ratings', async (t) => {
         due(4, { effective_release_date: '2026-06-01', ratings_fetched_at: '2026-08-01T00:00:00Z', rt_critic: 70, rt_settled_at: '2026-08-01T00:00:00Z' }),
         // No score yet, released recently: due again.
         due(5, { effective_release_date: '2026-08-10', ratings_fetched_at: '2026-08-12T00:00:00Z', ratings_absent: true }),
-        // Unreleased, however high its priority: never.
+        // Unreleased and not opening within the pre-release window: never.
         due(6, { priority: 100, effective_release_date: '2026-12-01' }),
         due(7, { priority: 100, effective_release_date: null }),
       ],
@@ -550,6 +641,33 @@ Deno.test('ingest-film-corpus: ratings', async (t) => {
       assertEquals(lookups(calls).sort(), [1, 5])
       assertEquals(db.film_corpus.find((r) => r.tmdb_id === 1)!.rt_critic, 84)
       assertEquals(db.film_corpus.find((r) => r.tmdb_id === 5)!.ratings_absent, false)
+    } finally {
+      restore()
+    }
+  })
+
+  await t.step('polls league movies opening soon once a day before release', async () => {
+    const db: MockDb = {
+      film_corpus: [
+        // League movie opening in 10 days, never asked: due.
+        due(1, { priority: 100, effective_release_date: '2026-09-05' }),
+        // Asked yesterday: due again today.
+        due(2, { priority: 100, effective_release_date: '2026-09-10', ratings_fetched_at: '2026-08-25T19:00:00Z', ratings_absent: true }),
+        // Already asked today: not again.
+        due(3, { priority: 100, effective_release_date: '2026-09-10', ratings_fetched_at: '2026-08-26T07:00:00Z', ratings_absent: true }),
+        // Opening soon but not a league movie: never before release.
+        due(4, { priority: 50, effective_release_date: '2026-09-05' }),
+        // A league movie a month out: too early.
+        due(5, { priority: 100, effective_release_date: '2026-10-01' }),
+      ],
+    }
+    const { calls, restore } = stubFetch(mdblistResponder({ 1: ok(92, 31), 2: ok(null) }))
+    try {
+      await fetchRatingsStage(client(db), DEPS, CONFIG)
+      assertEquals(lookups(calls).sort(), [1, 2])
+      const one = db.film_corpus.find((r) => r.tmdb_id === 1)!
+      // An early score is stored for the projection but never settles before release.
+      assertEquals([one.rt_critic, one.rt_critic_votes, one.rt_settled_at], [92, 31, null])
     } finally {
       restore()
     }

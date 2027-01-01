@@ -13,82 +13,62 @@ concurrency:
   group: e2e-${{ github.ref }}
   cancel-in-progress: true
 
+# Each job, and each shard, runs on its own machine with its own Supabase, so
+# suites that can't share a database still run at the same time. When changing
+# a shard count, change both the matrix list and the total passed to the runner.
+#
+# Every runner is pinned: ubuntu-latest moved to 26.04, which Playwright 1.58.1
+# can't install Chromium on ("does not support chromium on ubuntu26.04-x64").
+# Move to 26.04 together with a Playwright upgrade that supports it.
 jobs:
-  e2e-tests:
-    name: E2E Tests (Chromium)
-    runs-on: ubuntu-latest
-    # Database, API, and browser suites run sequentially on this fresh runner.
-    timeout-minutes: 60
+  # A PR that only touches the iOS app can't affect these suites (nothing here
+  # reads apps/ios), so its test jobs are skipped. Pushes to main always run.
+  # This is not `paths-ignore`: a workflow that never starts leaves its check
+  # pending forever wherever that check is required.
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      run-tests: ${{ steps.detect.outputs.run-tests }}
+
+    steps:
+      - name: Checkout repository
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          # The PR's merge commit and its first parent, the base branch.
+          fetch-depth: 2
+
+      - name: Look for changes outside the iOS app
+        id: detect
+        run: |
+          run_tests=true
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            # --no-renames lists both sides of a move, so moving a file into
+            # apps/ios still counts as a change to where it came from.
+            other=$(git diff --name-only --no-renames HEAD^1 HEAD -- . \
+              ':(exclude)apps/ios' \
+              ':(exclude).github/workflows/ios.yml' \
+              ':(exclude).github/workflows/ios-screenshots.yml')
+            if [ -z "$other" ]; then run_tests=false; fi
+          fi
+          echo "run-tests=$run_tests" | tee -a "$GITHUB_OUTPUT"
+
+  checks:
+    name: Database and unit tests
+    needs: changes
+    if: needs.changes.outputs.run-tests == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          # Node 26.7.0 corrupts Playwright 1.58.1 trace finalization locally.
-          # Pin the verified runner; do not disable traces to hide that failure.
-          node-version: '24.21.0'
-          cache: 'npm'
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Setup Supabase CLI
-        uses: supabase/setup-cli@b60b5899c73b63a2d2d651b1e90db8d4c9392f51 # v1
-        with:
-          # Pinned so upstream CLI behavior changes are deliberate diffs, not
-          # silent breakage (version: latest broke CI when the CLI flipped
-          # [api].auto_expose_new_tables — see supabase/cli#5524). Bump on purpose.
-          version: 2.111.0
-
-      - name: Setup Deno
-        uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2
-        with:
-          deno-version: '2.6.4'
-
-      - name: Prepare isolated verification environment
-        run: |
-          mkdir -p verification
-          git rev-parse HEAD > verification/commit.txt
-          node --version
-          deno --version
-          supabase --version
-          # `start` applies all migrations to an empty runner database. Disable
-          # only optional development seeds; there is no existing DB to reset.
-          python3 - <<'PY'
-          from pathlib import Path
-          path = Path('supabase/config.toml')
-          config = path.read_text()
-          section, tail = config.split('[db.seed]', 1)
-          seed, rest = tail.split('[realtime]', 1)
-          assert 'enabled = true' in seed
-          path.write_text(section + '[db.seed]' + seed.replace('enabled = true', 'enabled = false', 1) + '[realtime]' + rest)
-          PY
-          # Cache-only movie handlers still require a nonempty provider key.
-          # This inert value cannot authorize live TMDb calls. No production
-          # provider, Discord, email, or monitoring secrets enter this runner.
-          echo 'TMDB_API_KEY=ci-cache-only-placeholder' > supabase/functions/.env
-
-      - name: Start Supabase
-        # Stop on an unhealthy start; do not reset or repeatedly retry it.
-        run: supabase start
-
-      - name: Get Supabase keys and set environment
-        id: supabase-keys
-        run: |
-          echo "NEXT_PUBLIC_SUPABASE_URL=$(supabase status --output json | jq -r '.API_URL')" >> $GITHUB_ENV
-          echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$(supabase status --output json | jq -r '.ANON_KEY')" >> $GITHUB_ENV
-          SERVICE_KEY=$(supabase status --output json | jq -r '.SERVICE_ROLE_KEY')
-          echo "::add-mask::$SERVICE_KEY"
-          echo "service-role-key=$SERVICE_KEY" >> $GITHUB_OUTPUT
-
-      - name: Verify stack health and HTTP contracts
-        timeout-minutes: 3
-        run: node scripts/check-draft-stack.cjs
-        env:
-          SUPABASE_SERVICE_ROLE_KEY: ${{ steps.supabase-keys.outputs.service-role-key }}
+      - name: Start test stack
+        id: stack
+        uses: ./.github/actions/start-test-stack
 
       - name: Verify database integrity
         run: supabase test db
@@ -99,21 +79,70 @@ jobs:
           npm run test:bot
           npm run build --workspace=apps/discord-bot
 
-      - name: Run API integration tests
-        # The complete shared + HTTP run took 14m50s on the first clean gate.
-        # Allow normal runner variance; Edge CPU/memory limits stay unchanged.
-        timeout-minutes: 20
-        # The task expects this ignored file; credentials come from the same
-        # local CI stack environment already used by the browser tests below.
-        run: |
-          touch .env.test
-          deno task test:unit
-          deno task test --reporter=tap
+      - name: Run shared Edge Function tests
+        run: deno task test:unit
         working-directory: supabase/functions
         env:
           SUPABASE_URL: ${{ env.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ env.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ steps.supabase-keys.outputs.service-role-key }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ steps.stack.outputs.service-role-key }}
+
+  api-tests:
+    name: API integration tests (${{ matrix.shard }}/4)
+    needs: changes
+    if: needs.changes.outputs.run-tests == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - name: Start test stack
+        id: stack
+        uses: ./.github/actions/start-test-stack
+
+      - name: Run API integration tests
+        # A shard takes about 4 minutes. Allow normal runner variance; Edge
+        # CPU/memory limits stay unchanged.
+        timeout-minutes: 12
+        # Credentials come from the same local CI stack environment the
+        # browser tests use, so no .env.test is needed.
+        run: |
+          files=$(node ../../scripts/shard-function-tests.cjs ${{ matrix.shard }}/4)
+          deno test --allow-all --reporter=tap $files
+        working-directory: supabase/functions
+        env:
+          SUPABASE_URL: ${{ env.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ env.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ steps.stack.outputs.service-role-key }}
+
+      - name: Record sanitized verification summary
+        if: always()
+        run: python3 scripts/ci-verification-summary.py
+
+  browser-tests:
+    name: Browser tests (${{ matrix.shard }}/3)
+    needs: changes
+    if: needs.changes.outputs.run-tests == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - name: Start test stack
+        id: stack
+        uses: ./.github/actions/start-test-stack
 
       # Cache the browser bundle so most runs skip the CDN download entirely.
       # Keyed on the installed Playwright version so upgrades refresh it.
@@ -177,76 +206,17 @@ jobs:
           unzip -t "$trace"
           node scripts/check-draft-stack.cjs
         env:
-          SUPABASE_SERVICE_ROLE_KEY: ${{ steps.supabase-keys.outputs.service-role-key }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ steps.stack.outputs.service-role-key }}
 
       - name: Run E2E tests
-        run: npm run test:e2e -- --project=chromium --workers=2 --retries=0 --trace=on
+        run: npm run test:e2e -- --project=chromium --workers=2 --retries=0 --trace=on --shard=${{ matrix.shard }}/3
         working-directory: apps/frontend
         env:
-          SUPABASE_SERVICE_ROLE_KEY: ${{ steps.supabase-keys.outputs.service-role-key }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ steps.stack.outputs.service-role-key }}
 
       - name: Record sanitized verification summary
         if: always()
-        run: |
-          python3 - <<'PY'
-          import base64, json, os, subprocess
-          from pathlib import Path
-          report = Path('apps/frontend/test-results.json')
-          commit = Path('verification/commit.txt')
-          summary = {'commit': commit.read_text().strip() if commit.exists() else None, 'browser_suite_executed': report.exists()}
-          if report.exists():
-              data = json.loads(report.read_text())
-              summary['stats'] = {key: data['stats'].get(key) for key in ['expected', 'unexpected', 'flaky', 'skipped', 'duration']}
-              summary['tests'] = []
-              summary['draft_pick_timings'] = []
-              def record_suite(suite):
-                  for spec in suite.get('specs', []):
-                      for test in spec.get('tests', []):
-                          results = test.get('results', [])
-                          summary['tests'].append({
-                              'file': spec.get('file'), 'title': spec['title'],
-                              'outcome': test['status'], 'expected_status': test['expectedStatus'],
-                              'statuses': [result['status'] for result in results],
-                              'duration_ms': sum(result['duration'] for result in results),
-                          })
-                          for result in results:
-                              for attachment in result.get('attachments', []):
-                                  if attachment.get('name') != 'draft-pick-latency':
-                                      continue
-                                  if attachment.get('body'):
-                                      timings = json.loads(base64.b64decode(attachment['body']))
-                                  elif attachment.get('path'):
-                                      path = Path(attachment['path']).resolve()
-                                      assert path.is_relative_to(Path.cwd().resolve())
-                                      timings = json.loads(path.read_text())
-                                  else:
-                                      continue
-                                  for timing in timings:
-                                      assert timing['label'] in ['first pick in recovery case', 'warm pick after observer token refresh']
-                                      assert isinstance(timing['status'], int) and 100 <= timing['status'] <= 599
-                                      assert isinstance(timing['elapsed_ms'], (int, float)) and timing['elapsed_ms'] >= 0
-                                      summary['draft_pick_timings'].append({key: timing[key] for key in ['label', 'status', 'elapsed_ms']})
-                  for child in suite.get('suites', []):
-                      record_suite(child)
-              for suite in data.get('suites', []):
-                  record_suite(suite)
-          # Emit counts and state only. Raw logs/inspect output can contain
-          # credentials or payloads and must not enter this summary.
-          ids = subprocess.check_output(['docker', 'ps', '-aq', '--filter', 'name=supabase_edge_runtime'], text=True).split()
-          summary['edge_runtime'] = []
-          for container in ids:
-              state = json.loads(subprocess.check_output(['docker', 'inspect', container], text=True))[0]['State']
-              logs = subprocess.run(['docker', 'logs', container], capture_output=True, text=True)
-              combined = (logs.stdout + logs.stderr).lower()
-              summary['edge_runtime'].append({
-                  'status': state['Status'], 'oom_killed': state['OOMKilled'], 'exit_code': state['ExitCode'],
-                  'cpu_hard_limit_events': combined.count('cpu time hard limit'),
-                  'worker_acquisition_timeouts': combined.count('worker acquisition timed out'),
-              })
-          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as out:
-              out.write('```json\n' + json.dumps(summary, indent=2) + '\n```\n')
-          print(json.dumps(summary, indent=2))
-          PY
+        run: python3 scripts/ci-verification-summary.py
 
       # Reports are only uploaded on failure and expire quickly: uploading
       # every run (plus failure videos) exhausted the account's artifact
@@ -255,7 +225,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: apps/frontend/playwright-report/
           retention-days: 3
 
@@ -263,6 +233,26 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: test-artifacts
+          name: test-artifacts-${{ matrix.shard }}
           path: apps/frontend/test-results/
           retention-days: 3
+
+  # One stable check that stands for the whole workflow, whatever the shard
+  # counts are. It keeps the name of the single job it replaced.
+  e2e-tests:
+    name: E2E Tests (Chromium)
+    needs: [changes, checks, api-tests, browser-tests]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+
+    steps:
+      - name: Require every job to have passed, or an iOS-only skip
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq -e '
+            (if .changes.outputs["run-tests"] == "false" then "skipped" else "success" end) as $expected
+            | .changes.result == "success"
+              and (del(.changes) | all(.[]; .result == $expected))
+          ' <<< "$NEEDS"

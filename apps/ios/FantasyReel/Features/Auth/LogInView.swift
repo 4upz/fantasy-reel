@@ -24,72 +24,67 @@ struct LogInView: View {
     private enum Field { case email, password }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: FRMetrics.sectionSpacing) {
-                Text("Log In")
-                    .frFont(.largeTitle)
-                    .foregroundStyle(Color.frText)
-                    .accessibilityAddTraits(.isHeader)
-                    .padding(.bottom, 8)
+        FRPage {
+            Text("Log In")
+                .frFont(.largeTitle)
+                .foregroundStyle(Color.frText)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.bottom, 8)
 
-                notices
+            notices
 
-                VStack(spacing: 8) {
-                    AuthProviderButtons(action: signIn)
-                    AuthLegalNotice(action: "continuing with Apple, Google or Discord")
-                }
-
-                FROrDivider()
-
-                FRRowGroup(separatorInset: FRMetrics.plainSeparatorInset) {
-                    FormFieldRow(label: "Email") {
-                        TextField(AuthPlaceholders.email, text: $email)
-                            .textContentType(.username)
-                            .keyboardType(.emailAddress)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .submitLabel(.next)
-                            .focused($focusedField, equals: .email)
-                            .onSubmit { focusedField = .password }
-                    }
-                    FormFieldRow(label: "Password") {
-                        SecureField("Required", text: $password)
-                            .textContentType(.password)
-                            .submitLabel(.go)
-                            .focused($focusedField, equals: .password)
-                            .onSubmit(submit)
-                    }
-                }
-                .disabled(signIn.isRunning)
-
-                HStack {
-                    Spacer()
-                    NavigationLink("Forgot Password?", value: AuthRoute.resetPassword(email: trimmedEmail))
-                        .frFont(.label)
-                        .padding(.horizontal, 12)
-                        .frame(minHeight: FRMetrics.minTapTarget)
-                }
-                // Sits close under the fields, and its text lines up with the
-                // fields' 16pt text inset, as in the mockup.
-                .padding(.horizontal, 4)
-                .padding(.vertical, -8)
-
-                SecurityCheckView(check: securityCheck)
-
-                if let message = errorMessage {
-                    InlineBanner(tone: .error, title: message)
-                }
-
-                Button(action: submit) {
-                    Text(signIn.isRunning ? "Logging In…" : "Log In")
-                }
-                .buttonStyle(.fr(.primary, isLoading: signIn.isRunning))
-                .disabled(!canSubmit || signIn.isRunning)
+            VStack(spacing: 8) {
+                AuthProviderButtons(action: signIn)
+                AuthLegalNotice(action: "continuing with Apple, Google or Discord")
             }
-            .padding(.horizontal, FRMetrics.pageMargin)
-            .padding(.bottom, 24)
+
+            FROrDivider()
+
+            FRRowGroup(separatorInset: FRMetrics.plainSeparatorInset) {
+                FormFieldRow(label: "Email") {
+                    TextField(AuthPlaceholders.email, text: $email)
+                        .textContentType(.username)
+                        .keyboardType(.emailAddress)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .submitLabel(.next)
+                        .focused($focusedField, equals: .email)
+                        .onSubmit { focusedField = .password }
+                }
+                FormFieldRow(label: "Password") {
+                    SecureField("Required", text: $password)
+                        .textContentType(.password)
+                        .submitLabel(.go)
+                        .focused($focusedField, equals: .password)
+                        .onSubmit(submit)
+                }
+            }
+            .disabled(signIn.isRunning)
+
+            HStack {
+                Spacer()
+                NavigationLink("Forgot Password?", value: AuthRoute.resetPassword(email: trimmedEmail))
+                    .frFont(.label)
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: FRMetrics.minTapTarget)
+            }
+            // Sits close under the fields, and its text lines up with the
+            // fields' 16pt text inset, as in the mockup.
+            .padding(.horizontal, 4)
+            .padding(.vertical, -8)
+
+            if let message = errorMessage {
+                InlineBanner(tone: .error, title: message)
+                    .bannerArrival()
+            }
+
+            Button(action: submit) {
+                Text(signIn.isRunning ? "Logging In…" : "Log In")
+            }
+            .buttonStyle(.fr(.primary, isLoading: signIn.isRunning))
+            .disabled(!canSubmit || signIn.isRunning)
+            .securityCheck(securityCheck)
         }
-        .background(Color.frBackground)
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle("Log In")
         .navigationBarTitleDisplayMode(.inline)
@@ -101,7 +96,8 @@ struct LogInView: View {
                 Button("Sign Up") { navigation.switchTo(.signUp) }
             }
         }
-        .announcesError(errorMessage)
+        .announcesFailure(errorMessage)
+        .frAnimation(.change, value: errorMessage)
         .onChange(of: signIn.lastError) { _, error in
             if error?.serverCode == AuthMessages.Code.emailNotConfirmed {
                 Announcer.announce("Confirm your email first.")
@@ -150,16 +146,16 @@ struct LogInView: View {
     private func submit() {
         guard canSubmit, !signIn.isRunning else { return }
         localError = nil
-        guard securityCheck.isReady(environment.configuration) else {
-            localError = AuthMessages.captchaPending
-            return
-        }
         let email = trimmedEmail
         let password = password
-        let token = securityCheck.take()
         resent = false
         resend.clearError()
         signIn.run {
+            if let message = try await securityCheck.waitUntilReady(environment.configuration) {
+                localError = message
+                return
+            }
+            let token = securityCheck.take()
             do {
                 try await session.signIn(email: email, password: password, captchaToken: token)
             } catch let error as APIError where error.serverCode == AuthMessages.Code.emailNotConfirmed {
@@ -173,13 +169,13 @@ struct LogInView: View {
     private func resendConfirmation() {
         guard let unconfirmedEmail, !resend.isRunning else { return }
         localError = nil
-        guard securityCheck.isReady(environment.configuration) else {
-            localError = AuthMessages.captchaPending
-            return
-        }
-        let token = securityCheck.take()
         resent = false
         resend.run {
+            if let message = try await securityCheck.waitUntilReady(environment.configuration) {
+                localError = message
+                return
+            }
+            let token = securityCheck.take()
             try await session.resendConfirmation(email: unconfirmedEmail, captchaToken: token)
             resent = true
             session.authLinkNotice = nil

@@ -24,20 +24,15 @@ struct DiscordBotGuide: View {
 /// The guide on its own screen, pushed in the menu sheet (F-17).
 struct DiscordBotGuideScreen: View {
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: FRMetrics.sectionSpacing) {
-                ScreenHeader("Discord Bot")
-                Text("Bring your league into your Discord server. The Fantasy Reel bot posts draft picks, bid results, trades, and score updates to the channel you choose, and answers commands like standings and rosters without leaving the chat.")
-                    .frFont(.body)
-                    .foregroundStyle(Color.frTextSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.bottom, 4)
-                DiscordBotGuide()
-            }
-            .padding(.horizontal, FRMetrics.pageMargin)
-            .padding(.bottom, 32)
+        FRPage {
+            ScreenHeader("Discord Bot")
+            Text("Bring your league into your Discord server. The Fantasy Reel bot posts draft picks, bid results, trades, and score updates to the channel you choose, and answers commands like standings and rosters without leaving the chat.")
+                .frFont(.body)
+                .foregroundStyle(Color.frTextSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.bottom, 4)
+            DiscordBotGuide()
         }
-        .background(Color.frBackground)
         .navigationTitle("Discord Bot")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

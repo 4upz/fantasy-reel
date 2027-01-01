@@ -10,12 +10,15 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { createTestFactory, getAnonClient, getServiceClient, uniqueName, invokeFunction, invokePlaceBid, seedTmdbFromBidMovieData, type BidMovieFixture } from './_setup.ts'
 
 // Test movie data for bidding
-const currentYear = new Date().getFullYear()
+// Next year, so the fixture movie is still unreleased in late December: a
+// December date in the current year has already passed by then, and place-bid
+// refuses released movies. A later release year is fine for this season.
+const releaseYear = new Date().getFullYear() + 1
 const testMovieData = {
   title: 'Test Pickup Movie',
   overview: 'A test movie for bidding',
   poster_url: '/test-poster.jpg',
-  release_date: `${currentYear}-12-15`,
+  release_date: `${releaseYear}-12-15`,
   vote_average: 0,
   popularity: 100,
   genre_ids: [28, 12],

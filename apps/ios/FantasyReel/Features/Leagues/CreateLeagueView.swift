@@ -22,39 +22,34 @@ struct CreateLeagueView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: FRMetrics.sectionSpacing) {
-                if let result = model.completed, model.needsOpening {
-                    // Saved on the server; only opening it failed. Retry re-reads, never re-sends.
-                    InlineBanner(
-                        tone: .info,
-                        title: "Created \(result.leagueName). Open it from your leagues.",
-                        actionTitle: model.isOpening ? "Retrying…" : "Retry",
-                        action: { Task { @MainActor in await model.openCompleted() } }
-                    )
-                    .disabled(model.isOpening)
-                }
-                VStack(alignment: .leading, spacing: FRMetrics.sectionSpacing) {
-                    if let result = model.completed, let warning = result.warning {
-                        InlineBanner(tone: .warning, title: "\(result.leagueName) was created", message: warning)
-                    }
-                    leagueGroup
-                    rosterGroup
-                    advancedToggle
-                    if showsAdvanced {
-                        advancedGroups
-                    }
-                    if let message = model.errorMessage {
-                        InlineBanner(tone: .error, title: "Couldn't create the league", message: message)
-                    }
-                }
-                .disabled(model.isRunning || model.completed != nil)
+        FRPage {
+            if let result = model.completed, model.needsOpening {
+                // Saved on the server; only opening it failed. Retry re-reads, never re-sends.
+                InlineBanner(
+                    tone: .info,
+                    title: "Created \(result.leagueName). Open it from your leagues.",
+                    actionTitle: model.isOpening ? "Retrying…" : "Retry",
+                    action: { Task { @MainActor in await model.openCompleted() } }
+                )
+                .disabled(model.isOpening)
             }
-            .padding(.horizontal, FRMetrics.pageMargin)
-            .padding(.top, 8)
-            .padding(.bottom, 24)
+            VStack(alignment: .leading, spacing: FRMetrics.sectionSpacing) {
+                if let result = model.completed, let warning = result.warning {
+                    InlineBanner(tone: .warning, title: "\(result.leagueName) was created", message: warning)
+                }
+                leagueGroup
+                rosterGroup
+                advancedToggle
+                if showsAdvanced {
+                    advancedGroups
+                }
+                if let message = model.errorMessage {
+                    InlineBanner(tone: .error, title: "Couldn't create the league", message: message)
+                }
+            }
+            .disabled(model.isRunning || model.completed != nil)
         }
-        .background(Color.frBackground)
+        .contentMargins(.top, 8, for: .scrollContent)
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle("New League")
         .navigationBarTitleDisplayMode(.inline)
@@ -101,7 +96,8 @@ struct CreateLeagueView: View {
         .onChange(of: model.form) { old, _ in
             model.formDidChange(from: old)
         }
-        .announcesError(model.errorMessage)
+        .announcesFailure(model.errorMessage)
+        .frHaptic(.leagueMilestone, trigger: model.completed != nil) { wasDone, isDone in !wasDone && isDone }
     }
 
     // MARK: Sections

@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// Signed-out welcome (mockup v2 "Welcome"): what the game is, Create Account,
-/// Log In, and legal/support links (F-01). It shows no movie data, so it has
-/// no TMDb attribution; that goes on the screens that do.
+/// Log In, and legal/support links (F-01). It has no TMDB attribution, which
+/// goes only on movie search pages (see `TMDbAttribution`).
 struct WelcomeView: View {
     @Environment(AppEnvironment.self) private var environment
 
@@ -72,8 +72,12 @@ struct WelcomeView: View {
                     .frame(minHeight: FRMetrics.minTapTarget)
                     .padding(.top, 4)
                 }
+                // On a wide screen (iPhone Duo open) the column keeps a
+                // reading width, centered, instead of stretching (G10).
+                .frame(maxWidth: FRMetrics.readableWidth)
                 .padding(.horizontal, FRMetrics.pageMargin)
                 .padding(.bottom, 8)
+                .frame(maxWidth: .infinity)
                 // idealHeight too: the scroll view proposes no height, and the ideal
                 // stands in for it so the Spacer can expand to fill the viewport.
                 // Under that fixed proposal the VStack would squeeze its text to one

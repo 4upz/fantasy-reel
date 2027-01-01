@@ -23,22 +23,17 @@ struct ChangePasswordView: View {
     private enum Field { case current, password, confirmation }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: FRMetrics.sectionSpacing) {
-                ScreenHeader("Change Password")
-                    .padding(.bottom, 4)
-                LoadStateView(methods, emptyTitle: "No account found", retry: { Task { await load() } }) { methods in
-                    if methods.hasPassword {
-                        changeForm
-                    } else {
-                        noPassword(email: methods.email)
-                    }
+        FRPage {
+            ScreenHeader("Change Password")
+                .padding(.bottom, 4)
+            LoadStateView(methods, emptyTitle: "No account found", retry: { Task { await load() } }) { methods in
+                if methods.hasPassword {
+                    changeForm
+                } else {
+                    noPassword(email: methods.email)
                 }
             }
-            .padding(.horizontal, FRMetrics.pageMargin)
-            .padding(.bottom, 24)
         }
-        .background(Color.frBackground)
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle("Change Password")
         .navigationBarTitleDisplayMode(.inline)
@@ -48,7 +43,7 @@ struct ChangePasswordView: View {
             }
         }
         .task { await load() }
-        .announcesError(localError ?? save.errorMessage ?? sendLink.errorMessage)
+        .announcesFailure(localError ?? save.errorMessage ?? sendLink.errorMessage)
         .reportsUnsavedInput(!(current.isEmpty && password.isEmpty && confirmation.isEmpty) && !save.isRunning)
     }
 
@@ -94,8 +89,6 @@ struct ChangePasswordView: View {
                 GroupFootnote(passwordHint)
             }
 
-            SecurityCheckView(check: securityCheck)
-
             if let message = localError ?? save.errorMessage {
                 InlineBanner(tone: .error, title: message)
             }
@@ -105,6 +98,7 @@ struct ChangePasswordView: View {
             }
             .buttonStyle(.fr(.primary, isLoading: save.isRunning))
             .disabled(current.isEmpty || password.isEmpty || confirmation.isEmpty || save.isRunning)
+            .securityCheck(securityCheck)
         }
     }
 
@@ -120,13 +114,13 @@ struct ChangePasswordView: View {
             focusedField = problem == AuthMessages.passwordsDoNotMatch ? .confirmation : .password
             return
         }
-        guard securityCheck.isReady(environment.configuration) else {
-            localError = AuthMessages.captchaPending
-            return
-        }
-        let token = securityCheck.take()
         let (current, new) = (current, password)
         save.run {
+            if let message = try await securityCheck.waitUntilReady(environment.configuration) {
+                localError = message
+                return
+            }
+            let token = securityCheck.take()
             try await session.changePassword(current: current, new: new, captchaToken: token)
             Announcer.announce("Password changed.")
             dismiss()
@@ -146,7 +140,6 @@ struct ChangePasswordView: View {
                 InlineBanner(tone: .success, title: "Check your email", message: "A link to choose a password is on its way.", systemImage: "checkmark", iconStyle: .badge)
             }
             if let email {
-                SecurityCheckView(check: securityCheck)
                 if let message = localError ?? sendLink.errorMessage {
                     InlineBanner(tone: .error, title: message)
                 }
@@ -157,18 +150,19 @@ struct ChangePasswordView: View {
                 }
                 .buttonStyle(.fr(linkSent ? .secondary : .primary, isLoading: sendLink.isRunning))
                 .disabled(sendLink.isRunning)
+                .securityCheck(securityCheck)
             }
         }
     }
 
     private func sendResetLink(to email: String) {
         localError = nil
-        guard securityCheck.isReady(environment.configuration) else {
-            localError = AuthMessages.captchaPending
-            return
-        }
-        let token = securityCheck.take()
         sendLink.run {
+            if let message = try await securityCheck.waitUntilReady(environment.configuration) {
+                localError = message
+                return
+            }
+            let token = securityCheck.take()
             try await session.sendPasswordReset(email: email, captchaToken: token)
             linkSent = true
             Announcer.announce("Check your email for a link to choose a password.")

@@ -153,3 +153,89 @@ Deno.test('later phases suppress stale turn pings and obsolete counterpick-start
     assertEquals(calls, [])
   }
 })
+
+const counterpickItem: DraftNotification = {
+  ...item, kind: 'counterpick', payload: { counterpick_id: 'counterpick-1', next_team_id: 'team-next' },
+}
+const counterpickRows = {
+  leagues: { name: 'Test league', status: 'counterpicking', draft_slots: 4, draft_counterpick_slots: 1 },
+  counterpicks: {
+    pick_order: 3, movies: { title: 'Test movie', poster_url: 'https://image.tmdb.org/t/p/w500/poster.jpg' },
+    counterpicker: { name: 'Test team' }, target: { name: 'Target team' },
+  },
+}
+const counterpickTurn = {
+  get_next_counterpick_turn: [{ team_id: 'team-next', user_id: 'user-next' }],
+  get_discord_ids_by_user_ids: [{ user_id: 'user-next', discord_id: '123456789012345678' }],
+}
+
+Deno.test('counterpick posts the selection and mentions the next counterpicker', async () => {
+  const calls: string[] = []
+  assertEquals(await deliverDraftNotification(deliveryClient(counterpickRows, counterpickTurn, calls), counterpickItem, async (_client, _channel, message) => {
+    assertEquals(message.embeds?.length, 1)
+    assertEquals(message.embeds?.[0].title, 'Test team counterpicks Test movie')
+    assertEquals(message.embeds?.[0].description?.startsWith('Drafted by Target team.'), true)
+    assertEquals(message.embeds?.[0].thumbnail?.url, 'https://image.tmdb.org/t/p/w500/poster.jpg')
+    assertEquals(message.embeds?.[0].fields, [{ name: 'Up Next', value: 'Next team', inline: true }])
+    assertEquals(message.content, "<@123456789012345678>, you're up to counterpick.")
+    return true
+  }), 'sent')
+  assertEquals(calls, ['get_next_counterpick_turn', 'get_discord_ids_by_user_ids', 'get_auto_draft_turn'])
+})
+
+Deno.test('counterpick round opening mentions the first counterpicker', async () => {
+  const opening: DraftNotification = { ...counterpickItem, kind: 'counterpicks_started', payload: { next_team_id: 'team-next' } }
+  assertEquals(await deliverDraftNotification(deliveryClient(counterpickRows, counterpickTurn), opening, async (_client, _channel, message) => {
+    assertEquals(message.embeds?.[0].title, 'The Counterpick Round Is Open')
+    assertEquals(message.content, "<@123456789012345678>, you're up to counterpick.")
+    return true
+  }), 'sent')
+})
+
+Deno.test('late counterpick posts keep the selection without pinging anyone', async () => {
+  const laterTurn = { get_next_counterpick_turn: [{ team_id: 'later-team', user_id: 'later-user' }] }
+  const activeLeague = { ...counterpickRows, leagues: { ...counterpickRows.leagues, status: 'active' } }
+  for (const client of [deliveryClient(counterpickRows, laterTurn), deliveryClient(activeLeague, counterpickTurn)]) {
+    assertEquals(await deliverDraftNotification(client, counterpickItem, async (_client, _channel, message) => {
+      assertEquals(message.embeds?.[0].title, 'Test team counterpicks Test movie')
+      assertEquals(message.embeds?.[0].fields, undefined)
+      assertEquals(message.content, undefined)
+      return true
+    }), 'sent')
+  }
+})
+
+Deno.test('a deleted counterpick is skipped', async () => {
+  const client = deliveryClient({ ...counterpickRows, counterpicks: null }, counterpickTurn)
+  assertEquals(await deliverDraftNotification(client, counterpickItem, async () => true), 'skipped')
+})
+
+Deno.test('auto-drafted selections say so in the title, description and footer', async () => {
+  const pick = { round: 2, pick_number: 3, auto_drafted: true, movies: { title: 'Test movie', poster_url: null }, teams: { name: 'Test team' } }
+  await deliverDraftNotification(deliveryClient({ draft_picks: pick }), item, async (_client, _channel, message) => {
+    assertEquals(message.embeds?.[0].title, 'Test team auto-drafts Test movie')
+    assertEquals(message.embeds?.[0].description?.startsWith('Picked by auto-draft. Round 2, Pick 3.'), true)
+    assertEquals(message.embeds?.[0].footer?.text, 'Round 2 of 4 · Auto-drafted')
+    return true
+  })
+  const counterpick = { ...counterpickRows.counterpicks, auto_drafted: true }
+  await deliverDraftNotification(deliveryClient({ ...counterpickRows, counterpicks: counterpick }), counterpickItem, async (_client, _channel, message) => {
+    assertEquals(message.embeds?.[0].title, 'Test team auto-counterpicks Test movie')
+    assertEquals(message.embeds?.[0].description?.startsWith('Picked by auto-draft. Drafted by Target team.'), true)
+    assertEquals(message.embeds?.[0].footer?.text, 'Counterpick 3 · Auto-drafted')
+    return true
+  })
+})
+
+Deno.test('a team on auto-draft is named as next but never pinged', async () => {
+  const notification = { ...item, payload: { ...item.payload, next_team_id: 'team-next' } }
+  await deliverDraftNotification(deliveryClient({}, {
+    get_next_draft_pick: [{ team_id: 'team-next', user_id: 'user-next' }],
+    get_discord_ids_by_user_ids: [{ user_id: 'user-next', discord_id: '123456789012345678' }],
+    get_auto_draft_turn: [{ team_id: 'team-next' }],
+  }), notification, async (_client, _channel, message) => {
+    assertEquals(message.content, undefined)
+    assertEquals(message.embeds?.[0].fields?.[0].value, 'Next team')
+    return true
+  })
+})

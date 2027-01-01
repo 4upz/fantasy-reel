@@ -67,7 +67,7 @@ struct SettingsSection<Rows: View, Footer: View>: View {
                 }
             }
         }
-        .announcesError(error)
+        .announcesFailure(error)
     }
 }
 

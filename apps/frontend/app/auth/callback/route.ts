@@ -1,12 +1,15 @@
 import { createClient } from '@/utils/supabase/server'
 import { getDisplayNameFromUser, getAvatarUrlFromUser } from '@/utils/oauth'
 import { NextResponse } from 'next/server'
-import { safeRedirectPath } from '@/utils/redirect'
+import { safeRedirectPath, withNextPath } from '@/utils/redirect'
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url)
   const code = searchParams.get('code')
   const next = safeRedirectPath(searchParams.get('next'), '/dashboard')
+  // A failed attempt keeps the destination for the next one.
+  const loginWithError = (error: string) =>
+    NextResponse.redirect(`${origin}${withNextPath(`/login?error=${error}`, searchParams.get('next'))}`)
   const isLinking = searchParams.get('linking') === 'true'
 
   if (code) {
@@ -52,9 +55,9 @@ export async function GET(request: Request) {
     // The code was issued but this browser can't redeem it. That is what an
     // email link opened outside the browser that requested it looks like:
     // the email is confirmed, but only the requesting browser gets a session.
-    return NextResponse.redirect(`${origin}/login?error=link_not_signed_in`)
+    return loginWithError('link_not_signed_in')
   }
 
   // Return to login page with error if OAuth flow fails
-  return NextResponse.redirect(`${origin}/login?error=auth_callback_error`)
+  return loginWithError('auth_callback_error')
 }

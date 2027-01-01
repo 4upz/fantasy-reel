@@ -353,6 +353,10 @@ from OpenCritic before launch. A score is not points earned, though.
   changes and `Standings Update` posts all wait for release. The frontend
   (`hasReleased` in `utils/date.ts`) and the Discord bot (`utils/points.ts`)
   apply the same rule, showing a pre-release score muted, "at release".
+- **Which release date.** The US one, except that an international movie (TMDb's
+  `origin_country` is set without the US) releases on its home country's date,
+  so a late or delayed US opening doesn't hold back points for a movie critics
+  have already scored. See `movieReleaseDate` in `_shared/us-release-date.ts`.
 - **What is looked up.** On top of its 30 released movies, each nightly run
   looks up `PRERELEASE_BATCH_LIMIT` (15) movies that are held or counterpicked
   in a season still being played (`score_update_candidates.in_live_season`)
@@ -376,9 +380,11 @@ from OpenCritic before launch. A score is not points earned, though.
   the standings don't show. The run reports `releases_counted`.
 - A movie whose first score arrives after release posts a plain first score,
   as before, and counts immediately.
-- If a release date moves later after release day (`sync-release-dates` edits
-  dates up to 14 days back), the movie stops counting at its teams' next
-  rescore and counts again from its new date.
+- **A released, scored movie stays released.** `sync-release-dates` edits dates
+  up to 14 days back, but never moves a movie that has released and has a score
+  to a future date: a wrong TMDb edit would take away points that already
+  count. It logs a warning instead. A released movie with no score yet can
+  still be postponed.
 - **A scored movie is locked against bids and trades**, released or not: its
   outcome is known (`20261002200000_lock_scored_movies.sql`). "Scored" means
   `movies.fantasy_points` is set.

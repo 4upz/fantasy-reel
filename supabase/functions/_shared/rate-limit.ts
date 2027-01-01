@@ -95,6 +95,8 @@ export const USER_RATE_LIMITS = {
   movie_details: { max: 300, windowSeconds: 5 * MINUTE_SECONDS },
   /** get-franchise-history: batches of up to 40 movies per call. */
   franchise_history: { max: 120, windowSeconds: 5 * MINUTE_SECONDS },
+  /** get-movie-projections with `compute`: each can add a movie to the film corpus. */
+  movie_projection: { max: 120, windowSeconds: HOUR_SECONDS },
   /** search-users: the invite dialog's username typeahead. */
   user_search: { max: 120, windowSeconds: 5 * MINUTE_SECONDS },
   /** propose-trade: each proposal emails and posts to Discord. */
@@ -105,6 +107,10 @@ export const USER_RATE_LIMITS = {
   pickup_bid: { max: 60, windowSeconds: HOUR_SECONDS },
   /** place-counterpick-bid: same notifications as place-bid. */
   counterpick_bid: { max: 60, windowSeconds: HOUR_SECONDS },
+  /** get-auto-draft: refetched after every pick, and may look up wishlist movies. */
+  auto_draft_preview: { max: 300, windowSeconds: 5 * MINUTE_SECONDS },
+  /** set-auto-draft: turning it on for someone notifies them. */
+  auto_draft_switch: { max: 120, windowSeconds: 5 * MINUTE_SECONDS },
 } as const satisfies Record<string, { max: number; windowSeconds: number }>
 
 export type UserRateLimitName = keyof typeof USER_RATE_LIMITS

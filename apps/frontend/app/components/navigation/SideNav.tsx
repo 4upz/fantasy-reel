@@ -117,20 +117,38 @@ export default function SideNav({ user, profile }: Props): React.ReactElement {
   function renderSidebarContent(showLabels: boolean, isMobile: boolean = false): React.ReactElement {
     return (
       <div className={`sidenav-inner ${isMobile ? 'sidenav-inner-mobile safe-area-bottom' : ''}`}>
-        {/* Logo / Brand */}
-        <Link
-          href="/dashboard"
-          onClick={closeMobile}
-          className="sidenav-brand"
-          title="Fantasy Reel"
-          aria-label="Fantasy Reel dashboard"
-        >
-          <BrandLogo
-            compact
-            markOnly={!showLabels}
-            className={showLabels ? 'h-auto w-44 max-w-full' : 'h-auto w-7 shrink-0'}
-          />
-        </Link>
+        <div className="sidenav-header">
+          <Link
+            href="/dashboard"
+            onClick={closeMobile}
+            className="sidenav-brand"
+            title="Fantasy Reel"
+            aria-label="Fantasy Reel dashboard"
+          >
+            <BrandLogo
+              compact
+              markOnly={!showLabels}
+              className={showLabels ? 'h-auto w-44 max-w-full' : 'h-auto w-7 shrink-0'}
+            />
+          </Link>
+          {!isMobile && (
+            <button
+              onClick={toggleExpanded}
+              className="sidenav-toggle"
+              aria-label={isExpanded ? 'Collapse sidebar' : 'Expand sidebar'}
+              aria-expanded={isExpanded}
+              aria-controls={sidebarId}
+              title={isExpanded ? 'Collapse sidebar' : 'Expand sidebar'}
+              data-testid="sidebar-toggle"
+            >
+              {isExpanded ? (
+                <PanelLeftClose className="w-5 h-5" />
+              ) : (
+                <PanelLeft className="w-5 h-5" />
+              )}
+            </button>
+          )}
+        </div>
 
         <nav className="sidenav-section" aria-label="Main">
           {showLabels && <span className="sidenav-section-label">Navigate</span>}
@@ -151,22 +169,6 @@ export default function SideNav({ user, profile }: Props): React.ReactElement {
       {/* Desktop Sidebar */}
       <aside id={sidebarId} data-tour-inset="left" className={`sidenav sidenav-desktop ${isExpanded ? 'sidenav-expanded' : ''}`}>
         {renderSidebarContent(isExpanded)}
-
-        <button
-          onClick={toggleExpanded}
-          className="sidenav-toggle"
-          aria-label={isExpanded ? 'Collapse sidebar' : 'Expand sidebar'}
-          aria-expanded={isExpanded}
-          aria-controls={sidebarId}
-          title={isExpanded ? 'Collapse sidebar' : 'Expand sidebar'}
-          data-testid="sidebar-toggle"
-        >
-          {isExpanded ? (
-            <PanelLeftClose className="w-4 h-4" />
-          ) : (
-            <PanelLeft className="w-4 h-4" />
-          )}
-        </button>
       </aside>
 
       {/* Mobile Header Bar */}

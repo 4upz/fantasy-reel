@@ -5,7 +5,7 @@ import SwiftUI
 
 /// Account (mockup v2 "Account", F-03, F-02, L-01, L-02, D-11): profile photo
 /// and name, appearance, password, connected accounts, the Season recaps
-/// email, help and legal, support requests, Log Out and Delete Account.
+/// email, help, About and legal, support requests, Log Out and Delete Account.
 ///
 /// Pushed inside the menu sheet; its edit screens push on the same stack, so
 /// nothing here opens a second sheet. The photo menu's system pickers (Photos,
@@ -47,39 +47,35 @@ private struct AccountContent: View {
     @State private var logOut = AsyncAction()
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                ScreenHeader("Account")
-                    .padding(.bottom, 4)
-                profileCard
-                profileRows
-                connectedAccounts
-                emailSection
-                helpRows
-                supportRows
+        FRPage(spacing: 16) {
+            ScreenHeader("Account")
+                .padding(.bottom, 4)
+            profileCard
+            profileRows
+            connectedAccounts
+            notificationRows
+            emailSection
+            helpRows
+            supportRows
+            FRRowGroup(separatorInset: FRMetrics.plainSeparatorInset) {
+                Button {
+                    logOut.run { await session.signOut() }
+                } label: {
+                    SettingsRow(logOut.isRunning ? "Logging Out…" : "Log Out", accessory: .none, role: .destructive)
+                }
+                .buttonStyle(.frRow)
+                .disabled(logOut.isRunning)
+            }
+            VStack(alignment: .leading, spacing: 8) {
                 FRRowGroup(separatorInset: FRMetrics.plainSeparatorInset) {
-                    Button {
-                        logOut.run { await session.signOut() }
-                    } label: {
-                        SettingsRow(logOut.isRunning ? "Logging Out…" : "Log Out", accessory: .none, role: .destructive)
+                    NavigationLink(value: MenuRoute.deleteAccount) {
+                        SettingsRow("Delete Account…", accessory: .none, role: .destructive)
                     }
                     .buttonStyle(.frRow)
-                    .disabled(logOut.isRunning)
                 }
-                VStack(alignment: .leading, spacing: 8) {
-                    FRRowGroup(separatorInset: FRMetrics.plainSeparatorInset) {
-                        NavigationLink(value: MenuRoute.deleteAccount) {
-                            SettingsRow("Delete Account…", accessory: .none, role: .destructive)
-                        }
-                        .buttonStyle(.frRow)
-                    }
-                    GroupFootnote("Leagues you run pass to another member. This can't be undone.")
-                }
+                GroupFootnote("Leagues you run pass to another member. This can't be undone.")
             }
-            .padding(.horizontal, FRMetrics.pageMargin)
-            .padding(.bottom, 32)
         }
-        .background(Color.frBackground)
         .navigationTitle("Account")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -93,9 +89,9 @@ private struct AccountContent: View {
             async let rest: Void = model.load(force: true)
             _ = await (profile, rest)
         }
-        .announcesError(model.photo.errorMessage)
-        .announcesError(model.connection.errorMessage)
-        .announcesError(model.recaps.errorMessage)
+        .announcesFailure(model.photo.errorMessage)
+        .announcesFailure(model.connection.errorMessage)
+        .announcesFailure(model.recaps.errorMessage)
         .confirmationDialog(
             pendingDisconnect.map { "Disconnect \($0.name)?" } ?? "",
             isPresented: Binding(get: { pendingDisconnect != nil }, set: { if !$0 { pendingDisconnect = nil } }),
@@ -309,6 +305,28 @@ private struct AccountContent: View {
         }
     }
 
+    // MARK: Notifications
+
+    private var notificationRows: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionHeader("Notifications")
+            FRRowGroup(separatorInset: FRMetrics.plainSeparatorInset) {
+                NavigationLink(value: MenuRoute.pushSettings) {
+                    SettingsRow("Push Notifications", value: pushValue)
+                }
+                .buttonStyle(.frRow)
+            }
+        }
+    }
+
+    /// Off only when iOS says so; which kinds are on lives on the next screen.
+    private var pushValue: String? {
+        switch environment.push.authorization {
+        case .denied, .notDetermined: "Off"
+        case .allowed, nil: nil
+        }
+    }
+
     // MARK: Email
 
     private var emailSection: some View {
@@ -360,6 +378,10 @@ private struct AccountContent: View {
             .buttonStyle(.frRow)
             NavigationLink(value: MenuRoute.discordBot) {
                 SettingsRow("Discord Bot")
+            }
+            .buttonStyle(.frRow)
+            NavigationLink(value: MenuRoute.about) {
+                SettingsRow("About")
             }
             .buttonStyle(.frRow)
             Link(destination: SupportLinks.email) {

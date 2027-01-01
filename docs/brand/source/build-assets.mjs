@@ -10,6 +10,7 @@ const gold = '#c9a227';
 const dark = '#0f0f0f';
 const charcoal = '#1c1c1c';
 const white = '#e8e8e8';
+const secondary = '#b8b0a4';
 const master = await fs.readFile(path.join(source, 'mark.svg'), 'utf8');
 const micro = await fs.readFile(path.join(source, 'micro-mark.svg'), 'utf8');
 const wordmarks = JSON.parse(await fs.readFile(path.join(source, 'wordmarks.json'), 'utf8'));
@@ -107,4 +108,13 @@ for (const [asset, destination] of [
 ]) {
   await fs.copyFile(path.join(out, asset), path.join(app, destination));
 }
+
+// Social share card (Next's opengraph-image convention). Lines share one scale so
+// letter sizes match.
+const line = (which, color, x, y, scale) => wordmark(which, color, x, y, wordmarks[which].height * scale);
+const card = svg(1200, 630, 'Fantasy Reel', `<rect width="1200" height="630" fill="${dark}"/>`
+  + mark(gold, 'translate(69 76) scale(.94)') + wordmark('regular', white, 199, 102, 64)
+  + line('cardHeadline1', white, 80, 268, .1) + line('cardHeadline2', white, 80, 374, .1)
+  + line('cardSupport', secondary, 80, 512, .04));
+await sharp(Buffer.from(card)).removeAlpha().png({ compressionLevel: 9 }).toFile(path.join(app, 'opengraph-image.png'));
 console.log(`Built vector logos and ${pngs.length} PNG exports in ${out}`);

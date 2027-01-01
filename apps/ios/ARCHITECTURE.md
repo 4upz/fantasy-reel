@@ -7,7 +7,10 @@ Where this file and those disagree, raise it rather than silently picking one.
 
 ## Platform and toolchain
 
-- **Xcode 26, Swift 6.2, iOS 26.0 minimum, iPhone only.** iOS 26 is what gives us
+- **Xcode 27.1 (Swift 6.4), iOS 26.0 minimum, iPhone only.** Building with the
+  iOS 27.1 SDK is what lets the app fill iPhone Duo's screens and get its
+  side-mounted bars (`docs/IOS-DUO-PLAN.md`); APIs newer than iOS 26 go behind
+  `if #available`. iOS 26 is what gives us
   Liquid Glass (`.glassEffect`, glass toolbars, the separated search tab) without
   hand-rolled blur. iPad is a later decision (O-03).
 - Swift 6 language mode everywhere (strict concurrency). The app target sets
@@ -26,8 +29,8 @@ apps/ios/
 │                                 group: drop a .swift file into FantasyReel/ and it is
 │                                 compiled. Feature work never needs to edit the project.
 ├── Config/                       xcconfigs (Supabase URL/key per build) and Info.plist.
-│                                 FantasyReel.entitlements (Sign in with Apple; Universal
-│                                 Links will join it). Local overrides go in
+│                                 FantasyReel.entitlements (Sign in with Apple, push,
+│                                 Universal Links). Local overrides go in
 │                                 Config/Local.xcconfig (gitignored).
 ├── FantasyReel/                  The app target: everything SwiftUI
 │   ├── App/                      @main, AppEnvironment (dependency container), RootView
@@ -105,8 +108,11 @@ initializer so the shell keeps compiling.
 - **Screen state is per season.** `LeagueShellView` is rebuilt when the league
   changes (`.id(season.id)`), so a tab root's `@State` model never outlives its
   season. Read the league from `\.leagueSelection`; don't cache the ID elsewhere.
-- **"+" in the top bar:** a tab root that creates something adds the glass "+" with
-  the `leagueTopBar` primary-action API in `LeagueTopBar.swift`, not a floating button.
+- **A tab's main action sits at the bottom:** a tab root whose whole page exists
+  for one or two actions ("Place Bid", "Propose Trade") pins them above the tab bar
+  with `bottomActionBar` (`DesignSystem/Components/BottomActionBar.swift`), in thumb
+  reach while the page scrolls. It is not repeated in the top bar or the page.
+- **Notifications open from the top-bar bell only**; the menu sheet has no row for them.
 - **Tab badges** (Bids: outbid count; Trades: offers waiting on you) are not wired
   yet. The Bids and Trades threads add `.badge(_:)` to their `Tab` in
   `LeagueShellView` from a small shell-level store; iOS draws both badges red.
@@ -114,8 +120,18 @@ initializer so the shell keeps compiling.
   `NavigationPath`-like array per tab, and the active sheet. Use
   `router.push(_:)`, `router.select(_:)`, `router.presentMenu(_:)`. Destinations are
   the `LeagueRoute` and `MenuRoute` enums; add a case for a new screen.
-- Deep links (`DeepLink.parse`) arrive through `onOpenURL`; signed-out links are held
+- Deep links (`DeepLink.parse`) arrive through `onOpenURL`, both `fantasyreel://`
+  and Universal Links on the site (README, "Universal Links"); signed-out links are held
   by `SessionStore.pendingDeepLink` and replayed after sign-in.
+- **Push (O-01):** `PushCenter` (`Infrastructure/PushCenter.swift`) owns permission,
+  this phone's APNs token, the icon badge and taps. `AppDelegate` forwards the token
+  and taps to it; `RootView` registers the token on every sign-in and turns a tap
+  into a `DeepLink` (`PushPayload.destination`, the same place the inbox row opens).
+  Sign-out removes the token first (`SessionStore.beforeSignOut`). Permission is only
+  asked in context: `PushPromptCard` (League Home, draft room) and Push Notifications
+  in Account. Which kinds are sent are server-side switches (`push_preferences`, one
+  `PushCategory` per column); the server decides urgency (`interruptionLevel` in
+  `supabase/functions/_shared/push-notifications.ts`).
 - **Password recovery:** while `SessionStore.isRecoveringPassword` is true (a reset
   link signed the user in), `RootView` shows `ChooseNewPasswordView` in place of the
   app; saving a password or signing out ends it. `showsAppleRelayNotice` works the
@@ -123,16 +139,89 @@ initializer so the shell keeps compiling.
 - **Auth wording and CAPTCHA:** `AuthService` returns the web's sentences
   (`AuthMessages`) with the Auth error code kept in `serverCode`. Any form that
   calls a CAPTCHA-protected endpoint (password sign-in, sign-up, reset, resend,
-  reauthentication) owns a `SecurityCheck`, shows `SecurityCheckView`, checks
-  `isReady` on submit and sends `take()` as the token.
+  reauthentication) owns a `SecurityCheck`, puts `.securityCheck(_:)` on its submit
+  button, awaits `waitUntilReady` inside the submit's `AsyncAction` and sends
+  `take()` as the token. The check runs out of sight and appears only when
+  Cloudflare asks for interaction or the check fails.
 
 ## Layout rules from the design review
 
 16pt page margin · 22pt card radius, no card inside a card · 64pt movie rows with
 36×54 posters, one-line titles and a fixed 64pt trailing points column · one filled
-primary action per card · a glass "+" in the top bar instead of floating create
-buttons · whole-number points ("+28", "−4") · one sheet per multi-step task.
+primary action per card · a tab's main action in `bottomActionBar` above the tab
+bar, never a floating button · whole-number points ("+28", "−4") · one sheet per multi-step task.
 `DesignSystem/` implements these; prefer its components over new one-offs.
+
+## Wide layouts (iPhone Duo)
+
+The app is iPhone only, but iPhone Duo's inner display is tablet-sized (regular
+width). Plan and measurements: `docs/IOS-DUO-PLAN.md`.
+
+- **Build every scrolling screen on `FRPage`** (`DesignSystem/Components/FRPage.swift`).
+  It owns the `ScrollView`, the side margin (`\.frPageMargin`, the
+  margin iOS itself uses: 16pt on an iPhone, 20pt on both iPhone Duo screens;
+  read once at the root by `frSystemPageMargin()`), section spacing, bottom
+  padding and background, so screens don't. Put `.refreshable`, `.toolbar` and
+  `.bottomActionBar` on the `FRPage`.
+  - `FRPage { … }`: one column, centered and capped at
+    `FRMetrics.readableWidth` (640pt) in every size class (no phone reaches
+    it, so compact phones get today's layout). Use it for forms,
+    settings, detail pages and anything read top to bottom.
+  - `FRPage { leading } trailing: { trailing }`: two equal columns at regular
+    width, for pages made of independent cards (League Home is the reference).
+    Compact, or too narrow for two 320pt columns: `trailing` follows `leading`.
+    Put the screen header in `leading`. If the compact order must differ from
+    "all of leading, then all of trailing", read `\.frLayoutWidth` and move the
+    section (League Home moves "Around the league").
+- **When a screen can't be an `FRPage`**, use the helpers in
+  `DesignSystem/Components/FRPageHelpers.swift`:
+  - `frReadableListContent()` on a `List`, or `frReadableScrollContent()` on a
+    sheet's own `ScrollView`, puts its rows in the same 640pt column. These set
+    side margins on the scroll content instead of a frame, so the gutters still
+    scroll. A List uses the larger of a content margin and the safe area, not
+    their sum, which is why it has its own version. A plain `List`'s section
+    headers ignore content margins, so they add `\.frScrollContentMargin` to
+    their row insets.
+  - `frReadableColumn()` is the frame-only cap, for content that doesn't scroll.
+  - `frCarouselBleed()` on a horizontal carousel lets it run to the screen edges
+    on a compact page and keeps it inside the column on a wide one.
+- **Whether the columns are side by side right now** is `\.frColumnsSplit`
+  (two-column pages only). It is false when a regular-width page is too narrow
+  for two columns and stacks them (Split View, a sheet). Read it rather than
+  repeating the 320pt rule.
+- **Decide from `\.frLayoutWidth`** (`.compact` / `.regular`, set by `FRPage`
+  from the horizontal size class), never from the device, screen size,
+  orientation or `UIScreen`. Outside an `FRPage`, read `\.horizontalSizeClass`.
+- The Duo's open screen is regular width both ways up (951 × 669 pt book
+  pose, 669 × 951 pt upright). Upright is too narrow for two columns, so
+  two-column pages stack (`\.frColumnsSplit` is false). While the device
+  turns the size class briefly reads compact; don't start work on that change.
+  `FRPage` caps its single column at `readableWidth` in every size class.
+- No fixed widths tied to a screen. Caps (`readableWidth`, `actionBarWidth`)
+  and the column minimum are the only width constants; add new ones to
+  `FRMetrics` next to them.
+- **Side by side (Duo plan P3).** A screen that puts two independent scrolling
+  parts next to each other (the live draft room: board and movie picker) uses
+  `ArrangementView { primary } secondary: { secondary }` with
+  `.arrangementViewStyle(.split.axes(.horizontal))` behind
+  `if #available(iOS 27.1, *)`, and a plain `HStack` of the two before that.
+  Each part scrolls on its own; never put the `ArrangementView` inside a
+  `ScrollView` or a `NavigationSplitView` inside it. Split only when the size
+  class is regular **and** the width offered fits two
+  `FRMetrics.minColumnWidth` columns (`FRMetrics.splitColumnWidth`), the same
+  rule `FRPage` uses: the book pose splits, the upright open Duo and Split View
+  stay single. The draft room is the reference (`DraftRoomLayout` in
+  `Features/Draft/DraftView.swift`).
+- **State that must survive opening or closing the Duo** lives above the
+  layout switch. The draft picker's model belongs to the room
+  (`DraftRoomModel.picker`), shared by the compact sheet and the wide pane, so
+  the search, tab, filters and results stay put; a sheet whose content is now
+  on screen beside it is dismissed when the layout becomes split.
+- Keep the system bars standard (toolbar items, `TabView`, `safeAreaBar`). On the
+  Duo they move into a vertical bar on the right edge on their own; a custom
+  bar would not. The page's safe area already excludes that bar.
+- Screenshots: `scripts/capture-screenshots.sh` (see the README) captures every
+  scene on the Duo's outer display; check both displays before asking for review.
 
 ## Data and networking
 
@@ -162,6 +251,17 @@ buttons · whole-number points ("+28", "−4") · one sheet per multi-step task.
   where a holding ID belongs.
 - **Realtime** is an invalidation signal only (`ChangeFeed`); after a change,
   re-read a coherent state. Pair it with `.refreshOnForeground` (N-05).
+- **Projected scores (Beta, F-19)** are gated by the server only:
+  `get-movie-projections` answers `enabled: false` unless `projections_display`
+  is on for the league's series. Each season's `LeagueSeasonStore.projections`
+  (`ProjectionStore`, also `\.projectionStore` in the environment) batches the
+  ids a render asks for into requests of up to 100 (the first one alone,
+  as a probe), and an "off" answer or a
+  failed first request turns it off for the season, so every screen renders
+  as before. Show a chip only on an unscored movie; `ProjectionAccessory`
+  builds the chip and its spoken label for a `ListRow`/`MovieRow` `accessory`.
+  Projected standings (`ProjectedStandings` in Core, ported from the web's
+  `projectedStandings.ts`) are nil until every held movie has an answer.
 - Account switch / sign-out rebuilds the whole signed-in tree (`RootView` keys it by
   user ID), which drops every in-memory cache. Disk caches must be keyed by user ID.
 

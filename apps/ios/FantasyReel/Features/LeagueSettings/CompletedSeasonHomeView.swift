@@ -29,6 +29,8 @@ private struct CompletedSeasonContent: View {
     @Environment(ShellRouter.self) private var router
 
     @State private var startAction = AsyncAction()
+    /// Counts seasons started here, for the milestone haptic.
+    @State private var startedCount = 0
     @State private var isConfirmingStart = false
     @State private var showsAllStandings = false
     /// Who carries over, by name, for the confirmation (nil until loaded).
@@ -51,29 +53,28 @@ private struct CompletedSeasonContent: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: FRMetrics.sectionSpacing) {
-                if selection.seriesSeasons.count >= 2 {
-                    ScreenHeader(season.name, status: season.status) {
-                        seasonSwitcher
-                    }
-                } else {
-                    ScreenHeader(
-                        season.name,
-                        subtitle: SeasonText.seasonTitle(season.seasonYear),
-                        status: season.status
-                    )
+        FRPage {
+            if selection.seriesSeasons.count >= 2 {
+                ScreenHeader(season.name, status: season.status) {
+                    seasonSwitcher
                 }
-                ChampionBanner(seasonYear: season.seasonYear, champions: champions)
-                    .padding(.top, 8)
-                nextSeasonCard
-                standingsSection
+            } else {
+                ScreenHeader(
+                    season.name,
+                    subtitle: SeasonText.seasonTitle(season.seasonYear),
+                    status: season.status
+                )
             }
-            .padding(.horizontal, FRMetrics.pageMargin)
-            .padding(.bottom, 24)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            ChampionBanner(
+                seasonYear: season.seasonYear,
+                champions: champions,
+                reveal: ChampionRevealKey(userID: selection.userID.rawValue, seasonID: season.id.rawValue)
+            )
+            .padding(.top, 8)
+            nextSeasonCard
+        } trailing: {
+            standingsSection
         }
-        .background(Color.frBackground)
         .alert(
             "Start the \(String(nextYear)) season?",
             isPresented: $isConfirmingStart,
@@ -86,7 +87,8 @@ private struct CompletedSeasonContent: View {
         .task(id: season.id) {
             await loadCarryOverNames()
         }
-        .announcesError(startAction.errorMessage)
+        .announcesFailure(startAction.errorMessage)
+        .frHaptic(.leagueMilestone, trigger: startedCount)
     }
 
     // MARK: - Season switcher
@@ -236,6 +238,8 @@ private struct CompletedSeasonContent: View {
                 }
                 throw apiError
             }
+            // Before the refresh: selecting the new season replaces this screen.
+            startedCount += 1
             await directory.refresh()
             if directory.select(next.leagueID) {
                 Announcer.announce(next.wasCreated ? "\(year) season created." : "Opened the \(year) season.")
@@ -317,11 +321,31 @@ private struct CompletedSeasonContent: View {
 
 // MARK: - Champion banner
 
-/// The `.card` on `--goldbg` at the top of a completed season: crown, "2025
-/// Champion" (or "Co-champions" when tied), team, owner and final points.
+/// The `.card` on `--goldbg` at the top of a completed season: the Marquee
+/// sunburst and winning card (I7), "2025 Champion" (or "Co-champions" when
+/// tied), team, owner and final points.
+///
+/// The first time this account opens the finished season on this device, the
+/// champion is revealed once (a moment): the sunburst opens out, the card
+/// rises, the points count up from 0, and the phone gives one success tap.
+/// After that the card is still. With Reduce Motion on the art cross-fades in
+/// and the points simply show; the tap stays. Tapping the card during the
+/// reveal finishes it at once, and nothing else waits for it.
 struct ChampionBanner: View {
     let seasonYear: Int
     let champions: [FinalStandingRow]
+    /// `nil` draws the banner settled and never plays the reveal.
+    var reveal: ChampionRevealKey?
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// `nil` until the banner first appears and decides whether to play.
+    @State private var isArriving: Bool?
+    /// Bumped when the reveal starts, for its one haptic.
+    @State private var revealCount = 0
+    /// Bumped by a tap during the reveal: new identity, no animation in flight.
+    @State private var cutShort = 0
+    /// When the points began counting; `nil` before and after.
+    @State private var countStartedAt: Date?
 
     private var isShared: Bool { champions.count > 1 }
 
@@ -340,15 +364,33 @@ struct ChampionBanner: View {
     /// Co-champions are tied, so there is one figure.
     private var points: Double? { champions.first?.totalPoints }
 
+    /// Whether the reveal is still to come: decided before the first frame, so
+    /// a banner about to reveal never flashes settled first.
+    private var arriving: Bool {
+        if let isArriving { return isArriving }
+        guard let reveal, !champions.isEmpty else { return false }
+        return !ChampionRevealMemory.forUser(reveal.userID).hasRevealed(reveal.seasonID)
+    }
+
     var body: some View {
+        let arriving = arriving
         FRCard(tone: .gold) {
             VStack(spacing: 0) {
-                Image(systemName: "crown.fill")
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(Color.frOnGold)
-                    .frame(width: 40, height: 40)
-                    .background(Color.frGold, in: Circle())
-                    .accessibilityHidden(true)
+                if champions.isEmpty {
+                    Image(systemName: "crown.fill")
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(Color.frOnGold)
+                        .frame(width: 40, height: 40)
+                        .background(Color.frGold, in: Circle())
+                        .accessibilityHidden(true)
+                } else {
+                    ChampionArt(
+                        arriving: arriving,
+                        reduceMotion: reduceMotion,
+                        animation: reduceMotion ? FRMotion.fade : FRMotion.moment.animation
+                    )
+                    .id(cutShort)
+                }
                 Text(eyebrow)
                     .frFont(.overline)
                     .foregroundStyle(Color.frGold)
@@ -359,7 +401,7 @@ struct ChampionBanner: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 2)
                 if !champions.isEmpty {
-                    ownerLine
+                    ownerLine(arriving: arriving)
                         .padding(.top, 4)
                 }
                 if isShared, let points {
@@ -375,17 +417,48 @@ struct ChampionBanner: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
+        .onTapGesture {
+            // Only while the reveal is running; afterwards a tap does nothing.
+            if countStartedAt != nil {
+                cutShort += 1
+                countStartedAt = nil
+            }
+        }
+        .onAppear(perform: startRevealIfNeeded)
+        .task(id: countStartedAt) {
+            // Stops the clock once the count is done.
+            guard countStartedAt != nil else { return }
+            try? await Task.sleep(for: .seconds(FRMotion.countUpDuration))
+            if !Task.isCancelled { countStartedAt = nil }
+        }
+        .frHaptic(.championRevealed, trigger: revealCount)
     }
 
-    private var ownerLine: some View {
+    private func startRevealIfNeeded() {
+        guard isArriving == nil else { return }
+        guard arriving, let reveal,
+              ChampionRevealMemory.forUser(reveal.userID).claim(reveal.seasonID) else {
+            isArriving = false
+            return
+        }
+        // Drawn arriving for one frame, then animated to settled.
+        isArriving = true
+        Task { @MainActor in
+            isArriving = false
+            revealCount += 1
+            if !reduceMotion { countStartedAt = .now }
+        }
+    }
+
+    private func ownerLine(arriving: Bool) -> some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) { ownerLineContent }
-            VStack(spacing: 4) { ownerLineContent }
+            HStack(spacing: 8) { ownerLineContent(arriving: arriving) }
+            VStack(spacing: 4) { ownerLineContent(arriving: arriving) }
         }
     }
 
     @ViewBuilder
-    private var ownerLineContent: some View {
+    private func ownerLineContent(arriving: Bool) -> some View {
         if champions.count == 1, let champion = champions.first {
             Avatar(name: champion.teamName, size: .small)
         }
@@ -393,7 +466,8 @@ struct ChampionBanner: View {
             .frFont(.label)
             .foregroundStyle(Color.frTextSecondary)
         if let points {
-            Text(verbatim: "\(SeasonText.total(points)) pts")
+            // With Reduce Motion on the total shows at once.
+            CountingPoints(total: points, arriving: arriving && !reduceMotion, startedAt: countStartedAt)
                 .frFont(.number)
                 .foregroundStyle(Color.frGold)
         }

@@ -2,113 +2,171 @@ import FantasyReelAPI
 import FantasyReelCore
 import SwiftUI
 
-/// Trades tab (F-13, mockup V2Trades): offers awaiting me, my open offers,
-/// everything open in the league, and settled history.
+/// Trades tab (F-13, mockup V2Trades): my open offers, everything open in
+/// the league, and settled history.
 ///
-/// "Pending" here is what needs the viewer (an answer, or a commissioner's
-/// review); the web's Pending and All Active lists are the same list, which
-/// "League" covers.
+/// "Pending" is every open offer the viewer is part of, grouped by who acts
+/// next: offers to answer, reviews (commissioner), then offers waiting on the
+/// other team. Its badge counts only the first two. The web's Pending and All
+/// Active lists are the same list, which "League" covers.
 struct TradesView: View {
-    enum Section: Hashable { case pending, mine, league, history }
+    enum Section: Hashable { case pending, league, history }
 
     @Environment(LeagueSeasonStore.self) private var season
     @Environment(ShellRouter.self) private var router
     @State private var section: Section = .pending
-    @State private var didPickInitialSection = false
+    /// The page shows its two columns side by side (iPhone Duo open).
+    @State private var splits = false
 
     private var trades: TradesStore { season.trades }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: FRMetrics.sectionSpacing) {
-                ScreenHeader("Trades", eyebrow: season.season.name)
-                if !season.season.tradesEnabled {
-                    EmptyStateView(
-                        title: "Trading is off",
-                        message: "The commissioner hasn't turned on trading for this season.",
-                        systemImage: "arrow.left.arrow.right"
-                    )
+        // Side by side (iPhone Duo open): my pending offers on the left, the
+        // league's open offers or history on the right. Otherwise, stacked or
+        // compact, one list at a time.
+        let wide = splits && season.season.tradesEnabled
+        FRPage {
+            ScreenHeader("Trades", eyebrow: season.season.name)
+            if !season.season.tradesEnabled {
+                EmptyStateView(
+                    title: "Trading is off",
+                    message: "The commissioner hasn't turned on trading for this season.",
+                    systemImage: "arrow.left.arrow.right"
+                )
+            } else {
+                BudgetLine()
+                if let confirmation = trades.confirmation, confirmation.isFresh {
+                    ConfirmationBanner(confirmation: confirmation) { trades.clearConfirmation(confirmation.id) }
+                }
+                if wide {
+                    loaded(.pending)
                 } else {
-                    BudgetLine()
-                    FRSegmentedControl("Trade lists", selection: $section, options: [.pending, .mine, .league, .history]) { option in
+                    FRSegmentedControl("Trade lists", selection: $section, options: [.pending, .league, .history]) { option in
                         Text(title(option))
                     }
-                    LoadStateView(
-                        trades.state,
-                        loadingLabel: "Loading trades…",
-                        retry: { Task { await trades.refresh() } },
-                        content: { _ in list },
-                        empty: { EmptyView() }
-                    )
+                    loaded(section)
                 }
             }
-            .padding(.horizontal, FRMetrics.pageMargin)
-            .padding(.bottom, 24)
+        } trailing: {
+            if wide {
+                SectionHeader("League trades")
+                FRSegmentedControl("League trades", selection: Binding(
+                    get: { section == .pending ? .league : section },
+                    set: { section = $0 }
+                ), options: [.league, .history]) { option in
+                    Text(option == .league ? "Open" : "History")
+                }
+                // One illustration per screen: the pending column keeps its art.
+                loaded(section == .pending ? .league : section, showsArt: false)
+            }
         }
-        .background(Color.frBackground)
+        .onPageSplitChange { splits = $0 }
+        .bottomActionBar(isPresented: canPropose) {
+            Button("Propose Trade", systemImage: "arrow.left.arrow.right") {
+                router.present(.proposeTrade(nil))
+            }
+            .buttonStyle(.fr(.primary, size: .large))
+        }
         .refreshable { await trades.refresh() }
-        .onChange(of: trades.trades.isEmpty, initial: true) {
-            // Open on Mine when nothing waits on me but I have offers out.
-            guard !didPickInitialSection, case .loaded = trades.state else { return }
-            didPickInitialSection = true
-            if pendingForMe.isEmpty, !trades.mine.isEmpty { section = .mine }
-        }
+        // A new offer card eases in at its place in the list.
+        .frAnimation(.change, value: trades.trades.map(\.id))
+        .frAnimation(.change, value: trades.confirmation?.id)
+        .onDisappear { trades.clearConfirmation() }
     }
 
     private var canPropose: Bool {
         season.season.status == .active && season.teams.contains { season.canProposeTrade(to: $0.id) }
     }
 
-    /// Offers I must answer, plus reviews when I'm the commissioner.
-    private var pendingForMe: [TradeOffer] {
-        let isCommissioner = season.isCommissioner
-        return trades.pending.filter { offer in
-            TradePermissions(offer: offer, myTeamID: season.myTeam?.id, isCommissioner: isCommissioner).canRespond
-                || (isCommissioner && offer.status == .review)
-        }
+    private var myPending: PendingTrades {
+        TradeLists.pendingForViewer(trades.trades, teamID: season.myTeam?.id, isCommissioner: season.isCommissioner)
     }
 
     private func title(_ option: Section) -> String {
         switch option {
         case .pending:
-            let count = pendingForMe.count
+            let count = myPending.actionCount
             return count > 0 ? "Pending \(count)" : "Pending"
-        case .mine: return "Mine"
         case .league: return "League"
         case .history: return "History"
         }
     }
 
+    private func loaded(_ section: Section, showsArt: Bool = true) -> some View {
+        LoadStateView(
+            trades.state,
+            loadingLabel: "Loading trades…",
+            retry: { Task { await trades.refresh() } },
+            content: { _ in list(section, showsArt: showsArt) },
+            empty: { EmptyView() }
+        )
+    }
+
     @ViewBuilder
-    private var list: some View {
-        let offers: [TradeOffer] = switch section {
-        case .pending: pendingForMe
-        case .mine: trades.mine
-        case .league: trades.pending
-        case .history: trades.history
-        }
-        if offers.isEmpty {
-            EmptyStateView(title: emptyTitle, message: emptyMessage, systemImage: "arrow.left.arrow.right")
-        } else {
-            LazyVStack(spacing: 12) {
-                ForEach(offers) { TradeOfferCard(offer: $0) }
+    private func list(_ section: Section, showsArt: Bool) -> some View {
+        switch section {
+        case .pending:
+            let pending = myPending
+            if pending.isEmpty {
+                emptyState(section, showsArt: showsArt)
+            } else {
+                LazyVStack(alignment: .leading, spacing: 12) {
+                    group("Needs your answer", pending.needsAnswer)
+                    group("Needs your review", pending.needsReview)
+                    group("Waiting on others", pending.waiting)
+                }
             }
-            if offers.contains(where: { !$0.allMovies.isEmpty }) { TMDbAttribution() }
+        case .league, .history:
+            let offers = section == .league ? trades.pending : trades.history
+            if offers.isEmpty {
+                emptyState(section, showsArt: showsArt)
+            } else {
+                LazyVStack(spacing: 12) {
+                    ForEach(offers) { card($0) }
+                }
+            }
         }
     }
 
-    private var emptyTitle: String {
+    /// One titled group of the Pending list; nothing when it's empty.
+    @ViewBuilder
+    private func group(_ title: String, _ offers: [TradeOffer]) -> some View {
+        if !offers.isEmpty {
+            SectionHeader(title, detail: "\(offers.count)")
+            ForEach(offers) { card($0) }
+        }
+    }
+
+    private func card(_ offer: TradeOffer) -> some View {
+        TradeOfferCard(offer: offer)
+            .frTransition(.move(edge: .top).combined(with: .opacity))
+    }
+
+    @ViewBuilder
+    private func emptyState(_ section: Section, showsArt: Bool) -> some View {
+        if showsArt {
+            EmptyStateView(title: emptyTitle(section), message: emptyMessage(section)) { settled in
+                MarqueeArt(.trades, settled: settled)
+            }
+        } else {
+            EmptyStateView(
+                title: emptyTitle(section), message: emptyMessage(section),
+                systemImage: section == .history ? "clock.arrow.circlepath" : "arrow.left.arrow.right"
+            )
+        }
+    }
+
+    private func emptyTitle(_ section: Section) -> String {
         switch section {
-        case .pending: "Nothing waiting on you"
-        case .mine: "You have no active trades"
+        case .pending: "You have no active trades"
         case .league: "No active trades in this league"
         case .history: "No trade history yet"
         }
     }
 
-    private var emptyMessage: String? {
+    private func emptyMessage(_ section: Section) -> String? {
         switch section {
-        case .pending, .mine: canPropose ? "Propose a trade to swap movies or budget with another team." : nil
+        case .pending: canPropose ? "Propose a trade to swap movies or budget with another team." : nil
         case .league, .history: nil
         }
     }
@@ -143,7 +201,6 @@ struct TradeOfferCard: View {
     @Environment(LeagueSeasonStore.self) private var season
     @Environment(ShellRouter.self) private var router
     @State private var action = AsyncAction()
-    @State private var sheet: TradeActionSheet?
 
     private var trades: TradesStore { season.trades }
     private var myTeamID: TeamID? { season.myTeam?.id }
@@ -179,13 +236,7 @@ struct TradeOfferCard: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Trade offer from \(offer.initiatorName) to \(offer.recipientName)")
-        .sheet(item: $sheet) { sheet in
-            NavigationStack {
-                TradeActionSheetView(offer: offer, sheet: sheet)
-            }
-            .presentationDetents([.medium, .large])
-        }
-        .announcesError(action.errorMessage)
+        .announcesFailure(action.errorMessage)
     }
 
     // MARK: Parts
@@ -290,7 +341,7 @@ struct TradeOfferCard: View {
                 HStack(spacing: 8) {
                     Button("Counter") { router.present(.counterTrade(offer.id)) }
                         .buttonStyle(.fr(.secondary, size: .medium, fullWidth: true))
-                    Button("Accept") { sheet = .accept }
+                    Button("Accept") { router.present(.tradeAction(offer.id, .accept)) }
                         .buttonStyle(.fr(.primary, size: .medium, fullWidth: true))
                 }
                 Button(action.isRunning ? "Rejecting…" : "Reject") {
@@ -301,7 +352,7 @@ struct TradeOfferCard: View {
             if permissions.canExtend || permissions.canCancel {
                 HStack(spacing: 8) {
                     if permissions.canExtend {
-                        Button("Extend") { sheet = .extend }
+                        Button("Extend") { router.present(.tradeAction(offer.id, .extend)) }
                             .buttonStyle(.fr(.secondary, size: .medium, fullWidth: true))
                     }
                     if permissions.canCancel {
@@ -314,9 +365,9 @@ struct TradeOfferCard: View {
             }
             if permissions.canReview {
                 HStack(spacing: 8) {
-                    Button("Veto…") { sheet = .veto }
+                    Button("Veto…") { router.present(.tradeAction(offer.id, .veto)) }
                         .buttonStyle(.fr(.destructive, size: .medium, fullWidth: true))
-                    Button("Approve Now") { sheet = .approve }
+                    Button("Approve Now") { router.present(.tradeAction(offer.id, .approve)) }
                         .buttonStyle(.fr(.primary, size: .medium, fullWidth: true))
                 }
             }
@@ -336,6 +387,8 @@ struct TradeSideView: View {
     var invalid: Set<String> = []
     let isMine: Bool
 
+    @Environment(\.projectionStore) private var projections
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title)
@@ -349,7 +402,10 @@ struct TradeSideView: View {
                     .foregroundStyle(Color.frTextMuted)
             }
             ForEach(items.movies) { item in
-                MovieRow(title: item.displayTitle, meta: meta(item), posterURL: item.posterURL)
+                MovieRow(
+                    title: item.displayTitle, meta: meta(item), posterURL: item.posterURL,
+                    accessory: ProjectionAccessory(projections?.projection(forMovie: item.movieID), counterpick: item.isCounterpick)?.view
+                )
             }
             if items.budget > 0 {
                 HStack(spacing: 6) {
