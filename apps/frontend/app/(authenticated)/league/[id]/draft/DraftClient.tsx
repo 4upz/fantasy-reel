@@ -8,11 +8,14 @@ import { describeDraftChange, useDraftState, type DraftAnnouncer, type DraftStat
 import { announce } from '@/utils/announce'
 import { callEdgeFunction } from '@/utils/supabase/functions'
 import { useAsyncAction } from '@/hooks/useAsyncAction'
+import { isDraftOpen, useAutoDraft, useAutoDraftSwitch } from '@/hooks/useAutoDraft'
 import { trackEvent } from '@/utils/analytics'
-import type { League, ParticipantWithProfile, DraftPickWithDetails, CounterpickWithDetails } from '@/types'
+import type { League, ParticipantWithProfile, DraftPickWithDetails, CounterpickWithDetails, AutoDraftSwitch } from '@/types'
 import DraftBoard, { PickHistory } from '../components/DraftBoard'
+import AutoDraftBanner from '../components/AutoDraftBanner'
+import AutoDraftCard, { AUTO_DRAFT_MODES_ID } from '../components/AutoDraftCard'
 import ConnectionStatusIndicator from '../components/ConnectionStatusIndicator'
-import { buildTeamInfoByTeamId } from '@/utils/league'
+import { buildTeamInfoByTeamId, getParticipantDisplayName } from '@/utils/league'
 import InvitationsList from '../components/InvitationsList'
 import JoinLinkCard from '../components/JoinLinkCard'
 import ParticipantsList from '../components/ParticipantsList'
@@ -61,6 +64,7 @@ interface Props {
   participants: ParticipantWithProfile[]
   draftPicks: DraftPickWithDetails[]
   counterpicks: CounterpickWithDetails[]
+  autoDraft: AutoDraftSwitch[]
   currentUserId: string
   isOwner: boolean
   /** Last season's winners, crowned in the participants list. */
@@ -74,6 +78,7 @@ export default function DraftClient({
   participants: initialParticipants,
   draftPicks: initialDraftPicks,
   counterpicks: initialCounterpicks,
+  autoDraft: initialAutoDraft,
   currentUserId,
   isOwner,
   reigningChampions = null,
@@ -86,11 +91,12 @@ export default function DraftClient({
     const update = describeDraftChange(previous, latest, currentUserId)
     if (update) speak(update.message, update.assertive ? 'assertive' : 'polite')
   }, [currentUserId, speak])
-  const { league, participants, draftPicks, counterpicks, refresh, getSnapshot, acceptLeague, syncError, realtimeStatus } = useDraftState({
+  const { league, participants, draftPicks, counterpicks, autoDraft, refresh, getSnapshot, acceptLeague, syncError, realtimeStatus } = useDraftState({
     league: initialLeague,
     participants: initialParticipants,
     draftPicks: initialDraftPicks,
     counterpicks: initialCounterpicks,
+    autoDraft: initialAutoDraft,
   }, { onConfirmedChange: announceChange })
   const [showInviteModal, setShowInviteModal] = useState(false)
   const [showSkipConfirm, setShowSkipConfirm] = useState(false)
@@ -147,6 +153,32 @@ export default function DraftClient({
   }, [refresh, getSnapshot, acceptLeague])
 
   const handleCounterpickMade = handlePickMade
+
+  const myTeamId = participants.find((participant) => participant.user_id === currentUserId)?.teams?.id ?? null
+  const autoTeamIds = useMemo(() => new Set(autoDraft.filter((row) => row.enabled).map((row) => row.team_id)), [autoDraft])
+  const myAutoDraft = autoDraft.find((row) => row.team_id === myTeamId)
+  const { settings: autoDraftSettings, reload: reloadAutoDraft } = useAutoDraft(
+    league.id,
+    isDraftOpen(league.status) && myTeamId !== null,
+    `${league.status}:${draftPicks.length}:${counterpicks.length}:${myAutoDraft?.enabled ?? false}`,
+  )
+  const handleAutoDraftChanged = useCallback(() => Promise.all([refresh(), reloadAutoDraft()]), [refresh, reloadAutoDraft])
+  const autoDraftControl = useAutoDraftSwitch({
+    league, teamId: myTeamId ?? '', playerName: null, onChanged: handleAutoDraftChanged,
+  })
+  const autoDraftEnabled = myAutoDraft?.enabled ?? autoDraftSettings?.enabled ?? false
+  // The live row knows who set it; the settings alone cannot name them.
+  const autoDraftSetter = myAutoDraft && myAutoDraft.set_by !== currentUserId
+    ? participants.find((participant) => participant.user_id === myAutoDraft.set_by)
+    : undefined
+  const showAutoDraftBanner = autoDraftSettings !== null && autoDraftEnabled &&
+    (myAutoDraft ? myAutoDraft.set_by !== currentUserId : autoDraftSettings.set_by_commissioner)
+
+  function focusAutoDraftModes(): void {
+    const modes = document.getElementById(AUTO_DRAFT_MODES_ID)
+    modes?.scrollIntoView({ block: 'center' })
+    modes?.focus({ preventScroll: true })
+  }
 
   const startDraftAction = useCallback(async (): Promise<void> => {
     if (participants.length < 2) {
@@ -351,8 +383,29 @@ export default function DraftClient({
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="order-1 lg:col-span-2" ref={boardRef}>
+      {showAutoDraftBanner && (
+        <AutoDraftBanner
+          commissionerName={autoDraftSetter ? getParticipantDisplayName(autoDraftSetter) : null}
+          onTurnOff={() => autoDraftControl.set(false)}
+          onChangeMode={league.status === 'counterpicking' ? undefined : focusAutoDraftModes}
+          disabled={autoDraftControl.isLoading}
+        />
+      )}
+
+      {/* The auto-draft card leads on a phone, and tops the side column on a wide screen. */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3 lg:grid-rows-[auto_1fr]">
+        {autoDraftSettings && (
+          <div className="min-w-0 lg:col-start-3 lg:row-start-1">
+            <AutoDraftCard
+              league={league}
+              settings={autoDraftSettings}
+              enabled={autoDraftEnabled}
+              control={autoDraftControl}
+              onModeSaved={reloadAutoDraft}
+            />
+          </div>
+        )}
+        <div className="min-w-0 lg:col-span-2 lg:col-start-1 lg:row-span-2 lg:row-start-1" ref={boardRef}>
           <DraftBoard
             league={league}
             participants={participants}
@@ -363,14 +416,21 @@ export default function DraftClient({
             onCounterpickMade={handleCounterpickMade}
             onAnnounce={speak}
             updatesUnavailable={Boolean(syncError)}
+            autoTeamIds={autoTeamIds}
           />
         </div>
 
-        <div className="order-2 space-y-6 lg:sticky lg:top-6 lg:self-start">
+        <div className={`min-w-0 space-y-6 lg:sticky lg:top-6 lg:col-start-3 lg:self-start ${autoDraftSettings ? 'lg:row-start-2' : 'lg:row-span-2 lg:row-start-1'}`}>
           <ParticipantsList
             participants={participants}
             ownerId={league.owner_id}
             reigningChampions={reigningChampions}
+            autoDraft={autoDraft}
+            autoDraftControls={isOwner && autoDraftSettings ? {
+              league,
+              currentUserId,
+              onChanged: refresh,
+            } : undefined}
           />
 
           {league.status === 'drafting' && draftPicks.length > 0 && (

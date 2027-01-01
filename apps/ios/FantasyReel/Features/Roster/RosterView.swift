@@ -4,34 +4,43 @@ import SwiftUI
 /// Roster tab (F-11, mockup V2Roster): slot, drop and counterpick capacity,
 /// then drafted movies, pickups and counterpicks. Unreleased movies can be
 /// dropped from a row's context menu or VoiceOver actions; the confirmation
-/// sheet spells out the cost. Projected finish (F-19) slots in later.
+/// sheet spells out the cost. Where the server turns projections on (F-19),
+/// unscored rows carry a projection chip and a Projected finish card sits
+/// under the capacity card.
 struct RosterView: View {
     @Environment(LeagueSeasonStore.self) private var store
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: FRMetrics.sectionSpacing) {
-                ScreenHeader(
-                    "Roster",
-                    eyebrow: "\(store.season.name) · \(String(store.season.seasonYear)) Season"
-                )
-                LoadStateView(
-                    store.state,
-                    loadingLabel: "Loading your roster…",
-                    retry: { Task { await store.refresh() } },
-                    content: { _ in RosterContent() },
-                    empty: { EmptyView() }
-                )
+        // Wide (iPhone Duo open): capacity and projection on the left, the
+        // movies on the right. Compact: the same, in one column.
+        FRPage {
+            ScreenHeader(
+                "Roster",
+                eyebrow: "\(store.season.name) · \(String(store.season.seasonYear)) Season"
+            )
+            LoadStateView(
+                store.state,
+                loadingLabel: "Loading your roster…",
+                retry: { Task { await store.refresh() } },
+                content: { _ in RosterContent(part: .summary) },
+                empty: { EmptyView() }
+            )
+        } trailing: {
+            if store.state.value != nil {
+                RosterContent(part: .movies)
             }
-            .padding(.horizontal, FRMetrics.pageMargin)
-            .padding(.bottom, 24)
         }
-        .background(Color.frBackground)
         .refreshable { await store.refresh() }
     }
 }
 
 private struct RosterContent: View {
+    /// Which column of the page this draws; on a compact page `movies`
+    /// follows `summary`.
+    enum Part { case summary, movies }
+
+    let part: Part
+
     @Environment(LeagueSeasonStore.self) private var store
     @Environment(ShellRouter.self) private var router
 
@@ -39,32 +48,55 @@ private struct RosterContent: View {
         if let team = store.myTeam {
             let holdings = store.holdings(of: team.id)
             let counterpicks = store.counterpicks(by: team.id)
-            CapacityCard(slotsFilled: holdings.count, counterpicks: counterpicks.count)
-            holdingSection(
-                "Drafted",
-                holdings.filter { $0.source == .draft },
-                empty: "No draft picks yet."
-            )
-            holdingSection(
-                "Pickups",
-                holdings.filter { $0.source != .draft },
-                empty: "No pickups yet. Win bids to add movies!"
-            )
-            if store.season.status == .active, store.season.dropLimit > 0 {
-                Text("Released movies can't be dropped. Touch and hold an unreleased movie to drop it.")
-                    .frFont(.caption)
-                    .foregroundStyle(Color.frTextSecondary)
-                    .padding(.horizontal, 16)
+            switch part {
+            case .summary:
+                CapacityCard(slotsFilled: holdings.count, counterpicks: counterpicks.count)
+                ProjectedFinishCard(teamID: team.id)
+            case .movies:
+                if isBeforeDraft, holdings.isEmpty, counterpicks.isEmpty {
+                    EmptyStateView(
+                        title: "Your roster fills at the draft",
+                        message: "Movies you draft land here, then pickups you win and counterpicks you claim."
+                    ) { settled in
+                        MarqueeArt(.draft, settled: settled)
+                    }
+                } else {
+                    movies(holdings, counterpicks)
+                }
             }
-            counterpickSection(counterpicks)
-            if !holdings.isEmpty || !counterpicks.isEmpty { TMDbAttribution() }
-        } else {
+        } else if part == .summary {
             EmptyStateView(
                 title: "No roster yet",
                 message: "You'll have a roster once you're on a team in this season.",
                 systemImage: "film.stack"
             )
         }
+    }
+
+    /// Setup, or a draft that hasn't reached me yet.
+    private var isBeforeDraft: Bool {
+        store.season.status == .setup || store.season.status == .drafting
+    }
+
+    @ViewBuilder
+    private func movies(_ holdings: [TeamHolding], _ counterpicks: [Counterpick]) -> some View {
+        holdingSection(
+            "Drafted",
+            holdings.filter { $0.source == .draft },
+            empty: "No draft picks yet."
+        )
+        holdingSection(
+            "Pickups",
+            holdings.filter { $0.source != .draft },
+            empty: "No pickups yet. Win bids to add movies!"
+        )
+        if store.season.status == .active, store.season.dropLimit > 0 {
+            Text("Released movies can't be dropped. Touch and hold an unreleased movie to drop it.")
+                .frFont(.caption)
+                .foregroundStyle(Color.frTextSecondary)
+                .padding(.horizontal, 16)
+        }
+        counterpickSection(counterpicks)
     }
 
     @ViewBuilder
@@ -77,8 +109,11 @@ private struct RosterContent: View {
             FRRowGroup {
                 ForEach(holdings) { holding in
                     HoldingRow(holding: holding, canDrop: DropBlocker.find(holding, context: context) == nil)
+                        // A dropped movie's row collapses out of the group.
+                        .frTransition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
                 }
             }
+            .frAnimation(.change, value: holdings.map(\.holdingID))
         }
     }
 
@@ -146,19 +181,26 @@ private struct HoldingRow: View {
     let canDrop: Bool
 
     @Environment(ShellRouter.self) private var router
+    @Environment(\.projectionStore) private var projections
 
     var body: some View {
+        // Only a movie still waiting on a score has anything to project.
+        let projection = ProjectionAccessory(holding.fantasyPoints == nil ? projections?.projection(for: holding.tmdbID) : nil)
         Button {
             router.push(.movie(holding.tmdbID))
         } label: {
-            MovieRow(
-                title: holding.title,
-                meta: SeasonFormat.rosterMeta(holding),
-                posterURL: holding.posterURL,
-                points: holding.fantasyPoints,
-                preRelease: holding.isPreReleaseScore(),
-                showsChevron: true
-            )
+            ScoreReveal(id: holding.holdingID.rawValue, points: holding.fantasyPoints) { points in
+                MovieRow(
+                    title: holding.title,
+                    meta: SeasonFormat.rosterMeta(holding),
+                    posterURL: holding.posterURL,
+                    points: points,
+                    preRelease: holding.isPreReleaseScore(),
+                    showsChevron: true,
+                    accessory: projection?.view,
+                    accessoryLabel: projection?.spokenLabel
+                )
+            }
         }
         .buttonStyle(.frRow)
         .contextMenu {
@@ -182,15 +224,22 @@ struct CounterpickRow: View {
     let targetName: String?
 
     @Environment(ShellRouter.self) private var router
+    @Environment(\.projectionStore) private var projections
 
     var body: some View {
+        let projection = ProjectionAccessory(
+            counterpick.fantasyPoints == nil ? projections?.projection(for: counterpick.movie?.tmdbID) : nil,
+            counterpick: true
+        )
         let row = MovieRow(
             title: counterpick.title,
             meta: meta,
             posterURL: counterpick.movie?.posterURL,
             points: counterpick.fantasyPoints,
             preRelease: counterpick.isPreReleaseScore(),
-            showsChevron: counterpick.movie != nil
+            showsChevron: counterpick.movie != nil,
+            accessory: projection?.view,
+            accessoryLabel: projection?.spokenLabel
         )
         if let tmdbID = counterpick.movie?.tmdbID {
             Button { router.push(.movie(tmdbID)) } label: { row }

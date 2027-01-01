@@ -8,6 +8,7 @@ import LeagueInfoSection from './components/LeagueInfoSection'
 import JoinLinkSection from './components/JoinLinkSection'
 import DraftConfigSection from './components/DraftConfigSection'
 import DraftOrderSection from './components/DraftOrderSection'
+import AutoDraftSection from './components/AutoDraftSection'
 import CounterpickConfigSection from './components/CounterpickConfigSection'
 import BiddingConfigSection from './components/BiddingConfigSection'
 import TradeConfigSection from './components/TradeConfigSection'
@@ -98,6 +99,8 @@ export default function SettingsClient({
           isLocked={!isSetup}
           onReorder={handleParticipantsReordered}
         />
+
+        <AutoDraftSection league={league} participants={participants} currentUserId={currentUserId} />
 
         {/* Scoring stays open through the draft and locks once it is over. */}
         <ScoringConfigSection

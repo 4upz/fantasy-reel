@@ -7,7 +7,9 @@ import CoreGraphics
 /// minimum tap targets. Heights here are *minimums*: rows and buttons grow with
 /// Dynamic Type instead of clipping.
 nonisolated enum FRMetrics {
-    /// Horizontal page margin (`.gscroll` padding).
+    /// Horizontal page margin on an iPhone (`.gscroll` padding), and the
+    /// padding rows inside a page keep everywhere. The page's own margin is
+    /// `\.frPageMargin`, which follows iOS (20pt on iPhone Duo).
     static let pageMargin: CGFloat = 16
     /// Corner radius of cards and row groups (`.card`, `.grp`). Always `.continuous`.
     static let cardRadius: CGFloat = 22
@@ -35,4 +37,11 @@ nonisolated enum FRMetrics {
     static let rowPadding: CGFloat = 16
     /// Gap between a row's poster, text and trailing column.
     static let rowGap: CGFloat = 12
+    /// Corner radius of a ring drawn around one row of a row group (a draft
+    /// pick landing).
+    static let highlightRadius: CGFloat = 12
+    /// Width of an empty-state illustration (`EmptyStateView(illustration:)`).
+    /// The same on every iPhone and on both iPhone Duo screens: art is never
+    /// stretched to the screen.
+    static let illustrationWidth: CGFloat = 216
 }

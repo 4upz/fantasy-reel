@@ -3,34 +3,50 @@
  * can import it without triggering Deno.serve().
  *
  * Fills the historical film corpus the projection model learns from, in
- * three stages per run (three runs a day):
- *   A. seed     -- stub rows from the TMDb discover sweep (US limited, wide
- *                  and digital releases since 2012, resumable per year) and
- *                  from every movie on a roster or an active wishlist.
- *   B. metadata -- TMDb details for stubs; a weekly refresh of league movies
- *                  until they release; one level of predecessor expansion
- *                  (people and franchises behind league movies only); and a
+ * three stages per run (five runs a day):
+ *   A. seed     -- stub rows for the most popular upcoming movies, from the
+ *                  TMDb discover sweep (US limited, wide and digital releases
+ *                  since 2012, resumable per year) and from every movie on a
+ *                  roster or an active wishlist.
+ *   B. metadata -- TMDb details for stubs; a weekly refresh of projected
+ *                  movies until they release; one level of predecessor
+ *                  expansion (people and franchises behind them); and a
  *                  weekly feature snapshot of each unreleased league movie.
  *                  TMDb only, so cheap.
  *   C. ratings  -- MDBList Tomatometers for released rows, reserved 25 calls
  *                  at a time and fetched 4 at a time. Recent films are
- *                  re-polled weekly until their score settles.
+ *                  re-polled weekly until their score settles. Projected movies
+ *                  opening within PRE_RELEASE_WINDOW_DAYS are polled daily
+ *                  before release, so early reviews reach their projection.
+ *
+ * "Projected" movies are those at PROJECTED_PRIORITY or above: league movies,
+ * the popular upcoming ones, and any a player opened.
  *
  * Priority order (film_corpus.priority DESC) means league movies and their
  * predecessors are complete within a couple of days while the multi-year
  * sweep trickles in behind them.
  */
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { isLeadCredit } from '../_shared/projection-types.ts'
 import { createLogger, serializeError, type SerializedError } from '../_shared/logger.ts'
 import {
+  chunks,
+  insertStubs,
+  LEAGUE_PRIORITY,
+  PREDECESSOR_PRIORITY,
+  PROJECTED_PRIORITY,
+  promote,
+  storeMetadata,
+} from '../_shared/film-corpus-store.ts'
+import {
   fetchDiscoverPage,
+  fetchPopularUpcomingPage,
   fetchMovieMetadata,
   fetchPersonPriorFilms,
   fetchCollectionParts,
-  LEAD_CAST_LIMIT,
-  type CorpusMetadata,
   type CorpusStub,
 } from '../_shared/tmdb-corpus.ts'
+import { hasReleased } from '../_shared/utils.ts'
 import { fetchMDBListRatings } from '../_shared/scoring.ts'
 import {
   fetchMdblistUsage,
@@ -41,14 +57,13 @@ import {
 
 const log = createLogger('ingest-film-corpus')
 
-/** Rows on a roster or an active wishlist. Only these are expanded and refreshed. */
-export const LEAGUE_PRIORITY = 100
-/** Predecessors of league movies. Never expanded themselves: expansion is one level deep. */
-export const PREDECESSOR_PRIORITY = 50
-
 /** League movies released longer ago than this are no longer seeded at league priority. */
 const LEAGUE_SEED_RECENT_DAYS = 60
-/** How often a league movie's TMDb metadata is refreshed until it releases. */
+/** Concurrent discover pages for the popular pool. */
+const POPULAR_CONCURRENCY = 5
+/** From this many days before New Year, the pool covers next year's movies too. */
+const NEXT_SEASON_LEAD_DAYS = 92
+/** How often a projected movie's TMDb metadata is refreshed until it releases. */
 const METADATA_REFRESH_DAYS = 7
 /** The current and previous discover years are re-swept this often: new films keep qualifying. */
 const DISCOVER_RESWEEP_DAYS = 7
@@ -63,6 +78,12 @@ export const SETTLED_AFTER_DAYS = 60
 const REPOLL_DAYS = 7
 /** ...until this long after release (one more poll after the settle line). */
 const REPOLL_WINDOW_DAYS = SETTLED_AFTER_DAYS + 2 * REPOLL_DAYS
+/**
+ * Projected movies opening within this many days are polled once a (UTC) day
+ * before release: review embargoes lift in the last week or two, and early
+ * reviews are what narrow a projection.
+ */
+export const PRE_RELEASE_WINDOW_DAYS = 21
 /** A row whose MDBList lookup failed transiently waits this long before a retry... */
 const ERROR_RETRY_DAYS = 3
 /** ...and stops being retried after this many consecutive failures. */
@@ -72,11 +93,19 @@ const MAX_RATINGS_ERRORS = 5
 export const RESERVE_CHUNK = 25
 /** Concurrent MDBList lookups. */
 export const MDBLIST_CONCURRENCY = 4
+/** Concurrent TMDb details fetches: one at a time left most of the metadata slice waiting on round trips. */
+export const TMDB_METADATA_CONCURRENCY = 4
+
+/** Concurrent TMDb person and franchise lookups; their rows are written one source at a time. */
+const EXPANSION_CONCURRENCY = 4
+/**
+ * Share of the metadata slice that projected movies outside leagues may use
+ * before expansion runs, so a weekly refresh of the pool can't starve it.
+ */
+const POOL_METADATA_SHARE = 0.5
 
 /** PostgREST page size (its max_rows) for reads that must see every row. */
 const PAGE_SIZE = 1000
-/** Ids per `.in()` filter, to keep request URLs short. */
-const IN_CHUNK = 200
 
 /**
  * Wall-clock slice each stage may spend, in ms.
@@ -103,6 +132,8 @@ export interface IngestConfig {
   /** Discover vote floor: drops junk rows only, never a quality filter. */
   minVotes: number
   discoverFromYear: number
+  /** Discover pages (20 movies each) of popular upcoming movies to project. */
+  popularPages: number
   /** Max MDBList lookups per run. */
   perRunCap: number
   /** MDBList calls/day under the projections key (enforced by the ledger). */
@@ -118,10 +149,11 @@ export interface IngestConfig {
 export const DEFAULT_INGEST_CONFIG: Omit<IngestConfig, 'today'> = {
   minVotes: 25,
   discoverFromYear: 2012,
+  popularPages: 20,
   perRunCap: 160,
   dailyBudget: 460,
-  metadataPerRun: 150,
-  expansionPerRun: 40,
+  metadataPerRun: 400,
+  expansionPerRun: 100,
   stageBudgetMs: { seed: 8_000, metadata: 17_000, ratings: 20_000 },
 }
 
@@ -146,6 +178,7 @@ export type RatingsStop = 'usage_unavailable' | 'rate_limited' | 'auth_failed' |
 export interface IngestResult {
   seeded: number
   league_movies: number
+  popular_movies: number
   metadata_fetched: number
   metadata_refreshed: number
   people_expanded: number
@@ -180,16 +213,12 @@ function daysBefore(today: string, days: number): string {
   return d.toISOString().slice(0, 10)
 }
 
+const daysAfter = (today: string, days: number): string => daysBefore(today, -days)
+
 /** Monday (UTC) of the week containing `today`. */
 export function weekOf(today: string): string {
   const d = new Date(`${today}T00:00:00Z`)
   return daysBefore(today, (d.getUTCDay() + 6) % 7)
-}
-
-function chunks<T>(items: T[], size = IN_CHUNK): T[][] {
-  const out: T[][] = []
-  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size))
-  return out
 }
 
 /** Every row a query matches, a PostgREST page at a time. `build` must order by a unique key. */
@@ -221,31 +250,6 @@ async function forEachConcurrently<T>(items: T[], limit: number, fn: (item: T) =
     while (next < items.length) await fn(items[next++])
   }
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker))
-}
-
-/** Inserts stubs, never touching an existing row. Returns how many were new. */
-async function insertStubs(client: SupabaseClient, stubs: CorpusStub[]): Promise<number> {
-  if (stubs.length === 0) return 0
-  const { data, error } = await client
-    .from('film_corpus')
-    .upsert(stubs, { onConflict: 'tmdb_id', ignoreDuplicates: true })
-    .select('tmdb_id')
-  if (error) throw error
-  return data?.length ?? 0
-}
-
-/**
- * Raises `priority` on rows already in the corpus, without writing any other
- * column (a merging upsert would overwrite the TMDb-sourced title and dates
- * with the stub's copy). `onlyFrom` limits it to rows at that priority, so an
- * expansion never demotes a league movie.
- */
-async function promote(client: SupabaseClient, tmdbIds: number[], priority: number, onlyFrom?: number): Promise<void> {
-  for (const chunk of chunks(tmdbIds)) {
-    const query = client.from('film_corpus').update({ priority }).in('tmdb_id', chunk)
-    const { error } = onlyFrom === undefined ? await query : await query.eq('priority', onlyFrom)
-    if (error) throw error
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -322,6 +326,55 @@ async function sweepDiscover(
   return { seeded, deadline_hit: false, errors }
 }
 
+/**
+ * Release window of the popular pool: today to the end of the year, or of
+ * next year once it is close enough for its draft to be near.
+ */
+export function popularWindow(today: string): { gte: string; lte: string } {
+  return { gte: today, lte: `${daysAfter(today, NEXT_SEASON_LEAD_DAYS).slice(0, 4)}-12-31` }
+}
+
+/**
+ * The most popular upcoming movies, in the draft board's own order, so what a
+ * player sees first already has a projection. Runs every time: popularity
+ * moves, and a movie that drops out of the list keeps its priority.
+ */
+async function seedPopular(
+  client: SupabaseClient,
+  deps: IngestDeps,
+  config: IngestConfig,
+  deadline: number
+): Promise<{ seeded: number; popular_movies: number; errors: IngestError[] }> {
+  const now = deps.now ?? Date.now
+  const errors: IngestError[] = []
+  const window = popularWindow(config.today)
+  const byId = new Map<number, CorpusStub>()
+  let lastPage = config.popularPages
+  const pages = Array.from({ length: config.popularPages }, (_, i) => i + 1)
+  await forEachConcurrently(pages, POPULAR_CONCURRENCY, async (page) => {
+    if (page > lastPage || now() >= deadline) return
+    try {
+      const result = await fetchPopularUpcomingPage(window, page, deps.tmdbToken, PROJECTED_PRIORITY)
+      lastPage = Math.min(lastPage, result.totalPages)
+      for (const stub of result.stubs) byId.set(stub.tmdb_id, stub)
+    } catch (err) {
+      log.warn('Popular movies page failed', { page, error: serializeError(err) })
+      errors.push({ stage: 'seed:popular', id: page, error: serializeError(err) })
+    }
+  })
+
+  const stubs = [...byId.values()]
+  let seeded = 0
+  try {
+    seeded = await insertStubs(client, stubs)
+    await promote(client, stubs.map((s) => s.tmdb_id), PROJECTED_PRIORITY)
+  } catch (err) {
+    log.warn('Popular seeding failed', { error: serializeError(err) })
+    errors.push({ stage: 'seed:popular', id: 0, error: serializeError(err) })
+  }
+  return { seeded, popular_movies: stubs.length, errors }
+}
+
 interface HoldingRow {
   tmdb_id: number
   title: string
@@ -373,11 +426,14 @@ export async function seedCorpus(
   client: SupabaseClient,
   deps: IngestDeps,
   config: IngestConfig
-): Promise<{ seeded: number; league_movies: number; deadline_hit: boolean; errors: IngestError[] }> {
+): Promise<{ seeded: number; league_movies: number; popular_movies: number; deadline_hit: boolean; errors: IngestError[] }> {
   const now = deps.now ?? Date.now
-  const sweep = await sweepDiscover(client, deps, config, now() + config.stageBudgetMs.seed)
-  const errors = [...sweep.errors]
-  let seeded = sweep.seeded
+  const deadline = now() + config.stageBudgetMs.seed
+  // First: the sweep resumes where it stopped, the pool has to be whole.
+  const popular = await seedPopular(client, deps, config, deadline)
+  const sweep = await sweepDiscover(client, deps, config, deadline)
+  const errors = [...popular.errors, ...sweep.errors]
+  let seeded = popular.seeded + sweep.seeded
   let league_movies = 0
 
   // League seeding is DB-only and must not be starved by a slow sweep.
@@ -391,7 +447,7 @@ export async function seedCorpus(
     errors.push({ stage: 'seed:league', id: 0, error: serializeError(err) })
   }
 
-  return { seeded, league_movies, deadline_hit: sweep.deadline_hit, errors }
+  return { seeded, league_movies, popular_movies: popular.popular_movies, deadline_hit: sweep.deadline_hit, errors }
 }
 
 // ---------------------------------------------------------------------------
@@ -406,14 +462,16 @@ interface DueMetadataRow {
 
 const DUE_METADATA_COLUMNS = 'tmdb_id, priority, metadata_fetched_at'
 
-/** Never-fetched rows by priority, plus league movies whose metadata is a week old and unreleased. */
+/** Never-fetched rows by priority, plus projected movies whose metadata is a week old and unreleased. */
 async function dueMetadata(client: SupabaseClient, config: IngestConfig): Promise<DueMetadataRow[]> {
   const limit = config.metadataPerRun
   const staleBefore = daysBefore(config.today, METADATA_REFRESH_DAYS)
-  const stale = () =>
-    client.from('film_corpus').select(DUE_METADATA_COLUMNS)
-      .gte('priority', LEAGUE_PRIORITY)
-      .lt('metadata_fetched_at', staleBefore)
+  const stale = (unreleased: (query: Query) => Query) =>
+    unreleased(
+      client.from('film_corpus').select(DUE_METADATA_COLUMNS)
+        .gte('priority', PROJECTED_PRIORITY)
+        .lt('metadata_fetched_at', staleBefore)
+    ).order('priority', { ascending: false }).limit(limit)
 
   const [{ data: fresh, error: freshError }, { data: upcoming, error: upcomingError }, { data: undated, error: undatedError }] =
     await Promise.all([
@@ -422,74 +480,16 @@ async function dueMetadata(client: SupabaseClient, config: IngestConfig): Promis
         .order('priority', { ascending: false })
         .order('effective_release_date', { ascending: false, nullsFirst: false })
         .limit(limit),
-      stale().gte('effective_release_date', config.today).limit(limit),
-      stale().is('effective_release_date', null).limit(limit),
+      stale((q) => q.gte('effective_release_date', config.today)),
+      stale((q) => q.is('effective_release_date', null)),
     ])
   const error = freshError ?? upcomingError ?? undatedError
   if (error) throw error
 
-  const neverFetched = (fresh ?? []) as DueMetadataRow[]
-  return [
-    ...neverFetched.filter((r) => r.priority >= LEAGUE_PRIORITY),
-    ...((upcoming ?? []) as DueMetadataRow[]),
-    ...((undated ?? []) as DueMetadataRow[]),
-    ...neverFetched.filter((r) => r.priority < LEAGUE_PRIORITY),
-  ].slice(0, limit)
-}
-
-/**
- * Writes one film's metadata. People, credits and collection go first and the
- * corpus row (which stamps metadata_fetched_at) last, so a failure part-way
- * leaves the row due for the next run. Credits are replaced, not merged: a
- * refreshed league movie's cast can change before release.
- */
-async function storeMetadata(client: SupabaseClient, meta: CorpusMetadata, fetchedAt: string): Promise<void> {
-  if (meta.people.length > 0) {
-    const { error: peopleError } = await client.from('film_people').upsert(
-      meta.people.map((p) => ({ tmdb_person_id: p.tmdb_person_id, name: p.name })),
-      { onConflict: 'tmdb_person_id', ignoreDuplicates: true }
-    )
-    if (peopleError) throw peopleError
-  }
-  const { error: clearError } = await client.from('film_credits').delete().eq('tmdb_id', meta.tmdb_id)
-  if (clearError) throw clearError
-  if (meta.people.length > 0) {
-    const { error: creditsError } = await client.from('film_credits').upsert(
-      meta.people.map((p) => ({ tmdb_id: meta.tmdb_id, tmdb_person_id: p.tmdb_person_id, role: p.role, billing: p.billing })),
-      { onConflict: 'tmdb_id,tmdb_person_id,role', ignoreDuplicates: true }
-    )
-    if (creditsError) throw creditsError
-  }
-  if (meta.collection_id !== null) {
-    const { error: collError } = await client.from('film_collections').upsert(
-      { collection_id: meta.collection_id, name: meta.collection_name ?? '' },
-      { onConflict: 'collection_id', ignoreDuplicates: true }
-    )
-    if (collError) throw collError
-  }
-
-  const { error: updateError } = await client.from('film_corpus').update({
-    title: meta.title,
-    release_date: meta.release_date,
-    us_wide_date: meta.us_wide_date,
-    us_limited_date: meta.us_limited_date,
-    us_digital_date: meta.us_digital_date,
-    festival_premiere: meta.festival_premiere,
-    keyword_flags: meta.keyword_flags,
-    label_id: meta.label_id,
-    original_language: meta.original_language,
-    collection_id: meta.collection_id,
-    genre_ids: meta.genre_ids,
-    company_ids: meta.company_ids,
-    budget: meta.budget,
-    runtime: meta.runtime,
-    certification: meta.certification,
-    us_release_type: meta.us_release_type,
-    vote_average: meta.vote_average,
-    vote_count: meta.vote_count,
-    metadata_fetched_at: fetchedAt,
-  }).eq('tmdb_id', meta.tmdb_id)
-  if (updateError) throw updateError
+  // Highest tier first; within one, rows never fetched before refreshes.
+  return ([...(fresh ?? []), ...(upcoming ?? []), ...(undated ?? [])] as DueMetadataRow[])
+    .sort((a, b) => b.priority - a.priority)
+    .slice(0, limit)
 }
 
 /** The pre-release columns a feature snapshot records. */
@@ -499,7 +499,7 @@ const SNAPSHOT_COLUMNS = [
   'genre_ids', 'company_ids', 'budget', 'runtime', 'certification',
 ] as const
 
-type LeagueRow = { tmdb_id: number; effective_release_date: string | null; metadata_fetched_at: string | null } &
+type ProjectedRow = { tmdb_id: number; priority: number; effective_release_date: string | null; metadata_fetched_at: string | null } &
   Record<(typeof SNAPSHOT_COLUMNS)[number], unknown>
 
 interface CreditRow {
@@ -513,7 +513,7 @@ interface CreditRow {
 async function writeSnapshots(
   client: SupabaseClient,
   config: IngestConfig,
-  leagueRows: LeagueRow[],
+  leagueRows: ProjectedRow[],
   credits: CreditRow[]
 ): Promise<number> {
   const unreleased = leagueRows.filter(
@@ -565,46 +565,53 @@ export async function fetchMetadataStage(
 }> {
   const errors: IngestError[] = []
   const clock = deps.now ?? Date.now
-  const deadline = clock() + config.stageBudgetMs.metadata
+  const start = clock()
+  const deadline = start + config.stageBudgetMs.metadata
+  const poolDeadline = start + config.stageBudgetMs.metadata * POOL_METADATA_SHARE
   let deadline_hit = false
   let metadata_fetched = 0
   let metadata_refreshed = 0
   const fetchedAt = new Date().toISOString()
 
-  // B1: metadata for new rows, and the weekly refresh of league movies.
-  // League rows go first and the backlog last, after B2/B3: the backlog alone
-  // fills the stage deadline, and expansion queued behind it never ran.
-  const fetchMetadata = async (rows: DueMetadataRow[]) => {
-    for (const row of rows) {
-      if (clock() >= deadline) {
-        deadline_hit = true
-        log.info('metadata deadline reached', { fetched: metadata_fetched, stopped_at: row.tmdb_id })
+  // B1: metadata for new rows, and the weekly refresh of projected movies.
+  // League rows go first, then the rest of the pool within its share, and the
+  // backlog last, after B2/B3: the backlog alone fills the stage deadline, and
+  // expansion queued behind it never ran.
+  const attempted = new Set<number>()
+  const fetchMetadata = (rows: DueMetadataRow[], until = deadline) => forEachConcurrently(rows, TMDB_METADATA_CONCURRENCY, async (row) => {
+    const at = clock()
+    if (at >= deadline) {
+      if (!deadline_hit) log.info('metadata deadline reached', { fetched: metadata_fetched, stopped_at: row.tmdb_id })
+      deadline_hit = true
+      return
+    }
+    if (at >= until) return
+    attempted.add(row.tmdb_id)
+    const isRefresh = row.metadata_fetched_at !== null
+    try {
+      const meta = await fetchMovieMetadata(row.tmdb_id, deps.tmdbToken)
+      if (!meta) {
+        // Gone from TMDb: never fetch again, and don't spend MDBList on it.
+        const { error: deadEndError } = await client.from('film_corpus')
+          .update({ metadata_fetched_at: fetchedAt, ratings_fetched_at: fetchedAt, ratings_absent: true })
+          .eq('tmdb_id', row.tmdb_id)
+        if (deadEndError) throw deadEndError
         return
       }
-      const isRefresh = row.metadata_fetched_at !== null
-      try {
-        const meta = await fetchMovieMetadata(row.tmdb_id, deps.tmdbToken)
-        if (!meta) {
-          // Gone from TMDb: never fetch again, and don't spend MDBList on it.
-          const { error: deadEndError } = await client.from('film_corpus')
-            .update({ metadata_fetched_at: fetchedAt, ratings_fetched_at: fetchedAt, ratings_absent: true })
-            .eq('tmdb_id', row.tmdb_id)
-          if (deadEndError) throw deadEndError
-          continue
-        }
-        await storeMetadata(client, meta, fetchedAt)
-        if (isRefresh) metadata_refreshed++
-        else metadata_fetched++
-      } catch (err) {
-        log.warn('Metadata fetch failed', { tmdb_id: row.tmdb_id, error: serializeError(err) })
-        errors.push({ stage: 'metadata', id: row.tmdb_id, error: serializeError(err) })
-      }
+      await storeMetadata(client, meta, fetchedAt)
+      if (isRefresh) metadata_refreshed++
+      else metadata_fetched++
+    } catch (err) {
+      log.warn('Metadata fetch failed', { tmdb_id: row.tmdb_id, error: serializeError(err) })
+      errors.push({ stage: 'metadata', id: row.tmdb_id, error: serializeError(err) })
     }
-  }
+  })
   const due = await dueMetadata(client, config)
   await fetchMetadata(due.filter((r) => r.priority >= LEAGUE_PRIORITY))
+  await fetchMetadata(due.filter((r) => r.priority >= PROJECTED_PRIORITY && r.priority < LEAGUE_PRIORITY), poolDeadline)
 
-  // B2: what league movies look like this week, and who is behind them.
+  // B2: what league movies look like this week, and who is behind every
+  // projected movie.
   // Driven entirely by stored rows, so expansion a run did not reach (or a
   // movie promoted to league priority after its metadata was fetched) is
   // picked up on the next run rather than forgotten.
@@ -613,15 +620,29 @@ export async function fetchMetadataStage(
   let collections_expanded = 0
   let remaining_expansion = 0
   try {
-    const leagueRows = await selectAll<LeagueRow>(() =>
+    const projectedRows = (await selectAll<ProjectedRow>(() =>
       client.from('film_corpus')
-        .select(['tmdb_id', 'effective_release_date', 'metadata_fetched_at', ...SNAPSHOT_COLUMNS].join(', '))
-        .gte('priority', LEAGUE_PRIORITY)
+        .select(['tmdb_id', 'priority', 'effective_release_date', 'metadata_fetched_at', ...SNAPSHOT_COLUMNS].join(', '))
+        .gte('priority', PROJECTED_PRIORITY)
         .order('tmdb_id')
+    )).filter((r) =>
+      // The pool only grows: once released, a movie outside leagues needs nothing more.
+      r.priority >= LEAGUE_PRIORITY || !hasReleased(r.effective_release_date, config.today)
     )
-    const credits = await selectIn<CreditRow>(leagueRows.map((r) => r.tmdb_id), (chunk) =>
-      client.from('film_credits').select('tmdb_id, tmdb_person_id, role, billing').in('tmdb_id', chunk)
-    )
+    // League movies first, so their people are expanded before the pool's.
+    projectedRows.sort((a, b) => b.priority - a.priority)
+    const leagueRows = projectedRows.filter((r) => r.priority >= LEAGUE_PRIORITY)
+    // Paged: a chunk of films has more credits than one PostgREST page.
+    const credits: CreditRow[] = []
+    for (const chunk of chunks(projectedRows.map((r) => r.tmdb_id))) {
+      const rows = await selectAll<CreditRow>(() =>
+        client.from('film_credits').select('tmdb_id, tmdb_person_id, role, billing').in('tmdb_id', chunk)
+          .order('tmdb_id').order('tmdb_person_id').order('role')
+      )
+      // The query's order is by id; put the films' own order back.
+      const rank = new Map(chunk.map((id, i) => [id, i]))
+      credits.push(...rows.sort((a, b) => rank.get(a.tmdb_id)! - rank.get(b.tmdb_id)!))
+    }
 
     try {
       snapshots_written = await writeSnapshots(client, config, leagueRows, credits)
@@ -631,12 +652,12 @@ export async function fetchMetadataStage(
     }
 
     // B3: one level of predecessors -- directors, writers and top-billed cast
-    // of league movies, and their franchises. Predecessors land at
+    // of projected movies, and their franchises. Predecessors land at
     // PREDECESSOR_PRIORITY and are never expanded themselves.
     const leadIds = [...new Set(
-      credits.filter((c) => c.role !== 'cast' || (c.billing ?? Infinity) < LEAD_CAST_LIMIT).map((c) => c.tmdb_person_id)
+      credits.filter(isLeadCredit).map((c) => c.tmdb_person_id)
     )]
-    const collectionIds = [...new Set(leagueRows.map((r) => r.collection_id).filter((id): id is number => typeof id === 'number'))]
+    const collectionIds = [...new Set(projectedRows.map((r) => r.collection_id).filter((id): id is number => typeof id === 'number'))]
     const people = await selectIn<{ tmdb_person_id: number }>(leadIds, (chunk) =>
       client.from('film_people').select('tmdb_person_id').is('credits_fetched_at', null).in('tmdb_person_id', chunk)
     )
@@ -645,7 +666,12 @@ export async function fetchMetadataStage(
     )
     remaining_expansion = people.length + collections.length
 
-    /** `fetchParts` returns the predecessors and the write that marks the source expanded. */
+    /**
+     * Expands one source: `fetchParts` returns its predecessors and the write
+     * that marks it done. Lookups run a few at a time; the writes wait their
+     * turn, because overlapping filmographies written at once can deadlock.
+     */
+    let writes: Promise<unknown> = Promise.resolve()
     const expand = async (
       stage: string,
       id: number,
@@ -653,10 +679,14 @@ export async function fetchMetadataStage(
     ): Promise<boolean> => {
       try {
         const { stubs, stamp } = await fetchParts()
-        await insertStubs(client, stubs)
-        await promote(client, stubs.map((s) => s.tmdb_id), PREDECESSOR_PRIORITY, 0)
-        const { error } = await stamp()
-        if (error) throw error
+        const write = writes.then(async () => {
+          await insertStubs(client, stubs)
+          await promote(client, stubs.map((s) => s.tmdb_id), PREDECESSOR_PRIORITY)
+          const { error } = await stamp()
+          if (error) throw error
+        })
+        writes = write.catch(() => {})
+        await write
         remaining_expansion--
         return true
       } catch (err) {
@@ -666,37 +696,40 @@ export async function fetchMetadataStage(
       }
     }
 
-    for (const { tmdb_person_id } of people.slice(0, config.expansionPerRun)) {
-      if (clock() >= deadline) {
-        deadline_hit = true
-        break
-      }
-      const ok = await expand('expand:person', tmdb_person_id, async () => ({
-        stubs: await fetchPersonPriorFilms(tmdb_person_id, deps.tmdbToken, config.minVotes, config.today, PREDECESSOR_PRIORITY),
-        stamp: () => client.from('film_people').update({ credits_fetched_at: fetchedAt }).eq('tmdb_person_id', tmdb_person_id),
-      }))
-      if (ok) people_expanded++
-    }
-    for (const { collection_id } of collections.slice(0, config.expansionPerRun)) {
-      if (clock() >= deadline) {
-        deadline_hit = true
-        break
-      }
-      const ok = await expand('expand:collection', collection_id, async () => {
-        const { name, stubs } = await fetchCollectionParts(collection_id, deps.tmdbToken, config.today, PREDECESSOR_PRIORITY)
-        return {
-          stubs,
-          stamp: () => client.from('film_collections').update({ name, parts_fetched_at: fetchedAt }).eq('collection_id', collection_id),
-        }
+    /** Expands the pending ones of `ids`, in that order. Returns how many succeeded. */
+    const expandAll = async (
+      stage: string,
+      ids: number[],
+      pending: Set<number>,
+      fetchParts: (id: number) => ReturnType<Parameters<typeof expand>[2]>
+    ): Promise<number> => {
+      let done = 0
+      const next = ids.filter((id) => pending.has(id)).slice(0, config.expansionPerRun)
+      await forEachConcurrently(next, EXPANSION_CONCURRENCY, async (id) => {
+        if (clock() >= deadline) deadline_hit = true
+        else if (await expand(stage, id, () => fetchParts(id))) done++
       })
-      if (ok) collections_expanded++
+      return done
     }
+
+    people_expanded = await expandAll('expand:person', leadIds, new Set(people.map((p) => p.tmdb_person_id)), async (id) => ({
+      stubs: await fetchPersonPriorFilms(id, deps.tmdbToken, config.minVotes, config.today, PREDECESSOR_PRIORITY),
+      stamp: () => client.from('film_people').update({ credits_fetched_at: fetchedAt }).eq('tmdb_person_id', id),
+    }))
+    collections_expanded = await expandAll('expand:collection', collectionIds, new Set(collections.map((c) => c.collection_id)), async (id) => {
+      const { name, stubs } = await fetchCollectionParts(id, deps.tmdbToken, config.today, PREDECESSOR_PRIORITY)
+      return {
+        stubs,
+        stamp: () => client.from('film_collections').update({ name, parts_fetched_at: fetchedAt }).eq('collection_id', id),
+      }
+    })
   } catch (err) {
-    log.warn('League expansion read failed', { error: serializeError(err) })
+    log.warn('Expansion read failed', { error: serializeError(err) })
     errors.push({ stage: 'expand', id: 0, error: serializeError(err) })
   }
 
-  await fetchMetadata(due.filter((r) => r.priority < LEAGUE_PRIORITY))
+  // What is left: pool rows past their share, then the backlog.
+  await fetchMetadata(due.filter((r) => !attempted.has(r.tmdb_id)))
 
   const { count, error: countError } = await client
     .from('film_corpus')
@@ -736,13 +769,22 @@ const RATINGS_COLUMNS =
   'tmdb_id, priority, effective_release_date, budget, certification, company_ids, rt_critic, ratings_error_count'
 
 /**
- * The three ways a row is due for an MDBList lookup. `.lte(effective date,
- * today)` also drops undated rows: there is nothing to ask MDBList about
- * until a movie is out.
+ * The ways a row is due for an MDBList lookup. Apart from projected movies about
+ * to open, only released rows are asked; the date filters also drop undated
+ * rows.
  */
 function ratingsQueues(config: IngestConfig): Array<(query: Query) => Query> {
   const released = (q: Query) => q.not('metadata_fetched_at', 'is', null).lte('effective_release_date', config.today)
+  const openingSoon = (q: Query) =>
+    q.not('metadata_fetched_at', 'is', null)
+      .gte('priority', PROJECTED_PRIORITY)
+      .gt('effective_release_date', config.today)
+      .lte('effective_release_date', daysAfter(config.today, PRE_RELEASE_WINDOW_DAYS))
+      .lt('ratings_error_count', MAX_RATINGS_ERRORS)
   return [
+    // Projected movies about to open: never asked, or not yet asked today.
+    (q) => openingSoon(q).is('ratings_fetched_at', null),
+    (q) => openingSoon(q).lt('ratings_fetched_at', config.today),
     // Never asked.
     (q) => released(q).is('ratings_fetched_at', null),
     // Asked, but the score may still move: re-poll weekly until it settles,
@@ -954,6 +996,7 @@ export async function runIngestFilmCorpus(
   return {
     seeded: seed.seeded,
     league_movies: seed.league_movies,
+    popular_movies: seed.popular_movies,
     metadata_fetched: metadata.metadata_fetched,
     metadata_refreshed: metadata.metadata_refreshed,
     people_expanded: metadata.people_expanded,

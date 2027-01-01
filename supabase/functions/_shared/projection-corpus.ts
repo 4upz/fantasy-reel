@@ -35,6 +35,7 @@ export const FILM_COLUMNS = [
 ] as const
 
 export const CREDIT_COLUMNS = 'tmdb_id,tmdb_person_id,role,billing'
+const CREDIT_KEY = ['tmdb_id', 'tmdb_person_id', 'role']
 
 const toNumber = (v: unknown) => (v == null || v === '' ? null : Number(v))
 const toText = (v: unknown) => (v == null ? null : String(v))
@@ -84,6 +85,8 @@ type PageResult = { data: unknown[] | null; error: { message: string } | null }
 /** A select that can be filtered, ordered and paged; what `selectAll` drives. */
 export interface PagedQuery {
   gte(column: string, value: unknown): PagedQuery
+  in(column: string, values: unknown[]): PagedQuery
+  not(column: string, op: 'is', value: null): PagedQuery
   is(column: string, value: null): PagedQuery
   order(column: string): PagedQuery
   range(from: number, to: number): PromiseLike<PageResult>
@@ -104,6 +107,8 @@ export function asCorpusClient(client: { from: unknown }): CorpusClient {
 
 /** PostgREST's max_rows: a page shorter than this is the last. */
 export const PAGE_SIZE = 1000
+/** Pages read at once: one at a time, 120+ pages of credits took ten seconds. */
+const PAGE_CONCURRENCY = 6
 
 /**
  * Every row of a select, a page at a time. `order` must form a unique key, or
@@ -117,15 +122,19 @@ export async function selectAll(
   order: readonly string[],
   build: (query: PagedQuery) => PagedQuery = (query) => query,
 ): Promise<Record<string, unknown>[]> {
-  const rows: Record<string, unknown>[] = []
-  for (let from = 0;; from += PAGE_SIZE) {
+  const readPage = async (from: number): Promise<Record<string, unknown>[]> => {
     let query = build(client.from(table).select(columns))
     for (const column of order) query = query.order(column)
     const { data, error } = await query.range(from, from + PAGE_SIZE - 1)
     if (error) throw new Error(`${table}: ${error.message}`)
-    const page = (data ?? []) as Record<string, unknown>[]
-    rows.push(...page)
-    if (page.length < PAGE_SIZE) return rows
+    return (data ?? []) as Record<string, unknown>[]
+  }
+  const rows = await readPage(0)
+  if (rows.length < PAGE_SIZE) return rows
+  for (let from = PAGE_SIZE;; from += PAGE_CONCURRENCY * PAGE_SIZE) {
+    const pages = await Promise.all(Array.from({ length: PAGE_CONCURRENCY }, (_, i) => readPage(from + i * PAGE_SIZE)))
+    for (const page of pages) rows.push(...page)
+    if (pages.some((page) => page.length < PAGE_SIZE)) return rows
   }
 }
 
@@ -133,7 +142,66 @@ export async function selectAll(
 export async function loadCorpus(client: CorpusClient): Promise<{ films: CorpusFilm[]; credits: CorpusCredit[] }> {
   const [films, credits] = await Promise.all([
     selectAll(client, 'film_corpus', FILM_COLUMNS.join(','), ['tmdb_id']),
-    selectAll(client, 'film_credits', CREDIT_COLUMNS, ['tmdb_id', 'tmdb_person_id', 'role']),
+    selectAll(client, 'film_credits', CREDIT_COLUMNS, CREDIT_KEY),
   ])
   return { films: films.map(normalizeFilm), credits: credits.map(normalizeCredit) }
+}
+
+/** Scored films kept between calls, so opening several movies loads them once. */
+export interface HistoryCache {
+  /** In flight or done, so movies opened at the same moment share one load. */
+  films: Promise<CorpusFilm[]> | null
+  loadedAt: number
+}
+export const newHistoryCache = (): HistoryCache => ({ films: null, loadedAt: 0 })
+const HISTORY_TTL_MS = 10 * 60 * 1000
+
+/** Every film with a Tomatometer, from `cache` when recent. */
+export function loadScoredFilms(client: CorpusClient, cache: HistoryCache, now: number): Promise<CorpusFilm[]> {
+  if (cache.films && now - cache.loadedAt < HISTORY_TTL_MS) return cache.films
+  const films = selectAll(client, 'film_corpus', FILM_COLUMNS.join(','), ['tmdb_id'], (q) => q.not('rt_critic', 'is', null))
+    .then((rows) => rows.map(normalizeFilm))
+  cache.films = films
+  cache.loadedAt = now
+  // A failed load is not an answer: the next caller tries again.
+  films.catch(() => {
+    if (cache.films === films) cache.films = null
+  })
+  return films
+}
+
+/**
+ * Only the corpus rows that can affect `targets`' features: every scored film
+ * (genre baselines and distributor records), the other entries of the
+ * targets' franchises, and the credits of the people behind the targets.
+ * `rawFeatures` gives the same answer from this as from `loadCorpus`, without
+ * reading the whole credits table (most of what makes the daily job slow).
+ */
+export async function loadCorpusFor(
+  client: CorpusClient,
+  targets: readonly CorpusFilm[],
+  cache: HistoryCache = newHistoryCache(),
+  now: number = Date.now(),
+): Promise<{ films: CorpusFilm[]; credits: CorpusCredit[] }> {
+  const films = FILM_COLUMNS.join(',')
+  const targetIds = targets.map((f) => f.tmdb_id)
+  const collections = [...new Set(targets.map((f) => f.collection_id).filter((id): id is number => id != null))]
+
+  const [scored, franchise, own] = await Promise.all([
+    loadScoredFilms(client, cache, now),
+    collections.length > 0
+      ? selectAll(client, 'film_corpus', films, ['tmdb_id'], (q) => q.in('collection_id', collections))
+      : Promise.resolve([]),
+    selectAll(client, 'film_credits', CREDIT_COLUMNS, CREDIT_KEY, (q) => q.in('tmdb_id', targetIds)),
+  ])
+  const people = [...new Set(own.map((c) => Number(c.tmdb_person_id)))]
+  const history = people.length > 0
+    ? await selectAll(client, 'film_credits', CREDIT_COLUMNS, CREDIT_KEY, (q) => q.in('tmdb_person_id', people))
+    : []
+
+  const byId = new Map(scored.map((f) => [f.tmdb_id, f]))
+  for (const film of franchise.map(normalizeFilm)) byId.set(film.tmdb_id, film)
+  for (const film of targets) byId.set(film.tmdb_id, film)
+  // The targets' own credits are part of their people's history.
+  return { films: [...byId.values()], credits: history.map(normalizeCredit) }
 }

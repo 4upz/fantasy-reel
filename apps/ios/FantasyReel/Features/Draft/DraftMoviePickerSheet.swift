@@ -10,7 +10,7 @@ struct DraftMoviePickerSheet: View {
 
     var body: some View {
         NavigationStack {
-            DraftMoviePickerView(room: room)
+            DraftMoviePickerView(room: room, presentation: .sheet)
                 .navigationDestination(for: LeagueRoute.self) { route in
                     LeagueDestinationView(route: route)
                 }
@@ -20,71 +20,104 @@ struct DraftMoviePickerSheet: View {
     }
 }
 
+/// The picker's list, in the sheet or beside the board (the open iPhone Duo,
+/// `DraftRoomLayout`). Both read the room's one `DraftMoviePickerModel`, so
+/// opening or closing the Duo keeps the search, tab, filters and results.
 struct DraftMoviePickerView: View {
-    let room: DraftRoomModel
+    enum Presentation {
+        /// A sheet with its own navigation bar, search field and Close.
+        case sheet
+        /// The right-hand pane of the side-by-side room: its own title, filter
+        /// button and search field, no Close. Movie links push on the tab.
+        case pane
+    }
 
-    @Environment(AppEnvironment.self) private var environment
+    let room: DraftRoomModel
+    let presentation: Presentation
+
     @Environment(ShellRouter.self) private var router
-    @Environment(WishlistStore.self) private var wishlist
-    @State private var model: DraftMoviePickerModel?
+    @Environment(\.projectionStore) private var projections
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var pendingPick: MovieSearchResult?
 
     var body: some View {
         Group {
-            if let model {
-                content(model)
-            } else {
-                LoadingView(label: "Loading movies…")
-            }
-        }
-        .background(Color.frSheetBackground)
-        .navigationTitle("Choose a Movie")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("Close", systemImage: "xmark", role: .close) { router.dismissSheet() }
-            }
-            if let model, model.filtersApply {
-                ToolbarItem(placement: .primaryAction) {
-                    DraftCatalogFilterMenu(model: model, seasonYear: room.selection.season.seasonYear)
+            if let picker = room.picker {
+                switch presentation {
+                case .sheet: sheet(picker)
+                case .pane: pane(picker)
                 }
             }
         }
-        .task {
-            guard model == nil else { return }
-            model = DraftMoviePickerModel(
-                movies: environment.movies,
-                wishlist: wishlist,
-                seasonYear: room.snapshot?.league.seasonYear ?? room.selection.season.seasonYear
-            )
-        }
+        .frHaptic(.pickPressed, trigger: room.pickMoment.token)
         .confirmationDialog(
             pendingPick.map { "Draft \($0.title)?" } ?? "",
             isPresented: Binding(get: { pendingPick != nil }, set: { if !$0 { pendingPick = nil } }),
             titleVisibility: .visible,
             presenting: pendingPick
         ) { movie in
-            Button("Pick") {
-                Task {
-                    if await room.submit(.movie(movie.tmdbID), title: movie.title) {
-                        router.dismissSheet()
-                    }
-                }
-            }
+            Button("Pick") { pick(movie) }
             Button("Cancel", role: .cancel) {}
         } message: { movie in
             Text(confirmationMessage(movie))
         }
     }
 
+    private func sheet(_ picker: DraftMoviePickerModel) -> some View {
+        list(picker)
+            .searchable(text: Bindable(picker).query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search movies")
+            .background(Color.frSheetBackground)
+            .navigationTitle("Choose a Movie")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close", systemImage: "xmark", role: .close) { router.dismissSheet() }
+                }
+                if picker.filtersApply {
+                    ToolbarItem(placement: .primaryAction) { filterMenu(picker) }
+                }
+            }
+    }
+
+    private func pane(_ picker: DraftMoviePickerModel) -> some View {
+        VStack(spacing: 0) {
+            VStack(spacing: FRMetrics.sectionSpacing) {
+                HStack(spacing: 12) {
+                    Text("Choose a Movie")
+                        .frFont(.panelTitle)
+                        .foregroundStyle(Color.frText)
+                        .accessibilityAddTraits(.isHeader)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if picker.filtersApply {
+                        filterMenu(picker)
+                            .font(.title3)
+                            .foregroundStyle(Color.frGold)
+                            .frame(width: FRMetrics.minTapTarget, height: FRMetrics.minTapTarget)
+                            .background(Color.frElevated, in: Circle())
+                    }
+                }
+                .frame(minHeight: FRMetrics.minTapTarget)
+                DraftPickerSearchField(text: Bindable(picker).query)
+            }
+            .padding(.horizontal, FRMetrics.pageMargin)
+            .padding(.vertical, 8)
+            .frReadableColumn()
+            list(picker)
+        }
+        .background(Color.frBackground)
+    }
+
+    private func filterMenu(_ picker: DraftMoviePickerModel) -> some View {
+        DraftCatalogFilterMenu(model: picker, seasonYear: room.selection.season.seasonYear)
+    }
+
     @ViewBuilder
-    private func content(_ picker: DraftMoviePickerModel) -> some View {
-        @Bindable var bindable = picker
+    private func list(_ picker: DraftMoviePickerModel) -> some View {
         ScrollView {
             LazyVStack(spacing: FRMetrics.sectionSpacing) {
                 turnLine
                 DraftSubmissionNotice(model: room)
-                FRSegmentedControl("Movie lists", selection: $bindable.tab, options: CatalogTab.allCases, title: { $0.title })
+                FRSegmentedControl("Movie lists", selection: Bindable(picker).tab, options: CatalogTab.allCases, title: { $0.title })
                 results(
                     picker,
                     drafted: room.snapshot?.draftedTMDbIDs ?? [],
@@ -95,13 +128,29 @@ struct DraftMoviePickerView: View {
             .padding(.horizontal, FRMetrics.pageMargin)
             .padding(.bottom, 24)
         }
-        .searchable(text: $bindable.query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search movies")
-        // One reload per settled change; typing waits 300 ms like the web.
-        .task(id: ReloadKey(picker)) { [picker] in
-            if !picker.trimmedQuery.isEmpty {
-                do { try await Task.sleep(for: MovieSearchModel.debounce) } catch { return }
+        // Not an FRPage: the sheet keeps its own background. A sheet on the
+        // Duo's open screen can be wider than a phone, so the list takes the
+        // same reading width, centered (no effect on a phone).
+        .frReadableScrollContent()
+        // One reload per settled change; typing waits 300 ms like the web. The
+        // model outlives the sheet and the pane, so a reopened picker shows
+        // what it had.
+        .task(id: picker.reloadKey) { [picker] in
+            await picker.reloadIfNeeded(excluding: room.snapshot?.draftedTMDbIDs ?? [])
+        }
+        // Projected scores (Beta) for what's listed, in one batch per page.
+        .task(id: picker.movies.map(\.tmdbID)) { projections?.request(picker.movies.map(\.tmdbID)) }
+    }
+
+    private func pick(_ movie: MovieSearchResult) {
+        let fromSheet = presentation == .sheet
+        Task {
+            await room.draftWithMoment(movie, fromSheet: fromSheet, reduceMotion: reduceMotion) {
+                guard fromSheet, case .draftMoviePicker = router.sheet else { return }
+                router.dismissSheet()
+                // Land once the sheet is out of the way, on the row beneath it.
+                try? await Task.sleep(for: .milliseconds(350))
             }
-            await picker.reload(excluding: room.snapshot?.draftedTMDbIDs ?? [])
         }
     }
 
@@ -182,19 +231,31 @@ struct DraftMoviePickerView: View {
         let meta = [draftedBy, date, isDrafted ? nil : MovieGenre.primaryName(of: movie.genreIDs)]
             .compactMap { $0 }
             .joined(separator: " · ")
-        return HStack(spacing: 0) {
-            NavigationLink(value: LeagueRoute.movie(movie.tmdbID)) {
-                MovieRow(title: movie.title, meta: meta, posterURL: movie.posterURL)
+        let moment = room.pickMoment
+        // Read inside the reader, so a moment phase redraws this row only.
+        return DraftPickMomentReader(phase: { moment.phase(forMovie: movie.tmdbID) }) { phase in
+            let isSaving = phase?.isSaving == true
+            HStack(spacing: 0) {
+                NavigationLink(value: LeagueRoute.movie(movie.tmdbID)) {
+                    MovieRow(
+                        title: movie.title, meta: meta, posterURL: movie.posterURL,
+                        accessory: isDrafted ? nil : ProjectionAccessory(projections?.projection(for: movie.tmdbID))?.view,
+                        posterTravel: phase?.pickerEnd ?? FRTravelEnd()
+                    )
+                }
+                .buttonStyle(.frRow)
+                .accessibilityHint("Shows movie details")
+                if !isDrafted {
+                    // Fills gold the moment it's confirmed, before the server answers.
+                    Button("Pick") { pendingPick = movie }
+                        .buttonStyle(.fr(isSaving ? .primary : .secondary, size: .compact, isLoading: isSaving))
+                        .disabled(!room.canSubmit || room.myTurn?.kind != .draft)
+                        .accessibilityLabel("Pick \(movie.title)")
+                        .padding(.trailing, FRMetrics.rowPadding)
+                }
             }
-            .buttonStyle(.frRow)
-            .accessibilityHint("Shows movie details")
-            if !isDrafted {
-                Button("Pick") { pendingPick = movie }
-                    .buttonStyle(.fr(.secondary, size: .compact))
-                    .disabled(!room.canSubmit || room.myTurn?.kind != .draft)
-                    .accessibilityLabel("Pick \(movie.title)")
-                    .padding(.trailing, FRMetrics.rowPadding)
-            }
+            // The row it left fades while its poster travels to the board.
+            .opacity(phase?.fadesRow == true ? 0.45 : 1)
         }
     }
 
@@ -212,22 +273,6 @@ struct DraftMoviePickerView: View {
         guard let turn = room.myTurn else { return "" }
         let date = movie.releaseDate.map { " It releases \($0.formatted(.full))." } ?? ""
         return "This is your round \(turn.round) pick (pick \(turn.overallPick)).\(date)"
-    }
-}
-
-/// What a reload depends on; any change starts over from page one.
-private struct ReloadKey: Hashable {
-    let tab: CatalogTab
-    let query: String
-    let window: MovieBrowseRequest.ReleaseWindow
-    let genres: Set<Int>
-
-    @MainActor
-    init(_ model: DraftMoviePickerModel) {
-        tab = model.tab
-        query = model.trimmedQuery
-        window = model.window
-        genres = model.genres
     }
 }
 
@@ -265,5 +310,33 @@ private struct DraftCatalogFilterMenu: View {
             Image(systemName: model.activeFilterCount > 0 ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
         }
         .accessibilityLabel(model.activeFilterCount > 0 ? "Filters, \(model.activeFilterCount) on" : "Filters")
+    }
+}
+
+/// The pane's search field (the sheet uses the navigation bar's).
+private struct DraftPickerSearchField: View {
+    @Binding var text: String
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(Color.frTextSecondary)
+                .accessibilityHidden(true)
+            TextField("Search movies", text: $text)
+                .frFont(.input)
+                .foregroundStyle(Color.frText)
+                .submitLabel(.search)
+                .autocorrectionDisabled()
+            if !text.isEmpty {
+                Button("Clear Search", systemImage: "xmark.circle.fill") { text = "" }
+                    .labelStyle(.iconOnly)
+                    .foregroundStyle(Color.frTextSecondary)
+                    .frame(minWidth: FRMetrics.minTapTarget, minHeight: FRMetrics.minTapTarget)
+            }
+        }
+        .padding(.leading, 14)
+        .padding(.trailing, text.isEmpty ? 14 : 0)
+        .frame(minHeight: FRMetrics.minTapTarget)
+        .background(Color.frElevated, in: Capsule())
     }
 }

@@ -1,3 +1,4 @@
+import FantasyReelAPI
 import FantasyReelCore
 import SwiftUI
 
@@ -13,16 +14,11 @@ struct NotificationsView: View {
     @State private var markAll = AsyncAction()
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: FRMetrics.sectionSpacing) {
-                ScreenHeader("Notifications", eyebrow: inbox.unreadCount > 0 ? "\(inbox.unreadCount) unread" : nil)
-                    .padding(.bottom, 4)
-                content
-            }
-            .padding(.horizontal, FRMetrics.pageMargin)
-            .padding(.bottom, 32)
+        FRPage {
+            ScreenHeader("Notifications", eyebrow: inbox.unreadCount > 0 ? "\(inbox.unreadCount) unread" : nil)
+                .padding(.bottom, 4)
+            content
         }
-        .background(Color.frBackground)
         .navigationTitle("Notifications")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -59,8 +55,12 @@ struct NotificationsView: View {
         } else if inbox.notifications.isEmpty {
             EmptyStateView(
                 title: "No notifications yet",
-                message: "Bids, trades and season news land here.",
-                systemImage: "bell"
+                message: "Your picks, scores, bids, trades and season news land here.",
+                illustration: { settled in
+                    MarqueeArt(.notifications)
+                        .offset(y: settled ? 0 : 12)
+                        .opacity(settled ? 1 : 0)
+                }
             )
             .padding(.top, 24)
         } else {
@@ -98,9 +98,7 @@ struct NotificationsView: View {
     }
 
     private func open(_ notification: AppNotification) {
-        if notification.isUnread {
-            Task { await inbox.markRead(notification.id) }
-        }
+        inbox.markRead(notification.id)
         // One with nowhere to go is just read in place.
         if let destination = notification.destination {
             router.open(destination, directory: directory)
@@ -153,8 +151,11 @@ private struct NotificationRow: View {
                     .frame(width: 8, height: 8)
                     .offset(x: 8, y: 26)
                     .accessibilityHidden(true)
+                    .transition(.opacity)
             }
         }
+        // Opening one fades its dot out rather than snapping it away.
+        .frAnimation(.change, value: notification.isUnread)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText(spokenTime: time.spoken))
@@ -185,6 +186,10 @@ struct NotificationStyle {
         case .seasonCompleted: (systemImage, tone) = ("trophy.fill", .gold)
         case .seasonStarted: (systemImage, tone) = ("movieclapper.fill", .gold)
         case .leagueOwnershipTransferred: (systemImage, tone) = ("crown.fill", .gold)
+        case .draftTurn: (systemImage, tone) = ("timer", .warning)
+        case .movieScored: (systemImage, tone) = ("star.fill", .gold)
+        case .movieReleased: (systemImage, tone) = ("film.fill", .gold)
+        case .leagueMovieScored: (systemImage, tone) = ("list.number", .neutral)
         case .tradeProposed, .tradeCountered, .tradeAccepted, .tradeRejected, .tradeCancelled,
              .tradeCompleted, .tradeVetoed, .tradeReview:
             (systemImage, tone) = ("arrow.left.arrow.right", .gold)

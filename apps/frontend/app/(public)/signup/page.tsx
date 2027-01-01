@@ -3,15 +3,15 @@
 import { useId, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { signup, type SignupField } from './actions'
-import Link from 'next/link'
 import { FormError, fieldErrorProps } from '../../components/FormError'
-import DiscordLoginButton from '../../components/auth/DiscordLoginButton'
-import GoogleLoginButton from '../../components/auth/GoogleLoginButton'
+import AuthLink from '../../components/auth/AuthLink'
+import OAuthButtons from '../../components/auth/OAuthButtons'
 import LegalNotice from '../../components/legal/LegalNotice'
 import NavLogo from '../../components/navigation/NavLogo'
-import Turnstile, { CAPTCHA_PENDING_MESSAGE, useCaptcha } from '../../components/auth/Turnstile'
+import Turnstile, { useCaptcha } from '../../components/auth/Turnstile'
 import { CAPTCHA_FIELD } from '@/utils/captcha'
 import { MIN_PASSWORD_LENGTH } from '@/utils/password'
+import { readNextPath } from '@/utils/redirect'
 import { toast } from 'sonner'
 import { useHydrated } from '@/hooks/useHydrated'
 
@@ -38,7 +38,7 @@ export default function SignupPage() {
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!captcha.ready) {
-      setError(CAPTCHA_PENDING_MESSAGE)
+      setError(captcha.pendingMessage)
       setErrorField(null)
       return
     }
@@ -51,6 +51,7 @@ export default function SignupPage() {
     // Store email for the success message
     setEmail(formData.get('email') as string)
     formData.set(CAPTCHA_FIELD, captcha.token ?? '')
+    formData.set('next', readNextPath() ?? '')
 
     let result: Awaited<ReturnType<typeof signup>>
     try {
@@ -121,9 +122,9 @@ export default function SignupPage() {
                 </div>
               )}
               <div className="mt-6">
-                <Link href="/login" className="text-gold hover:text-gold-hover font-semibold transition-colors">
+                <AuthLink href="/login" className="text-gold hover:text-gold-hover font-semibold transition-colors">
                   Back to sign in
-                </Link>
+                </AuthLink>
               </div>
             </div>
           </div>
@@ -218,7 +219,7 @@ export default function SignupPage() {
               </div>
             </div>
 
-            <Turnstile key={captcha.widgetKey} onToken={captcha.setToken} />
+            <Turnstile key={captcha.widgetKey} onToken={captcha.setToken} onVisibleChange={captcha.setVisible} />
 
             <div className="space-y-3">
               <button
@@ -243,19 +244,18 @@ export default function SignupPage() {
             </div>
 
             <div className="space-y-3">
-              <GoogleLoginButton />
-              <DiscordLoginButton />
+              <OAuthButtons />
             </div>
 
             <div className="text-center">
               <p className="type-body-sm text-foreground-secondary">
                 Already have an account?{' '}
-                <Link
+                <AuthLink
                   href="/login"
                   className="font-semibold text-gold hover:text-gold-hover transition-colors"
                 >
                   Sign in
-                </Link>
+                </AuthLink>
               </p>
             </div>
           </form>

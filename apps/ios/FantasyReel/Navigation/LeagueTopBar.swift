@@ -1,56 +1,31 @@
+import FantasyReelAPI
 import FantasyReelCore
 import SwiftUI
 
-/// The optional "+" in the league top bar (V2Trades "Propose trade", V2Bids
-/// "Place bid"): the first trailing button, before the bell and `⋯`.
-struct LeagueTopBarAction {
-    let accessibilityLabel: String
-    let systemImage: String
-    let action: @MainActor () -> Void
-
-    init(accessibilityLabel: String, systemImage: String = "plus", action: @escaping @MainActor () -> Void) {
-        self.accessibilityLabel = accessibilityLabel
-        self.systemImage = systemImage
-        self.action = action
-    }
-}
-
 extension View {
     /// The glass top bar on every league tab's root screen (mockup v2): the
-    /// league pill on the left opens the menu sheet; on the right, an optional
-    /// primary action ("+"), the notifications bell and the league `⋯` menu
-    /// (V2Trades/V2Bids order: +, bell, ⋯).
+    /// league pill on the left opens the menu sheet; on the right, the
+    /// notifications bell and the league `⋯` menu. When five league tabs fill
+    /// the tab bar, movie search is a button here too.
     ///
-    /// `LeagueTabStack` already applies this to every tab root; a tab that needs
-    /// a "+" gets a case in `LeagueTabStack.primaryAction`. When five league tabs
-    /// fill the tab bar, movie search is a button here too.
-    func leagueTopBar(primaryAction: LeagueTopBarAction? = nil) -> some View {
-        modifier(LeagueTopBarModifier(primaryAction: primaryAction))
-    }
-}
-
-/// The "+" button and the fixed spacer that separates it from the bell.
-private struct LeagueTopBarPrimaryItems: ToolbarContent {
-    let action: LeagueTopBarAction
-
-    var body: some ToolbarContent {
-        ToolbarItem(placement: .topBarTrailing) {
-            Button {
-                action.action()
-            } label: {
-                Image(systemName: action.systemImage)
-            }
-            .accessibilityLabel(action.accessibilityLabel)
-        }
-        ToolbarSpacer(.fixed, placement: .topBarTrailing)
+    /// In iPhone Duo's vertical bar the pill is the avatar alone (the pill is
+    /// too wide to join the bar). Top to bottom: league avatar, bell, the
+    /// system's overflow menu, then the tabs. The overflow holds search (when
+    /// it isn't a tab; the vertical bar draws the search tab too) and the
+    /// league items, flat (`verticalOverflow`).
+    ///
+    /// `LeagueTabStack` already applies this to every tab root. A tab's main
+    /// action ("Place Bid") goes in `bottomActionBar`, not here.
+    func leagueTopBar() -> some View {
+        modifier(LeagueTopBarModifier())
+            .readsToolbarAxis()
     }
 }
 
 private struct LeagueTopBarModifier: ViewModifier {
-    let primaryAction: LeagueTopBarAction?
-
     @Environment(\.leagueSelection) private var selection
     @Environment(ShellRouter.self) private var router
+    @Environment(\.toolbarIsVertical) private var toolbarIsVertical
 
     func body(content: Content) -> some View {
         content
@@ -66,69 +41,136 @@ private struct LeagueTopBarModifier: ViewModifier {
                     Button {
                         router.presentMenu()
                     } label: {
-                        GlassPillLabel(title: selection?.season.name ?? "Leagues")
+                        if toolbarIsVertical {
+                            Avatar(name: leagueName, size: .custom(32))
+                                .frame(width: FRMetrics.minTapTarget, height: FRMetrics.minTapTarget)
+                        } else {
+                            GlassPillLabel(title: leagueName)
+                        }
                     }
                     .accessibilityLabel("Open menu: leagues, wishlist, account")
                     .accessibilityValue(selection?.season.name ?? "")
                 }
-                if let primaryAction {
-                    LeagueTopBarPrimaryItems(action: primaryAction)
-                }
-                if selection?.showsSearchTab == false {
+                .keptInVerticalBar()
+                .prefersVerticalBar()
+                if !toolbarIsVertical, showsSearchButton {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button {
-                            router.pushMovieSearch()
-                        } label: {
-                            Image(systemName: "magnifyingglass")
-                        }
-                        .accessibilityLabel("Search movies")
+                        SearchMoviesButton()
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     NotificationsButton()
                 }
-                ToolbarSpacer(.fixed, placement: .topBarTrailing)
-                ToolbarItem(placement: .topBarTrailing) {
-                    LeagueMenuButton()
+                .keptInVerticalBar()
+                .prefersVerticalBar()
+                if toolbarIsVertical {
+                    verticalOverflow
+                } else {
+                    ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                    ToolbarItem(placement: .topBarTrailing) {
+                        LeagueMenuButton()
+                    }
                 }
             }
+    }
+
+    /// The vertical bar has no room for search and `⋯` beside five tabs, and
+    /// folding them in nests the league items a level deep. So they go
+    /// straight into the system's one overflow menu instead.
+    @ToolbarContentBuilder
+    private var verticalOverflow: some ToolbarContent {
+        if #available(iOS 27.0, *) {
+            ToolbarOverflowMenu {
+                if showsSearchButton {
+                    SearchMoviesButton()
+                }
+                LeagueMenuItems()
+            }
+        } else {
+            ToolbarItem(placement: .topBarTrailing) {
+                LeagueMenuButton()
+            }
+        }
+    }
+
+    private var showsSearchButton: Bool {
+        selection?.showsSearchTab == false
+    }
+
+    private var leagueName: String {
+        selection?.season.name ?? "Leagues"
     }
 }
 
 /// The bell with an unread count ("9+" cap), opening Notifications in the menu
-/// sheet. The badge sits at top −2 / right −2 of the 44pt button (V2Home).
+/// sheet. This is the only way into Notifications; the menu has no row for it.
+/// The badge sits at top −2 / right −2 of the 44pt button (V2Home).
+///
+/// When the count goes up the bell swings once and the badge pops (delight
+/// plan M4). Going down, or the first read on launch, is silent. Reduce Motion
+/// keeps the count change and drops the movement.
 struct NotificationsButton: View {
     @Environment(ShellRouter.self) private var router
     @Environment(InboxStore.self) private var inbox
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var swings = 0
 
     var body: some View {
         Button {
             router.presentMenu(.notifications)
         } label: {
             Image(systemName: "bell")
+                .symbolEffect(.wiggle, options: .nonRepeating, value: swings)
                 .frame(width: FRMetrics.minTapTarget, height: FRMetrics.minTapTarget)
                 .iconButtonBadge(inbox.unreadCount)
+                .frAnimation(.change, value: inbox.unreadCount)
+        }
+        // nil until the first read, so notifications already waiting at
+        // launch (or after signing in again) don't swing the bell.
+        .onChange(of: inbox.hasLoaded ? inbox.unreadCount : nil) { old, new in
+            if let old, let new, new > old, !reduceMotion { swings += 1 }
         }
         .accessibilityLabel(inbox.unreadCount > 0 ? "Notifications, \(inbox.unreadCount) unread" : "Notifications")
     }
 }
 
+/// Movie search pushed onto the current tab, when search isn't a tab.
+private struct SearchMoviesButton: View {
+    @Environment(ShellRouter.self) private var router
+
+    var body: some View {
+        Button {
+            router.pushMovieSearch()
+        } label: {
+            Label("Search movies", systemImage: "magnifyingglass")
+        }
+        .accessibilityLabel("Search movies")
+    }
+}
+
 /// The league `⋯` menu: Rules for everyone, then what this phase and role allow.
 private struct LeagueMenuButton: View {
+    var body: some View {
+        Menu {
+            LeagueMenuItems()
+        } label: {
+            Label("League menu", systemImage: "ellipsis")
+        }
+        .accessibilityLabel("League menu")
+    }
+}
+
+/// The league menu's rows, in the `⋯` menu or the vertical bar's overflow.
+private struct LeagueMenuItems: View {
     @Environment(\.leagueSelection) private var selection
     @Environment(ShellRouter.self) private var router
 
     var body: some View {
-        Menu {
-            ForEach(selection?.menuItems ?? [], id: \.self) { item in
-                Button(item.title, systemImage: item.systemImage) {
-                    router.push(item.route)
-                }
+        ForEach(selection?.menuItems ?? [], id: \.self) { item in
+            Button(item.title, systemImage: item.systemImage) {
+                router.push(item.route)
             }
-        } label: {
-            Image(systemName: "ellipsis")
         }
-        .accessibilityLabel("League menu")
     }
 }
 

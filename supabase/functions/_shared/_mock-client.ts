@@ -91,11 +91,12 @@ function chain(rows: Row[]) {
  * running a second update. `.select()` returning no row is how a caller learns
  * its compare-and-swap lost.
  */
-type UpdateFilter = ['eq', string, unknown] | ['in', string, unknown[]] | ['is', string, unknown]
+type UpdateFilter = ['eq', string, unknown] | ['in', string, unknown[]] | ['is', string, unknown] | ['lt', string, number | string]
 
 function applyUpdateFilter(rows: Row[], [op, col, val]: UpdateFilter): Row[] {
   if (op === 'eq') return applyEq(rows, col, val)
   if (op === 'in') return applyIn(rows, col, val as unknown[])
+  if (op === 'lt') return rows.filter((r) => r[col] != null && r[col] < (val as number | string))
   return applyIs(rows, col, val)
 }
 
@@ -110,6 +111,7 @@ function updateChain(rows: Row[], patch: Row, filters: UpdateFilter[]) {
     eq: (col: string, val: unknown) => updateChain(rows, patch, [...filters, ['eq', col, val]]),
     in: (col: string, vals: unknown[]) => updateChain(rows, patch, [...filters, ['in', col, vals]]),
     is: (col: string, val: unknown) => updateChain(rows, patch, [...filters, ['is', col, val]]),
+    lt: (col: string, val: number | string) => updateChain(rows, patch, [...filters, ['lt', col, val]]),
     select: (_cols?: string) => {
       const matched = apply()
       return {

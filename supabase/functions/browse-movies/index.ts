@@ -2,8 +2,9 @@ import { jsonResponse, errorResponse, handleCorsPreflightRequest, internalErrorR
 import { throttleUser } from '../_shared/rate-limit.ts'
 import { createLogger } from '../_shared/logger.ts'
 import { buildCacheKey, cacheKeyForUrl, cachedTmdbFetch } from '../_shared/tmdb-cache.ts'
-import { discoveryPage, releaseDateRange } from '../_shared/movie-discovery.ts'
+import { discoveryPage, releaseDateRange, upcomingDiscoverUrl } from '../_shared/movie-discovery.ts'
 import { TMDbApiError, tmdbErrorResponse, tmdbGetJson } from '../_shared/tmdb.ts'
+import { mayReleaseAtHomeFirst, withStoredReleaseDates } from '../_shared/discovery-dates.ts'
 
 const log = createLogger('browse-movies')
 
@@ -27,6 +28,7 @@ interface TMDbMovie {
   vote_count: number
   popularity: number
   genre_ids: number[]
+  original_language?: string
   adult?: boolean
 }
 
@@ -79,7 +81,16 @@ type BrowsePage = ReturnType<typeof discoveryPage<BrowseResult>>
 async function fetchTrendingMovies(page: number, tmdbToken: string, seasonYear: number): Promise<BrowsePage> {
   const url = `https://api.themoviedb.org/3/trending/movie/week?language=en-US&page=${page}`
   const data = await tmdbGetJson<TMDbResponse>(url, tmdbToken)
-  return discoveryPage(data, transformResults(data.results)
+  // Trending has no `region` parameter, so its dates are TMDb's worldwide
+  // primary ones -- often a Wednesday opening abroad before the US Friday.
+  // Movies dated before the season year are skipped: they make up much of a
+  // trending page and would only be dropped as released.
+  const movies = await withStoredReleaseDates(
+    data.results,
+    movie => !movie.adult && !!movie.release_date && Number(movie.release_date.slice(0, 4)) >= seasonYear,
+    log,
+  )
+  return discoveryPage(data, transformResults(movies)
     .filter(movie => isUpcomingMovie(movie.release_date, seasonYear).valid), 1000)
 }
 
@@ -134,7 +145,7 @@ Deno.serve(async (req) => {
     // Versioned key prevents old aggregated pages being interpreted as raw pages.
     if (trending) {
       const payload = await cachedTmdbFetch<BrowsePage>(
-        buildCacheKey('browse', { trending: true, page, today, season_year, paging: 2 }),
+        buildCacheKey('browse', { trending: true, page, today, season_year, paging: 2, dates: 'home' }),
         TRENDING_TTL_SECONDS,
         () => fetchTrendingMovies(page, tmdbToken, season_year),
         log
@@ -157,30 +168,8 @@ Deno.serve(async (req) => {
     }
     const { gte, lte } = releaseDateRange(release_window)
 
-    const tmdbUrl = new URL('https://api.themoviedb.org/3/discover/movie')
-    tmdbUrl.searchParams.set('language', 'en-US')
-    tmdbUrl.searchParams.set('region', 'US')
-    tmdbUrl.searchParams.set('include_adult', 'false')
-    tmdbUrl.searchParams.set('include_video', 'false')
-    // No certification filter. `certification.lte=R` is not "R or milder" on
-    // TMDb -- it is an inner join onto the certification table, so anything
-    // without a US rating yet is dropped entirely. Ratings are assigned close
-    // to release, so that excluded almost every upcoming movie: on the default
-    // year window this filter cut discover from 2859 results to 210, and a
-    // dropped movie a team wanted to re-bid on (The Cat in the Hat, Nov 2026)
-    // was unreachable on all 11 remaining pages while sitting on page 2
-    // without it. Adult content is already excluded by include_adult=false.
-    tmdbUrl.searchParams.set('page', page.toString())
-    tmdbUrl.searchParams.set('primary_release_date.gte', gte)
-    tmdbUrl.searchParams.set('primary_release_date.lte', lte)
-    tmdbUrl.searchParams.set('with_release_type', '2|3') // Theatrical releases
-
-    // Sort order
-    if (sort_by === 'release_date') {
-      tmdbUrl.searchParams.set('sort_by', 'primary_release_date.asc')
-    } else {
-      tmdbUrl.searchParams.set('sort_by', 'popularity.desc')
-    }
+    const tmdbUrl = upcomingDiscoverUrl({ gte, lte }, page)
+    if (sort_by === 'release_date') tmdbUrl.searchParams.set('sort_by', 'primary_release_date.asc')
 
     // Genre filter
     if (genres.length > 0) {
@@ -197,7 +186,8 @@ Deno.serve(async (req) => {
       DISCOVER_TTL_SECONDS,
       async () => {
         const tmdbData = await tmdbGetJson<TMDbResponse>(tmdbUrl.toString(), tmdbToken)
-        return discoveryPage(tmdbData, transformResults(tmdbData.results))
+        const movies = await withStoredReleaseDates(tmdbData.results, mayReleaseAtHomeFirst, log)
+        return discoveryPage(tmdbData, transformResults(movies))
       },
       log
     )

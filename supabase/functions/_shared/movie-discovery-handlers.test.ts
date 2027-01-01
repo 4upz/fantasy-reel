@@ -24,13 +24,30 @@ Deno.test('discovery handlers preserve upstream pages and eligible overflow', as
   }) as typeof setInterval
   Deno.serve = ((callback: Handler) => { handler = callback }) as typeof Deno.serve
   const requests: URL[] = []
+  const detailRequests: number[] = []
   let upstreamResults: Array<Record<string, unknown>> = []
+  // tmdb_id -> US wide date served by the movie details endpoint
+  let usDates: Record<number, string> = {}
+  // tmdb_id -> wide date in Japan, the movie's home country
+  let homeDates: Record<number, string> = {}
   globalThis.fetch = (input: Request | URL | string, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : String(input))
     if (url.hostname === 'discovery-cache.invalid') {
       return Promise.resolve(Response.json(init?.method === 'POST' ? {} : null))
     }
     if (url.hostname !== 'api.themoviedb.org') throw new Error(`Unexpected outbound host: ${url.hostname}`)
+    const detailsId = url.pathname.match(/^\/3\/movie\/(\d+)$/)?.[1]
+    if (detailsId) {
+      const id = Number(detailsId)
+      detailRequests.push(id)
+      const listed = upstreamResults.find(result => result.id === id)!
+      const release = (iso_3166_1: string, date?: string) => date
+        ? [{ iso_3166_1, release_dates: [{ type: 3, release_date: `${date}T00:00:00.000Z`, certification: '' }] }]
+        : []
+      return Promise.resolve(Response.json({ ...listed, status: 'Planned', genres: [], credits: { cast: [], crew: [] },
+        origin_country: homeDates[id] ? ['JP'] : ['US'],
+        release_dates: { results: [...release('JP', homeDates[id]), ...release('US', usDates[id])] } }))
+    }
     requests.push(url)
     return Promise.resolve(Response.json({ page: Number(url.searchParams.get('page')), total_pages: 8,
       total_results: 153, results: upstreamResults }))
@@ -46,6 +63,7 @@ Deno.test('discovery handlers preserve upstream pages and eligible overflow', as
   }
   try {
     await import('../browse-movies/index.ts')
+    const browseHandler = handler!
     await t.step('Trending page 2 fetches only page 2 and retains all 25 eligible results', async () => {
       upstreamResults = Array.from({ length: 25 }, (_, i) => movie(i + 1))
       const { status, data } = await invoke({ trending: true, page: 2, season_year: 2026 })
@@ -56,6 +74,20 @@ Deno.test('discovery handlers preserve upstream pages and eligible overflow', as
       assertEquals(data.has_more, true)
       assertEquals(data.total_results, 153)
       assertEquals(data.total_results_scope, 'upstream')
+    })
+    await t.step('Trending shows the US date, and keeps a movie that opened abroad first', async () => {
+      const today = new Date().toISOString().slice(0, 10)
+      const year = Number(today.slice(0, 4))
+      const inTwoDays = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10)
+      // 61 opened abroad last week but opens in the US in two days; 62 has no
+      // US release listed; 63 predates the season and is never looked up.
+      upstreamResults = [movie(61, `${year}-01-01`), movie(62, '2999-12-20'), movie(63, `${year - 1}-06-01`)]
+      usDates = { 61: inTwoDays }
+      detailRequests.length = 0
+      const { data } = await invoke({ trending: true, page: 4, season_year: year })
+      assertEquals(detailRequests.sort(), [61, 62])
+      assertEquals(data.results.map((m: { tmdb_id: number; release_date: string }) => [m.tmdb_id, m.release_date]),
+        [[61, inTwoDays], [62, '2999-12-20']])
     })
     await t.step('An empty eligible Trending page still exposes its next page', async () => {
       upstreamResults = [movie(30, '2000-01-01')]
@@ -94,6 +126,24 @@ Deno.test('discovery handlers preserve upstream pages and eligible overflow', as
       assertEquals(data.total_results, 153)
       assertEquals(data.has_more, true)
       assertEquals(requests.at(-1)!.searchParams.get('page'), '2')
+    })
+    await t.step('Search and browse drop an international movie already out at home', async () => {
+      // 71 is out in Japan with a US date to come; 72 is a US movie, whose
+      // listed date is trusted without a lookup.
+      upstreamResults = [{ ...movie(71), original_language: 'ja' }, { ...movie(72), original_language: 'en' }]
+      homeDates = { 71: '2000-01-01' }
+      const searchHandler = handler
+      for (const [call, body] of [
+        [searchHandler, { query: 'Home release', upcoming_only: true }],
+        [browseHandler, { page: 5 }],
+      ] as const) {
+        handler = call
+        detailRequests.length = 0
+        const { data } = await invoke(body)
+        assertEquals(detailRequests, [71])
+        assertEquals(data.results.map((m: { tmdb_id: number }) => m.tmdb_id), [72])
+      }
+      handler = searchHandler
     })
     await t.step('Search page limit and malformed query never reach TMDb', async () => {
       const before = requests.length

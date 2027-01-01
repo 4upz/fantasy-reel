@@ -1,7 +1,7 @@
 'use client'
 
 import type { MovieProjection } from '@/types'
-import { useMovieProjection } from '@/hooks/useMovieProjections'
+import { useViewedMovieProjection } from '@/hooks/useMovieProjections'
 import {
   PROJECTION_BREAK_EVEN,
   PROJECTION_DISCLAIMER,
@@ -272,7 +272,8 @@ function Stat({
 }
 
 /**
- * The breakdown for a movie in this league, beside its franchise history.
+ * The breakdown for a movie in this league, beside its franchise history. Only
+ * detail views show it, so it asks for a projection when there is none yet.
  * Renders nothing -- no heading, no gap -- unless the league has projections
  * on and this movie has one.
  */
@@ -285,7 +286,7 @@ export function MovieProjectionPanel({
   counterpick?: boolean
   className?: string
 }) {
-  const projection = useMovieProjection(tmdbId)
+  const projection = useViewedMovieProjection(tmdbId)
   if (!projection) return null
   return <ProjectionBreakdown projection={projection} counterpick={counterpick} className={className} />
 }

@@ -5,7 +5,8 @@ import { createClient } from '@/utils/supabase/client'
 import { realtimeErrorText } from '@/utils/supabase/realtimeDiagnostics'
 import { addBreadcrumb, captureMessage } from '@/utils/sentry'
 import { trackEvent } from '@/utils/analytics'
-import type { League, ParticipantWithProfile, DraftPickWithDetails, CounterpickWithDetails } from '@/types'
+import { AUTO_DRAFT_COLUMNS } from '@/utils/autoDraft'
+import type { AutoDraftSwitch, League, ParticipantWithProfile, DraftPickWithDetails, CounterpickWithDetails } from '@/types'
 import type { RealtimeStatus } from '@/app/(authenticated)/league/[id]/components/ConnectionStatusIndicator'
 import type { Politeness } from '@/utils/announce'
 
@@ -14,6 +15,8 @@ export interface DraftState {
   participants: ParticipantWithProfile[]
   draftPicks: DraftPickWithDetails[]
   counterpicks: CounterpickWithDetails[]
+  /** Who has auto-draft on. Empty when the league does not have it. */
+  autoDraft: AutoDraftSwitch[]
 }
 
 const POLL_INTERVAL_MS = 10_000
@@ -84,7 +87,7 @@ export function useDraftState(initialState: DraftState, options: Options = {}) {
               controller.abort(new Error('Draft refresh timed out'))
               throw controller.signal.reason
             }
-            const [league, participants, draftPicks, counterpicks] = await Promise.race([
+            const [league, participants, draftPicks, counterpicks, autoDraft] = await Promise.race([
               Promise.all([
                 supabase.from('leagues').select('*').eq('id', leagueId).abortSignal(controller.signal).single(),
                 supabase.from('league_participants').select('*, teams (*), profiles (*)')
@@ -94,6 +97,8 @@ export function useDraftState(initialState: DraftState, options: Options = {}) {
                   .eq('league_id', leagueId).order('round').order('pick_number').abortSignal(controller.signal),
                 supabase.from('counterpicks').select('*, movies (*)').eq('league_id', leagueId)
                   .order('pick_order').abortSignal(controller.signal),
+                supabase.from('team_auto_draft').select(AUTO_DRAFT_COLUMNS).eq('league_id', leagueId)
+                  .abortSignal(controller.signal),
               ]),
               new Promise<never>((_, reject) => {
                 controller.signal.addEventListener('abort', () => reject(controller.signal.reason), { once: true })
@@ -109,6 +114,9 @@ export function useDraftState(initialState: DraftState, options: Options = {}) {
               participants: participants.data as ParticipantWithProfile[],
               draftPicks: draftPicks.data as DraftPickWithDetails[],
               counterpicks: counterpicks.data as CounterpickWithDetails[],
+              // Only tags and labels depend on this read: failing it must not
+              // stop anyone from drafting.
+              autoDraft: (autoDraft.data as AutoDraftSwitch[] | null) ?? stateRef.current.autoDraft,
             }
             const previous = stateRef.current
             stateRef.current = latest
@@ -172,7 +180,7 @@ export function useDraftState(initialState: DraftState, options: Options = {}) {
     // A unique topic per effect prevents a rapid remount from inheriting the
     // previous effect's leaving channel. SDK still owns all transport retries.
     let channel = supabase.channel(`draft-${leagueId}-${crypto.randomUUID()}`)
-    for (const table of ['draft_picks', 'league_participants', 'counterpicks', 'leagues']) {
+    for (const table of ['draft_picks', 'league_participants', 'counterpicks', 'leagues', 'team_auto_draft']) {
       channel = channel.on('postgres_changes', {
         event: '*', schema: 'public', table,
         filter: `${table === 'leagues' ? 'id' : 'league_id'}=eq.${leagueId}`,
@@ -251,6 +259,7 @@ interface DraftTurn {
   round: number
   pickNumber: number
   userId: string
+  teamId: string | null
   teamName: string
 }
 
@@ -273,7 +282,7 @@ function turnAt(
   const draftOrder = ascending ? pickNumber : count - pickNumber + 1
   const participant = participants.find((p) => p.draft_order === draftOrder)
   if (!participant) return null
-  return { round, pickNumber, userId: participant.user_id, teamName: participant.teams?.name ?? 'Unknown team' }
+  return { round, pickNumber, userId: participant.user_id, teamId: participant.teams?.id ?? null, teamName: participant.teams?.name ?? 'Unknown team' }
 }
 
 function currentTurn({ league, participants, draftPicks, counterpicks }: DraftState): DraftTurn | null {
@@ -295,8 +304,12 @@ export function describeTurn(state: DraftState, currentUserId: string): { messag
       : null
   }
   const where = `round ${turn.round}, pick ${turn.pickNumber}`
-  return turn.userId === currentUserId
-    ? { message: `It's your turn to ${counterpicking ? 'counterpick' : 'draft'} (${where}).`, isMine: true }
+  const auto = state.autoDraft.some((item) => item.enabled && item.team_id === turn.teamId)
+  if (turn.userId === currentUserId) {
+    return { message: `It's your turn to ${counterpicking ? 'counterpick' : 'draft'} (${where}).${auto ? ' Auto-draft picks in a few seconds.' : ''}`, isMine: true }
+  }
+  return auto
+    ? { message: `Auto-drafting for ${turn.teamName} (${where}).`, isMine: false }
     : { message: `${turn.teamName} is ${counterpicking ? 'counterpicking' : 'picking'} (${where}).`, isMine: false }
 }
 
@@ -327,7 +340,8 @@ function summarize(lines: string[], noun: string): string[] {
 /**
  * What a screen-reader user needs to hear about a confirmed change: who picked
  * what, a new phase, and whose turn it now is. The viewer's own picks are left
- * out - the pick flow confirms those itself, so they are not heard twice.
+ * out - the pick flow confirms those itself, so they are not heard twice -
+ * unless auto-draft made them.
  */
 export function describeDraftChange(
   previous: DraftState,
@@ -349,13 +363,13 @@ export function describeDraftChange(
   } else if (status === 'drafting') {
     const seen = new Set(previous.draftPicks.map((pick) => pick.id))
     news.push(...summarize(latest.draftPicks
-      .filter((pick) => !seen.has(pick.id) && pick.team_id !== myTeamId)
-      .map((pick) => `${teamName(pick.team_id)} drafted ${pick.movies?.title ?? 'a movie'} (round ${pick.round}, pick ${pick.pick_number}).`), 'picks'))
+      .filter((pick) => !seen.has(pick.id) && (pick.team_id !== myTeamId || pick.auto_drafted))
+      .map((pick) => `${pick.team_id === myTeamId ? 'Your team' : teamName(pick.team_id)} ${pick.auto_drafted ? 'auto-drafted' : 'drafted'} ${pick.movies?.title ?? 'a movie'} (round ${pick.round}, pick ${pick.pick_number}).`), 'picks'))
   } else if (status === 'counterpicking') {
     const seen = new Set(previous.counterpicks.map((pick) => pick.id))
     news.push(...summarize(latest.counterpicks
-      .filter((pick) => !seen.has(pick.id) && pick.counterpicker_team_id !== myTeamId)
-      .map((pick) => `${teamName(pick.counterpicker_team_id)} counterpicked ${teamName(pick.target_team_id)}'s ${pick.movies?.title ?? 'movie'}.`), 'counterpicks'))
+      .filter((pick) => !seen.has(pick.id) && (pick.counterpicker_team_id !== myTeamId || pick.auto_drafted))
+      .map((pick) => `${pick.counterpicker_team_id === myTeamId ? 'Your team' : teamName(pick.counterpicker_team_id)} ${pick.auto_drafted ? 'auto-counterpicked' : 'counterpicked'} ${teamName(pick.target_team_id)}'s ${pick.movies?.title ?? 'movie'}.`), 'counterpicks'))
   }
 
   if (news.length === 0) return null

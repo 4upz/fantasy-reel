@@ -6,12 +6,13 @@ import { unstable_rethrow, useSearchParams } from 'next/navigation'
 import { login, resendConfirmationEmail } from './actions'
 import Link from 'next/link'
 import { FormError, FormSuccess } from '../../components/FormError'
-import DiscordLoginButton from '../../components/auth/DiscordLoginButton'
-import GoogleLoginButton from '../../components/auth/GoogleLoginButton'
+import AuthLink from '../../components/auth/AuthLink'
+import OAuthButtons from '../../components/auth/OAuthButtons'
 import LegalNotice from '../../components/legal/LegalNotice'
 import NavLogo from '../../components/navigation/NavLogo'
-import Turnstile, { CAPTCHA_PENDING_MESSAGE, useCaptcha } from '../../components/auth/Turnstile'
+import Turnstile, { useCaptcha } from '../../components/auth/Turnstile'
 import { CAPTCHA_FIELD } from '@/utils/captcha'
+import { readNextPath } from '@/utils/redirect'
 import { useHydrated } from '@/hooks/useHydrated'
 
 /**
@@ -34,21 +35,6 @@ function LinkNotice(): React.ReactElement | null {
   return null
 }
 
-/** Where to land after signing in, e.g. back in Settings after "Sign in again". */
-function readNextPath(): string | null {
-  return new URLSearchParams(window.location.search).get('next')
-}
-
-function OAuthButtons(): React.ReactElement {
-  const next = useSearchParams().get('next') ?? undefined
-  return (
-    <>
-      <GoogleLoginButton redirectTo={next} />
-      <DiscordLoginButton redirectTo={next} />
-    </>
-  )
-}
-
 export default function LoginPage() {
   // Until React attaches onSubmit, a native submit would put the fields in the URL.
   const hydrated = useHydrated()
@@ -68,7 +54,7 @@ export default function LoginPage() {
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!captcha.ready) {
-      setError(CAPTCHA_PENDING_MESSAGE)
+      setError(captcha.pendingMessage)
       return
     }
 
@@ -110,7 +96,7 @@ export default function LoginPage() {
   async function handleResend() {
     if (!lastEmail) return
     if (!captcha.ready) {
-      setError(CAPTCHA_PENDING_MESSAGE)
+      setError(captcha.pendingMessage)
       return
     }
 
@@ -214,7 +200,7 @@ export default function LoginPage() {
               </div>
             </div>
 
-            <Turnstile key={captcha.widgetKey} onToken={captcha.setToken} />
+            <Turnstile key={captcha.widgetKey} onToken={captcha.setToken} onVisibleChange={captcha.setVisible} />
 
             <button
               ref={submitRef}
@@ -236,9 +222,7 @@ export default function LoginPage() {
             </div>
 
             <div className="space-y-3">
-              <Suspense fallback={<><GoogleLoginButton /><DiscordLoginButton /></>}>
-                <OAuthButtons />
-              </Suspense>
+              <OAuthButtons />
               {/* Either button creates an account on first use. */}
               <LegalNotice action="continuing with Google or Discord" />
             </div>
@@ -255,12 +239,12 @@ export default function LoginPage() {
               </p>
               <p className="type-body-sm text-foreground-secondary">
                 Don&apos;t have an account?{' '}
-                <Link
+                <AuthLink
                   href="/signup"
                   className="font-semibold text-gold hover:text-gold-hover transition-colors"
                 >
                   Sign up
-                </Link>
+                </AuthLink>
               </p>
               <p className="type-body-sm">
                 <Link

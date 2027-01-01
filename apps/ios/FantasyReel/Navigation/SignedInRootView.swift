@@ -107,6 +107,25 @@ struct SignedInRootView: View {
                 await directory.refresh()
                 await inboxRefreshed
             }
+            // A push that lands while the app is open is already in the inbox.
+            // Opening a push reads it, as opening it in the inbox does. It is
+            // usually newer than the loaded inbox, so that is re-read too.
+            .task(id: environment.push.openedNotification) {
+                guard let id = environment.push.openedNotification else { return }
+                inbox.markRead(id)
+                await inbox.refresh()
+            }
+            // A burst of pushes (a score run) becomes one inbox read.
+            .task(id: environment.push.receivedWhileOpen) {
+                guard environment.push.receivedWhileOpen > 0,
+                      (try? await Task.sleep(for: .milliseconds(500))) != nil
+                else { return }
+                await inbox.refresh()
+            }
+            // The app icon badge is the inbox's unread count (as pushes set it).
+            .task(id: inbox.hasLoaded ? inbox.unreadCount : nil) {
+                if inbox.hasLoaded { await environment.push.setBadge(inbox.unreadCount) }
+            }
     }
 
     @ViewBuilder
@@ -206,8 +225,12 @@ struct ShellSheetView: View {
             NavigationStack { TradeComposerView(mode: .propose(teamID)) }
         case .counterTrade(let offerID):
             NavigationStack { TradeComposerView(mode: .counter(offerID)) }
+        case .tradeAction(let offerID, let action):
+            NavigationStack { TradeActionSheetView(offerID: offerID, sheet: action) }
         case .placeBid(let target):
             NavigationStack { PlaceBidView(target: target) }
+        case .teamProjection(let teamID):
+            NavigationStack { TeamProjectionView(teamID: teamID) }
         }
     }
 }
@@ -217,7 +240,7 @@ private extension ShellSheet {
     var needsSeason: Bool {
         switch self {
         case .menu, .createLeague, .joinLeague, .draftMoviePicker: false
-        case .editTeam, .dropMovie, .proposeTrade, .counterTrade, .placeBid: true
+        case .editTeam, .dropMovie, .proposeTrade, .counterTrade, .tradeAction, .placeBid, .teamProjection: true
         }
     }
 }
@@ -229,7 +252,9 @@ private struct SeasonStoreEnvironment: ViewModifier {
     @ViewBuilder
     func body(content: Content) -> some View {
         if let store {
-            content.environment(store)
+            content
+                .environment(store)
+                .environment(\.projectionStore, store.projections)
         } else {
             content
         }
