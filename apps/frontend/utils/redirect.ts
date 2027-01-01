@@ -20,3 +20,15 @@ export function safeRedirectPath(next: string | null | undefined, fallback: stri
 
   return `${url.pathname}${url.search}${url.hash}`
 }
+
+/** `path` with a `next` parameter, or unchanged when `next` isn't a safe same-origin path. */
+export function withNextPath(path: string, next: string | null | undefined): string {
+  const safeNext = safeRedirectPath(next, '')
+  if (!safeNext) return path
+  return `${path}${path.includes('?') ? '&' : '?'}next=${encodeURIComponent(safeNext)}`
+}
+
+/** Where the current page's URL asks to land after signing in, e.g. back on an invite link. */
+export function readNextPath(): string | null {
+  return new URLSearchParams(window.location.search).get('next')
+}
