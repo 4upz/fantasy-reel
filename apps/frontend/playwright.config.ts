@@ -84,6 +84,10 @@ export default defineConfig({
     // (which then failed otherwise-green runs). Traces cover debugging.
     video: 'off',
 
+    // Cloud sessions ship a Chromium of another revision than the lockfile's
+    // and set this to its path (docs/CLOUD-SESSIONS.md). Unset elsewhere.
+    launchOptions: { executablePath: process.env.E2E_CHROMIUM_PATH || undefined },
+
     /**
      * Action timeout - time to wait for click(), fill(), etc.
      * Supabase real-time subscriptions can take a moment to connect

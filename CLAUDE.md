@@ -1236,7 +1236,7 @@ cd supabase/functions && deno test tests/create-league.test.ts
 | `supabase/SCORING.md` | Nightly score update architecture |
 | `supabase/functions/TESTING.md` | Edge Function testing guide |
 | `supabase/README.md` | Supabase local development setup |
-| `docs/CLOUD-SESSIONS.md` | Claude Code cloud environment setup (network allowlist, setup script, provider keys) |
+| `docs/CLOUD-SESSIONS.md` | Claude Code cloud environment setup (network allowlist, setup script, provider keys). If the local stack isn't running in a cloud session, run `scripts/cloud-session-start.sh` |
 
 ---
 
