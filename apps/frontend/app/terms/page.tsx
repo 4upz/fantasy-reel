@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import RottenTomatoesNotice from '@/app/components/RottenTomatoesNotice'
 import LegalPage, { ExternalLink, SupportEmailLink, type LegalSection } from '@/app/components/legal/LegalPage'
 
 export const metadata: Metadata = {
@@ -132,6 +133,9 @@ const SECTIONS: LegalSection[] = [
           noncommercial purposes in accordance with these Terms. Other use of protected materials requires
           permission unless allowed by law or an applicable license. Open-source software remains subject to its
           own licenses.
+        </p>
+        <p>
+          <RottenTomatoesNotice />
         </p>
         <p>
           Third-party services, including connected accounts and Discord, have their own terms and privacy
