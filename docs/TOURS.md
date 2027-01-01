@@ -114,6 +114,10 @@ Tours always start for a user who asks: the account menu's **Tour this page**, `
 - **Onboarding tours** teach a first season, so those that start by themselves have `autoStart: (ctx) => ctx.newPlayer === true`. The page works out `newPlayer` with `isNewPlayer()` from `utils/onboarding.ts`, reading `getCachedMemberships()`. Someone who has had a team in an active or completed season isn't new. Pass `false` when the read fails, so nobody gets walked through by mistake.
 - **Feature tours** start by themselves only for players new to the feature: a returning player already knows the tab and can still use "Show me around". `newPlayer` doesn't fit them, since it's false for anyone already in a season. Work out "new to this" from what the page knows, such as whether the player has finished a season. A tour for a feature that's new to everyone can leave `autoStart` out.
 
+### Season-tab tours start in a first season
+
+`league-overview`, `roster`, `bidding` and `trading` can't use `newPlayer`, because anyone on those tabs already has an active season. They use `autoStart: (ctx) => ctx.firstSeason`, worked out with `isFirstSeason()`: true until a season of the player's has finished. `standings` repeats Overview's point, so it has `autoStart: () => false`. `season-results` has no `autoStart`, so it starts for everyone the first time they open a finished season.
+
 ## How a tour ends
 
 | The user… | Stored as | Effect |
