@@ -24,7 +24,7 @@ Short walkthroughs that start the first time someone opens a page, so players le
 
    export const tradingTour = defineTour<{ leagueStatus: LeagueStatus; isOwner: boolean }>({
      id: 'trading',                       // kebab-case, stored per user, never reused
-     version: 1,                          // bump only when the page changes; see below
+     version: 1,                          // bump only when the page changes, not for new wording
      title: 'Trading',                    // shown in Settings → Tours
      description: 'Trading tab: proposing, answering, and how trades go through.',
      when: (ctx) => ctx.leagueStatus === 'active',
@@ -105,11 +105,10 @@ A tour whose anchors never show up doesn't start at all, so a lone intro card is
 
 Tours always start for a user who asks: the account menu's **Tour this page**, `<TourButton>`, or Settings.
 
-### Onboarding tours start only for newcomers
+### Who a tour starts for
 
-`welcome`, `league-setup`, `league-waiting`, `league-settings`, `draft-room` and `counterpick-round` teach a first season. Each has `autoStart: (ctx) => ctx.newPlayer === true`. The page works out `newPlayer` with `isNewPlayer()` from `utils/onboarding.ts`, reading `getCachedMemberships()`. Someone who has had a team in an active or completed season isn't new. Pass `false` when the read fails, so nobody gets walked through by mistake. Use the same rule for a new beginner tour.
-
-Feature tours start by themselves only for players new to the feature, too: a returning player already knows the tab and can still ask with "Show me around". Don't use `newPlayer` for them, since it's false for anyone already in a season; work out "new to this" from what the page knows, such as whether the player has finished a season yet. A tour for a feature that's genuinely new to everyone can leave `autoStart` out and start for everyone.
+- **Onboarding tours** teach a first season, so those that start by themselves have `autoStart: (ctx) => ctx.newPlayer === true`. The page works out `newPlayer` with `isNewPlayer()` from `utils/onboarding.ts`, reading `getCachedMemberships()`. Someone who has had a team in an active or completed season isn't new. Pass `false` when the read fails, so nobody gets walked through by mistake.
+- **Feature tours** start by themselves only for players new to the feature: a returning player already knows the tab and can still use "Show me around". `newPlayer` doesn't fit them, since it's false for anyone already in a season. Work out "new to this" from what the page knows, such as whether the player has finished a season. A tour for a feature that's new to everyone can leave `autoStart` out.
 
 ## How a tour ends
 
