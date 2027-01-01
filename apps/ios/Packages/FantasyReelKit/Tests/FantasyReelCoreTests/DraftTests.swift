@@ -100,6 +100,15 @@ struct DraftTurnOrderTests {
         #expect(snapshot.upcomingDraftTurns(limit: 2).map(\.participant.userID) == ["u1", "u1"])
     }
 
+    @Test func upNextMergesASnakeTurnsRepeats() {
+        // Three teams, pick 1 made, u2 on the clock: then u3, u3 (the snake turns), u2, u1.
+        let snapshot = Draft.snapshot(status: .drafting, picks: [Draft.pick(1, teams: 3, team: 1, tmdb: 1)])
+        let runs = snapshot.upcomingDraftTurns(limit: 4).collapsedRuns()
+        #expect(runs.map(\.turn.participant.userID) == ["u3", "u2", "u1"])
+        #expect(runs.map(\.count) == [2, 1, 1])
+        #expect(runs.map(\.turn.overallPick) == [3, 5, 6])
+    }
+
     @Test func boardKeepsSlotsOfAMemberWhoLeft() {
         // Drafted with 3 teams; one left after the season started.
         let full = (1...9).map { Draft.pick($0, teams: 3, team: 1, tmdb: $0) }
@@ -277,5 +286,46 @@ struct DraftAnnouncementTests {
     @Test func announcesPhaseChange() {
         let before = Draft.snapshot(status: .setup)
         #expect(Draft.snapshot(status: .drafting).changeAnnouncement(since: before, userID: "u1") == "The draft has started.")
+    }
+}
+
+struct DraftPickMomentTests {
+    private let room = CGRect(x: 0, y: 0, width: 900, height: 600)
+    private let row = CGRect(x: 500, y: 200, width: 36, height: 54)
+    private let slot = CGRect(x: 40, y: 300, width: 36, height: 54)
+
+    @Test func targetIsYourOpenDraftTurn() {
+        // Three teams, three picks made: pick 4 belongs to u3 (the snake turns).
+        let picks = (1...3).map { Draft.pick($0, teams: 3, team: $0, tmdb: $0) }
+        let snapshot = Draft.snapshot(status: .drafting, picks: picks)
+        #expect(snapshot.pickMomentTarget(userID: "u3") == 4)
+        #expect(snapshot.pickMomentTarget(userID: "u1") == nil)
+    }
+
+    @Test func noTargetOutsideTheDraft() {
+        #expect(Draft.snapshot(status: .counterpicking).pickMomentTarget(userID: "u1") == nil)
+        #expect(Draft.snapshot(status: .setup).pickMomentTarget(userID: "u1") == nil)
+    }
+
+    @Test func travelsWhenBothEndsAreOnScreen() {
+        let landing = DraftPickLanding.choose(fromSheet: false, source: row, destination: slot, visible: room, reduceMotion: false)
+        #expect(landing == .travel)
+    }
+
+    @Test func reduceMotionCrossFadesEvenSideBySide() {
+        let landing = DraftPickLanding.choose(fromSheet: false, source: row, destination: slot, visible: room, reduceMotion: true)
+        #expect(landing == .crossFade)
+    }
+
+    @Test func sheetPicksSettleInPlace() {
+        let landing = DraftPickLanding.choose(fromSheet: true, source: nil, destination: slot, visible: room, reduceMotion: false)
+        #expect(landing == .settle)
+    }
+
+    @Test func offScreenSlotOnlyRings() {
+        let below = slot.offsetBy(dx: 0, dy: 700)
+        #expect(DraftPickLanding.choose(fromSheet: false, source: row, destination: below, visible: room, reduceMotion: false) == .ring)
+        #expect(DraftPickLanding.choose(fromSheet: false, source: row, destination: nil, visible: room, reduceMotion: false) == .ring)
+        #expect(DraftPickLanding.choose(fromSheet: false, source: nil, destination: slot, visible: room, reduceMotion: false) == .ring)
     }
 }

@@ -28,18 +28,30 @@ enum ScreenshotScene: String, CaseIterable {
     case deleteAccountDraft
     case notifications
     case notificationsEmpty
+    case pushSettings
+    case pushSettingsDenied
     case discordBot
+    case about
     case movieSearch
     case movieSearchIdle
     case movieDetail
     case wishlist
+    case wishlistEmpty
     case sharedWishlists
     case draftSetup
     case draftLive
     case draftPicker
     case draftCounterpick
     case draftOffline
+    case draftPickerProjected
+    case draftCounterpickProjected
+    case draftPickSaving
+    case draftPickLanded
+    case draftPickPlay
+    /// `draftPickPlay` as Reduce Motion plays it: a cross-fade, no travel.
+    case draftPickPlayReduceMotion
     case leagueHome
+    case leagueHomePushPrompt
     case roster
     case standings
     case teamDetail
@@ -49,6 +61,12 @@ enum ScreenshotScene: String, CaseIterable {
     case trades
     case tradeComposer
     case dropMovie
+    case rosterProjected
+    case standingsProjected
+    case teamProjection
+    case placeBidProjected
+    case tradeComposerProjected
+    case tradeComposerProjectedLargeText
     case noLeaguesWithInvitation
     case createLeague
     case joinLeague
@@ -58,6 +76,9 @@ enum ScreenshotScene: String, CaseIterable {
     case seasonComplete
     case shareInvite
     case growthDashboard
+    case motionFoundations
+    case marqueeEmpty
+    case marqueeMoments
 
     static var requested: ScreenshotScene? {
         ProcessInfo.processInfo.environment["FR_SCREENSHOT"].flatMap(ScreenshotScene.init(rawValue:))
@@ -72,6 +93,8 @@ enum ScreenshotScene: String, CaseIterable {
         case .deleteAccount, .deleteAccountReauth, .deleteAccountDraft: .deleteAccount
         case .notifications, .notificationsEmpty: .notifications
         case .discordBot: .discordBot
+        case .about: .about
+        case .pushSettings, .pushSettingsDenied: .pushSettings
         default: nil
         }
     }
@@ -81,7 +104,13 @@ struct ScreenshotSceneView: View {
     let scene: ScreenshotScene
 
     var body: some View {
-        if Self.movieResearchScenes.contains(scene) {
+        if scene == .motionFoundations {
+            MotionFoundationsGallery()
+        } else if scene == .marqueeEmpty {
+            MarqueeGallery(pieces: [.trades, .wishlist, .bids, .notifications])
+        } else if scene == .marqueeMoments {
+            MarqueeGallery(pieces: [.draft, .entrance, .champion])
+        } else if Self.movieResearchScenes.contains(scene) {
             MovieResearchScreenshotView(scene: scene)
         } else if Self.teamMarketScenes.contains(scene) {
             TeamMarketScreenshotView(scene: scene)
@@ -93,11 +122,13 @@ struct ScreenshotSceneView: View {
     }
 
     private static let movieResearchScenes: Set<ScreenshotScene> = [
-        .movieSearch, .movieSearchIdle, .movieDetail, .wishlist, .sharedWishlists,
+        .movieSearch, .movieSearchIdle, .movieDetail, .wishlist, .wishlistEmpty, .sharedWishlists,
     ]
 
     private static let teamMarketScenes: Set<ScreenshotScene> = [
-        .leagueHome, .roster, .standings, .teamDetail, .bids, .placeBid, .bidPriorities, .trades, .tradeComposer, .dropMovie,
+        .leagueHome, .leagueHomePushPrompt, .roster, .standings, .teamDetail, .bids, .placeBid, .bidPriorities, .trades, .tradeComposer, .dropMovie,
+        .rosterProjected, .standingsProjected, .teamProjection, .placeBidProjected, .tradeComposerProjected,
+        .tradeComposerProjectedLargeText,
     ]
 
     private static let leagueLifecycleScenes: Set<ScreenshotScene> = [
@@ -146,6 +177,18 @@ private struct AuthScreenshotView: View {
                 DraftPreviewScreen(.counterpick)
             case .draftOffline:
                 DraftPreviewScreen(.offline)
+            case .draftPickerProjected:
+                DraftPreviewScreen(.picker, projected: true)
+            case .draftCounterpickProjected:
+                DraftPreviewScreen(.counterpick, projected: true)
+            case .draftPickSaving:
+                DraftPreviewScreen(.saving)
+            case .draftPickLanded:
+                DraftPreviewScreen(.landed)
+            case .draftPickPlay:
+                DraftPreviewScreen(.autoPick)
+            case .draftPickPlayReduceMotion:
+                DraftPreviewScreen(.autoPick, reduceMotion: true)
             default:
                 NavigationStack(path: $navigation.path) {
                     WelcomeView()
@@ -167,7 +210,9 @@ private struct AuthScreenshotView: View {
         switch scene {
         case .welcome, .chooseNewPassword, .appleRelayNotice:
             break
-        case .draftSetup, .draftLive, .draftPicker, .draftCounterpick, .draftOffline:
+        case .draftSetup, .draftLive, .draftPicker, .draftCounterpick, .draftOffline,
+             .draftPickerProjected, .draftCounterpickProjected,
+             .draftPickSaving, .draftPickLanded, .draftPickPlay, .draftPickPlayReduceMotion:
             // Seeded by `DraftPreviewScreen` itself.
             break
         case .logIn:
@@ -237,6 +282,8 @@ private struct ScreenshotMenuView: View {
                         default: DeleteAccountView()
                         }
                     case .discordBot: DiscordBotGuideScreen()
+                    case .about: AboutView()
+                    case .pushSettings: PushSettingsView()
                     case .wishlist, .howToPlay, .growthDashboard, .sharedWishlist, .league: EmptyView()
                     }
                 }
@@ -271,7 +318,11 @@ private enum ScreenshotFixtures {
                 Profile(id: "p1", userID: account.id, displayName: "Alice Spielberg", discordUsername: "alice"),
             ]),
             notifications: InMemoryNotificationRepository(notifications: scene == .notificationsEmpty ? [] : notifications),
-            account: InMemoryAccountRepository()
+            account: InMemoryAccountRepository(),
+            push: scene == .pushSettings ? .notDetermined : scene == .pushSettingsDenied ? .denied : .allowed,
+            pushPreferences: scene == .pushSettingsDenied ? .allOn : PushPreferences(
+                draft: true, bids: true, trades: true, myMovies: true, leagueActivity: false, season: true
+            )
         )
         guard scene.menuRoute != nil else { return environment }
         environment.session.previewSignIn(account)

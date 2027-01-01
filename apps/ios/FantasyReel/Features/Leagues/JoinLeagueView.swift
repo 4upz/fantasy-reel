@@ -24,57 +24,52 @@ struct JoinLeagueView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: FRMetrics.sectionSpacing) {
-                if let result = model.completed, model.needsOpening {
-                    // Saved on the server; only opening it failed. Retry re-reads, never re-sends.
-                    InlineBanner(
-                        tone: .info,
-                        title: "Joined \(result.leagueName). Open it from your leagues.",
-                        actionTitle: model.isOpening ? "Retrying…" : "Retry",
-                        action: { Task { @MainActor in await model.openCompleted() } }
-                    )
-                    .disabled(model.isOpening)
-                }
-                VStack(alignment: .leading, spacing: FRMetrics.sectionSpacing) {
-                    if let result = model.completed, let warning = result.warning {
-                        InlineBanner(tone: .warning, title: "You joined \(result.leagueName)", message: warning)
-                    }
-                    if model.isCodeMode {
-                        codeEntry
-                    } else {
-                        invitationHeader
-                    }
-
-                    if let message = model.errorMessage {
-                        InlineBanner(tone: .error, title: "Unable to join", message: message)
-                    }
-
-                    FRRowGroup(separatorInset: FRMetrics.plainSeparatorInset) {
-                        FormFieldRow(label: "Team name", labelWidth: 100) {
-                            TextField("Optional", text: $model.form.teamName)
-                                .textInputAutocapitalization(.words)
-                                .submitLabel(.join)
-                                .focused($focusedField, equals: .team)
-                                .onSubmit(submit)
-                                .accessibilityLabel("Team name")
-                                .accessibilityHint(teamHint)
-                        }
-                        FormFieldRow(label: "Joining as", labelWidth: 100) {
-                            joiningAs
-                        }
-                    }
-                    .padding(.top, 4)
-
-                    FRFootnote(footnote)
-                }
-                .disabled(model.isRunning || model.completed != nil)
+        FRPage {
+            if let result = model.completed, model.needsOpening {
+                // Saved on the server; only opening it failed. Retry re-reads, never re-sends.
+                InlineBanner(
+                    tone: .info,
+                    title: "Joined \(result.leagueName). Open it from your leagues.",
+                    actionTitle: model.isOpening ? "Retrying…" : "Retry",
+                    action: { Task { @MainActor in await model.openCompleted() } }
+                )
+                .disabled(model.isOpening)
             }
-            .padding(.horizontal, FRMetrics.pageMargin)
-            .padding(.top, 8)
-            .padding(.bottom, 24)
+            VStack(alignment: .leading, spacing: FRMetrics.sectionSpacing) {
+                if let result = model.completed, let warning = result.warning {
+                    InlineBanner(tone: .warning, title: "You joined \(result.leagueName)", message: warning)
+                }
+                if model.isCodeMode {
+                    codeEntry
+                } else {
+                    invitationHeader
+                }
+
+                if let message = model.errorMessage {
+                    InlineBanner(tone: .error, title: "Unable to join", message: message)
+                }
+
+                FRRowGroup(separatorInset: FRMetrics.plainSeparatorInset) {
+                    FormFieldRow(label: "Team name", labelWidth: 100) {
+                        TextField("Optional", text: $model.form.teamName)
+                            .textInputAutocapitalization(.words)
+                            .submitLabel(.join)
+                            .focused($focusedField, equals: .team)
+                            .onSubmit(submit)
+                            .accessibilityLabel("Team name")
+                            .accessibilityHint(teamHint)
+                    }
+                    FormFieldRow(label: "Joining as", labelWidth: 100) {
+                        joiningAs
+                    }
+                }
+                .padding(.top, 4)
+
+                FRFootnote(footnote)
+            }
+            .disabled(model.isRunning || model.completed != nil)
         }
-        .background(Color.frBackground)
+        .contentMargins(.top, 8, for: .scrollContent)
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle("Join a League")
         .navigationBarTitleDisplayMode(.inline)
@@ -124,7 +119,8 @@ struct JoinLeagueView: View {
         .onChange(of: model.form.teamName) {
             model.teamNameDidChange()
         }
-        .announcesError(model.errorMessage)
+        .announcesFailure(model.errorMessage)
+        .frHaptic(.leagueMilestone, trigger: model.completed != nil) { wasDone, isDone in !wasDone && isDone }
     }
 
     // MARK: Code mode

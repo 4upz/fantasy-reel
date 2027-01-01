@@ -140,6 +140,14 @@ e2e/tests/
 | `invalid code shows error` | Bad code rejected | `join-league` |
 | `join link disabled after draft starts` | Cannot join active league | `join-league` |
 
+#### Opened Signed Out - `league/join-signed-out.spec.ts`
+| Test | Description | Edge Functions |
+|------|-------------|----------------|
+| `signing in returns to the invite` | `/join?code=X` → login → `/join?code=X` → joined | `join-league` |
+| `confirming the email returns to the invite` | Login → sign up → email link → `/join?code=X` → joined | `join-league` |
+| `Google and Discord return to the invite` | OAuth callback carries the invite path | - |
+| `invalid code still reports its error` | Bad code rejected after signing in | `join-league` |
+
 ### 4. Draft Flow - `draft/`
 
 #### `draft-setup.spec.ts`

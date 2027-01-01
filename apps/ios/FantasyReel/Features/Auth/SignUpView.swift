@@ -25,18 +25,13 @@ struct SignUpView: View {
     private enum Field { case displayName, email, password, confirmation }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: FRMetrics.sectionSpacing) {
-                if let confirmationSentTo {
-                    CheckEmailView(email: confirmationSentTo)
-                } else {
-                    form
-                }
+        FRPage {
+            if let confirmationSentTo {
+                CheckEmailView(email: confirmationSentTo)
+            } else {
+                form
             }
-            .padding(.horizontal, FRMetrics.pageMargin)
-            .padding(.bottom, 24)
         }
-        .background(Color.frBackground)
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle("Create Account")
         .navigationBarTitleDisplayMode(.inline)
@@ -48,7 +43,8 @@ struct SignUpView: View {
                 Button("Log In") { navigation.switchTo(.logIn) }
             }
         }
-        .announcesError(errorMessage)
+        .announcesFailure(errorMessage)
+        .frAnimation(.change, value: errorMessage)
     }
 
     @ViewBuilder
@@ -106,10 +102,9 @@ struct SignUpView: View {
             .padding(.top, -4)
             .accessibilityHidden(true)
 
-        SecurityCheckView(check: securityCheck)
-
         if let message = errorMessage {
             InlineBanner(tone: .error, title: message)
+                .bannerArrival()
         }
 
         VStack(spacing: 8) {
@@ -118,6 +113,7 @@ struct SignUpView: View {
             }
             .buttonStyle(.fr(.primary, isLoading: create.isRunning))
             .disabled(!canSubmit || create.isRunning)
+            .securityCheck(securityCheck)
             AuthLegalNotice(action: "continuing with Apple, Google, Discord or email")
         }
         .padding(.top, 4)
@@ -154,15 +150,15 @@ struct SignUpView: View {
             focusedField = .email
             return
         }
-        guard securityCheck.isReady(environment.configuration) else {
-            localError = AuthMessages.captchaPending
-            return
-        }
         let name = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
         let email = trimmedEmail
         let password = password
-        let token = securityCheck.take()
         create.run {
+            if let message = try await securityCheck.waitUntilReady(environment.configuration) {
+                localError = message
+                return
+            }
+            let token = securityCheck.take()
             let signedIn = try await session.signUp(email: email, password: password, displayName: name, captchaToken: token)
             // Signed in straight away: the session swaps this whole flow out.
             if !signedIn {
@@ -202,10 +198,9 @@ private struct CheckEmailView: View {
                 iconStyle: .badge
             )
 
-            SecurityCheckView(check: securityCheck)
-
             if let message = localError ?? resend.errorMessage {
                 InlineBanner(tone: .error, title: message)
+                    .bannerArrival()
             }
 
             Button(action: resendConfirmation) {
@@ -213,6 +208,7 @@ private struct CheckEmailView: View {
             }
             .buttonStyle(.fr(.secondary, isLoading: resend.isRunning))
             .disabled(resend.isRunning)
+            .securityCheck(securityCheck)
 
             Button("Back to Log In") { navigation.switchTo(.logIn) }
                 .frFont(.label)
@@ -222,18 +218,20 @@ private struct CheckEmailView: View {
             AuthNote(systemImage: "server.rack", text: "Using local Supabase? Emails arrive in Mailpit at http://localhost:54324.")
             #endif
         }
+        .announcesFailure(localError ?? resend.errorMessage)
+        .frAnimation(.change, value: localError ?? resend.errorMessage)
     }
 
     private func resendConfirmation() {
         guard !resend.isRunning else { return }
         localError = nil
-        guard securityCheck.isReady(environment.configuration) else {
-            localError = AuthMessages.captchaPending
-            return
-        }
-        let token = securityCheck.take()
         resent = false
         resend.run {
+            if let message = try await securityCheck.waitUntilReady(environment.configuration) {
+                localError = message
+                return
+            }
+            let token = securityCheck.take()
             try await session.resendConfirmation(email: email, captchaToken: token)
             resent = true
             Announcer.announce("Confirmation email sent.")

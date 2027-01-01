@@ -10,9 +10,11 @@ import { trackEvent } from '@/utils/analytics'
 import { buildTeamInfoByUserId, buildTeamInfoByTeamId } from '@/utils/league'
 import CounterpickPicker from './CounterpickPicker'
 import DraftProgressRing from './DraftProgressRing'
+import { turnHeadline, TurnDetail } from './DraftBoardHeader'
 import DraftTurnStatus from './DraftTurnStatus'
 import { SpinnerIcon, ClockIcon, ArrowUpIcon } from './Icons'
-import { cn } from './utils'
+import AutoTag from './AutoTag'
+import PickQueueList, { type PickQueueItem } from './PickQueueList'
 import type {
   League,
   ParticipantWithProfile,
@@ -31,6 +33,8 @@ interface Props {
   /** Confirms the viewer's own counterpicks to screen readers. */
   onAnnounce?: DraftAnnouncer
   updatesUnavailable?: boolean
+  /** Teams with auto-draft on. */
+  autoTeamIds: ReadonlySet<string>
 }
 
 export default function CounterpickRound({
@@ -41,6 +45,7 @@ export default function CounterpickRound({
   onCounterpickMade,
   onAnnounce,
   updatesUnavailable = false,
+  autoTeamIds,
 }: Props) {
   const [currentTurn, setCurrentTurn] = useState<CounterpickTurnInfo | null>(null)
   // How many counterpicks existed when `currentTurn` was read. A read in flight
@@ -99,6 +104,8 @@ export default function CounterpickRound({
   // take the turn away, so the picker below keeps its cards and focus.
   const isMyTurn = !updatesUnavailable && !fetchError && turnReadAt === counterpicksMade &&
     currentTurn?.user_id === currentUserId
+
+  const isAutoDrafting = Boolean(currentTurn && autoTeamIds.has(currentTurn.team_id))
 
   // Check if round is complete
   const isRoundComplete = league.status === 'counterpicking' && !currentTurn && !loading && !fetchError
@@ -168,7 +175,8 @@ export default function CounterpickRound({
   return (
     <div className="space-y-6 pb-24 lg:pb-0">
       <DraftTurnStatus label={loading ? 'Updating counterpick turn…' : currentTurn
-          ? isMyTurn ? 'Your turn to counterpick' : `${getTeamName(currentTurn.user_id)} is counterpicking`
+          ? isMyTurn ? 'Your turn to counterpick' : isAutoDrafting
+            ? `Auto-drafting for ${getTeamName(currentTurn.user_id)}` : `${getTeamName(currentTurn.user_id)} is counterpicking`
           : 'Counterpick round needs attention'}
         detail={currentTurn ? `Round ${currentTurn.round}, pick ${currentTurn.pick_number}` : 'Review the round status above.'}
         isMyTurn={isMyTurn} unavailable={updatesUnavailable || Boolean(fetchError)} />
@@ -205,7 +213,7 @@ export default function CounterpickRound({
               >
                 <div className="flex items-center gap-3">
                   <div
-                    className={`w-12 h-12 rounded-full flex items-center justify-center ${
+                    className={`w-12 h-12 shrink-0 rounded-full flex items-center justify-center ${
                       isMyTurn ? 'bg-success text-foreground-inverse' : 'bg-gold text-foreground-inverse'
                     }`}
                   >
@@ -224,13 +232,9 @@ export default function CounterpickRound({
                         isMyTurn ? 'text-success' : 'text-foreground'
                       }`}
                     >
-                      {isMyTurn ? "It's your turn!" : `${getTeamName(currentTurn.user_id)}'s pick`}
+                      {turnHeadline(getTeamName(currentTurn.user_id), isMyTurn, isAutoDrafting)}
                     </p>
-                    {!isMyTurn && getOwnerName(currentTurn.user_id) && (
-                      <p className="type-meta text-foreground-secondary">
-                        {getOwnerName(currentTurn.user_id)}
-                      </p>
-                    )}
+                    <TurnDetail ownerName={getOwnerName(currentTurn.user_id)} isMyTurn={isMyTurn} isAutoDrafting={isAutoDrafting} />
                     {isMyTurn && (
                       <p className="type-body-sm text-foreground-secondary mt-1">
                         {currentTurn.counterpicks_remaining} counterpick{currentTurn.counterpicks_remaining !== 1 ? 's' : ''} remaining
@@ -256,6 +260,7 @@ export default function CounterpickRound({
               currentPickIndex={counterpicksMade}
               currentUserId={currentUserId}
               rounds={league.draft_counterpick_slots}
+              autoTeamIds={autoTeamIds}
             />
           </div>
         )}
@@ -359,7 +364,8 @@ function CounterpickHistory({ counterpicks, participants }: CounterpickHistoryPr
             </div>
 
             {/* Pick order badge */}
-            <div className="flex-shrink-0">
+            <div className="flex flex-shrink-0 flex-col items-end gap-1">
+              {pick.auto_drafted && <AutoTag />}
               <span
                 aria-hidden="true"
                 className={`type-meta inline-block px-2 py-1 rounded-lg ${
@@ -377,108 +383,60 @@ function CounterpickHistory({ counterpicks, participants }: CounterpickHistoryPr
   )
 }
 
-function getCounterpickQueueItemStyles(isFirst: boolean, isCurrentUser: boolean): string {
-  if (isFirst && isCurrentUser) {
-    return 'bg-success-bg border-success'
-  }
-  if (isFirst) {
-    return 'bg-crimson/10 border-crimson/30'
-  }
-  return 'bg-elevated border-border'
-}
-
 interface CounterpickQueueProps {
   participants: ParticipantWithProfile[]
   currentPickIndex: number
   currentUserId: string
   rounds: number
+  autoTeamIds: ReadonlySet<string>
 }
+
+const QUEUE_LENGTH = 5
 
 function CounterpickQueue({
   participants,
   currentPickIndex,
   currentUserId,
   rounds,
+  autoTeamIds,
 }: CounterpickQueueProps) {
   const totalParticipants = participants.length
   const totalPicks = totalParticipants * rounds
 
   // Calculate upcoming picks (reverse snake order for counterpicks)
   const upcomingPicks = useMemo(() => {
-    const picks: Array<{ participant: ParticipantWithProfile; round: number; isCurrentUser: boolean }> = []
-    const showCount = Math.min(6, totalPicks - currentPickIndex)
+    const picks: PickQueueItem[] = []
+    const showCount = Math.min(QUEUE_LENGTH, totalPicks - currentPickIndex)
 
     for (let i = 0; i < showCount; i++) {
       const pickIndex = currentPickIndex + i
       const round = Math.floor(pickIndex / totalParticipants) + 1
       const pickInRound = pickIndex % totalParticipants
-
-      // Reverse snake: start from highest draft_order and alternate
-      let draftOrder: number
-      if (round % 2 === 1) {
-        // Odd rounds: descending order (highest first)
-        draftOrder = totalParticipants - pickInRound
-      } else {
-        // Even rounds: ascending order (lowest first)
-        draftOrder = pickInRound + 1
-      }
+      // Odd rounds go highest draft_order first, even rounds lowest first.
+      const draftOrder = round % 2 === 1 ? totalParticipants - pickInRound : pickInRound + 1
 
       const participant = participants.find((p) => p.draft_order === draftOrder)
       if (participant) {
         picks.push({
-          participant,
+          key: `${round}-${pickInRound}`,
+          teamName: participant.teams?.name || 'Unknown',
+          playerName: participant.profiles?.display_name ?? null,
           round,
+          pickNumber: pickInRound + 1,
           isCurrentUser: participant.user_id === currentUserId,
+          isAutoDrafting: Boolean(participant.teams && autoTeamIds.has(participant.teams.id)),
         })
       }
     }
 
     return picks
-  }, [participants, currentPickIndex, currentUserId, totalParticipants, totalPicks])
+  }, [participants, currentPickIndex, currentUserId, totalParticipants, totalPicks, autoTeamIds])
 
   if (upcomingPicks.length === 0) {
     return null
   }
 
   return (
-    <div>
-      <h3 className="type-body-sm text-foreground-secondary mb-3">Upcoming picks</h3>
-      <ol className="flex gap-2 overflow-x-auto pb-2 scrollbar-none" role="list">
-        {upcomingPicks.map((pick, index) => (
-          <li
-            key={`${pick.participant.id}-${pick.round}-${index}`}
-            className={cn(
-              'flex-shrink-0 px-2 sm:px-3 py-1.5 sm:py-2 rounded-lg border transition-all',
-              getCounterpickQueueItemStyles(index === 0, pick.isCurrentUser)
-            )}
-          >
-            <p className={cn(
-              'type-meta',
-              index === 0 && pick.isCurrentUser ? 'text-success' : 'text-foreground-secondary'
-            )}>
-              {index === 0 && <span className="sr-only">Picking now: </span>}
-              {pick.isCurrentUser ? 'You' : pick.participant.teams?.name || 'Unknown'}
-            </p>
-            {!pick.isCurrentUser && pick.participant.profiles?.display_name && (
-              <p className="type-meta text-foreground-secondary truncate max-w-20">
-                {pick.participant.profiles.display_name}
-              </p>
-            )}
-            <p className="type-meta text-foreground-secondary">
-              <span aria-hidden="true">R{pick.round}</span>
-              <span className="sr-only">Round {pick.round}</span>
-            </p>
-          </li>
-        ))}
-        {currentPickIndex + upcomingPicks.length < totalPicks && (
-          <li className="flex-shrink-0 px-2 sm:px-3 py-1.5 sm:py-2 rounded-lg bg-surface border border-border flex items-center">
-            <p className="type-meta text-foreground-secondary">
-              <span aria-hidden="true">+{totalPicks - currentPickIndex - upcomingPicks.length} more</span>
-              <span className="sr-only">and {totalPicks - currentPickIndex - upcomingPicks.length} more picks</span>
-            </p>
-          </li>
-        )}
-      </ol>
-    </div>
+    <PickQueueList tone="crimson" items={upcomingPicks} moreCount={totalPicks - currentPickIndex - upcomingPicks.length} />
   )
 }

@@ -6,11 +6,16 @@ export const metadata = {
   title: 'Wishlist',
 }
 
-export default async function WishlistPage() {
+interface Props {
+  searchParams: Promise<{ view?: string | string[] }>
+}
+
+export default async function WishlistPage({ searchParams }: Props) {
   const {
     data: { user },
   } = await getCachedUser()
   if (!user) redirect('/login')
 
-  return <WishlistClient userId={user.id} />
+  const { view } = await searchParams
+  return <WishlistClient userId={user.id} initialView={view === 'ranking' ? 'ranking' : 'my'} />
 }

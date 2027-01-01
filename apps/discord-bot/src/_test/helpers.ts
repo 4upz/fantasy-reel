@@ -160,3 +160,43 @@ export function makeInteraction(overrides: InteractionOverrides = {}) {
 
   return interaction
 }
+
+/**
+ * Stubs `fetch` with one JSON body per Edge Function, routed by the URL's
+ * function name. A function with no body answers 404. Returns the mock so a
+ * test can read the request bodies it was sent.
+ */
+export function stubEdgeFunctions(bodies: Record<string, unknown>): Mock {
+  const fetchMock = vi.fn((url: string) => {
+    const name = String(url).split('/functions/v1/')[1]
+    const body = bodies[name]
+    return Promise.resolve(
+      body === undefined
+        ? { ok: false, status: 404, json: () => Promise.resolve({}) }
+        : { ok: true, status: 200, json: () => Promise.resolve(body) }
+    )
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  return fetchMock
+}
+
+/** The parsed JSON body of each call `fetchMock` made to one Edge Function. */
+export function edgeFunctionBodies(fetchMock: Mock, name: string): unknown[] {
+  return fetchMock.mock.calls
+    .filter(([url]) => String(url).endsWith(`/functions/v1/${name}`))
+    .map(([, init]) => JSON.parse((init as { body: string }).body))
+}
+
+/** A get-movie-projections projection with sensible defaults (a tight 66-79% range). */
+export function makeProjection(tmdbId: number, overrides: Record<string, unknown> = {}) {
+  return {
+    tmdb_id: tmdbId,
+    projected_rt: 72.4,
+    range50: [66, 79],
+    low_confidence: false,
+    insufficient_history: false,
+    expected_points: 11.2,
+    early_rt: null,
+    ...overrides,
+  }
+}

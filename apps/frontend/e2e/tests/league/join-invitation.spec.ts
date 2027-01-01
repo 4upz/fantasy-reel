@@ -96,9 +96,9 @@ test.describe('Join League via Invitation', () => {
       // Navigate without logging in
       await page.goto(`/join?token=${invitation.token}`)
 
-      // Should redirect to login - the (authenticated) layout redirects
-      // unauthenticated users to /login before the join page component runs
-      await page.waitForURL(/\/login/, { timeout: 15000 })
+      // Should redirect to login, which returns to the invitation afterwards
+      await page.waitForURL((url) => url.pathname === '/login', { timeout: 15000 })
+      expect(new URL(page.url()).searchParams.get('next')).toBe(`/join?token=${invitation.token}`)
     })
   })
 

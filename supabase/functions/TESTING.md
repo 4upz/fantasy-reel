@@ -329,69 +329,37 @@ const result = await invokeFunction(client, 'function-name', body)
 console.log('Actual error:', result.error)
 ```
 
-## E2E Testing (Future Work)
+## E2E Testing
 
-The project does not currently have E2E tests configured. When setting up Playwright for frontend E2E testing, the following flows should be covered:
+Frontend E2E tests use Playwright, configured in `apps/frontend/playwright.config.ts` with `testDir` set to `./e2e/tests`. The 34 spec files under `apps/frontend/e2e/tests` are organized by area: accessibility, auth, bidding, draft, homepage, league, smoke, standings, team, theme, tours, and trading. Fixtures, helpers, and global setup/teardown live in `apps/frontend/e2e`.
 
-### Trading System E2E Tests (Priority)
+### Running E2E Tests
 
-1. **Propose Trade Flow**
-   - Navigate to league trades tab
-   - Click "Propose Trade"
-   - Select recipient team
-   - Add movies/budget to offer
-   - Add movies/budget to request
-   - Submit proposal
-   - Verify trade appears in pending list
-
-2. **Accept Trade Flow**
-   - As recipient, view incoming trade
-   - Click "Accept"
-   - Confirm in modal
-   - Verify trade moves to completed
-   - Verify movies transferred correctly
-
-3. **Counter Trade Flow**
-   - As recipient, view incoming trade
-   - Click "Counter"
-   - Modify trade terms
-   - Submit counter
-   - Original proposer sees updated trade
-
-4. **Reject Trade Flow**
-   - As recipient, reject trade
-   - Verify trade marked as rejected
-   - Verify movies returned to original owners
-
-5. **Veto Trade Flow**
-   - League owner views trade in review
-   - Click "Veto" with reason
-   - Verify trade vetoed and assets returned
-
-### Playwright Setup (When Ready)
+Local Supabase must already be running. From the project root:
 
 ```bash
-# Install Playwright in frontend
-cd apps/frontend
-npm install -D @playwright/test
-npx playwright install
+npx supabase start               # If not already running
 
-# Add to package.json scripts
-"test:e2e": "playwright test",
-"test:e2e:ui": "playwright test --ui"
+npm run test:e2e                 # Run the full suite
+npm run test:e2e:ui              # Playwright UI mode
+npm run test:e2e:headed          # Run in a visible browser
+npm run test:e2e:debug           # Run in debug mode
+
+# Run a single spec or pattern
+npm run test:e2e -- trading
 ```
 
-Example E2E test structure:
-```
-apps/frontend/
-├── e2e/
-│   ├── trading.spec.ts
-│   ├── draft.spec.ts
-│   ├── league.spec.ts
-│   └── fixtures/
-│       └── test-users.ts
-├── playwright.config.ts
-```
+`npm run test:e2e` runs `scripts/run-e2e-tests.sh`, which extracts the local Supabase keys, exports the environment variables, and passes any extra arguments through to Playwright.
+
+### CI
+
+The E2E Tests workflow (`.github/workflows/e2e-tests.yml`) runs these jobs at the same time, each on its own machine with its own fresh Supabase:
+
+- **Database and unit tests:** pgTAP, draft state, Discord bot, and `_shared` tests.
+- **API integration tests (4 shards):** `scripts/shard-function-tests.cjs` splits `tests/*.test.ts` by file size, so new files are picked up automatically. List a shard's files with `node scripts/shard-function-tests.cjs 2/4`.
+- **Browser tests (3 shards):** Playwright's `--shard`, with Chromium, 2 workers, and no retries.
+
+`E2E Tests (Chromium)` passes only if every job did. On a PR that only changes `apps/ios` or the iOS workflows, the test jobs are skipped and it passes; pushes to `main` always run everything. A test must not depend on data left by another file: they may run on different machines. The shared setup is `.github/actions/start-test-stack`; it leaves out Studio, postgres-meta and the log services, so a test that needs one must add it back there.
 
 ---
 

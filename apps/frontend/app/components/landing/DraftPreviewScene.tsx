@@ -10,7 +10,7 @@ const PARTICIPANTS = [
 
 export default function DraftPreviewScene() {
   return (
-    <div className="text-left" style={{ width: 760, height: 352 }}>
+    <div className="text-left" style={{ width: 760, height: 408 }}>
       <DraftBoardHeader
         picksMade={12}
         totalPicks={20}
