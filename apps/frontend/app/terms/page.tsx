@@ -1,6 +1,5 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import RottenTomatoesNotice from '@/app/components/RottenTomatoesNotice'
 import LegalPage, { ExternalLink, SupportEmailLink, type LegalSection } from '@/app/components/legal/LegalPage'
 
 export const metadata: Metadata = {
@@ -135,7 +134,8 @@ const SECTIONS: LegalSection[] = [
           own licenses.
         </p>
         <p>
-          <RottenTomatoesNotice />
+          Fantasy Reel is not affiliated with or endorsed by Rotten Tomatoes or Fandango. Rotten Tomatoes and
+          Tomatometer are trademarks of their respective owners.
         </p>
         <p>
           Third-party services, including connected accounts and Discord, have their own terms and privacy

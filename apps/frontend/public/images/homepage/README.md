@@ -2,7 +2,7 @@
 
 These optimized WebP posters accompany fixed, illustrative league examples. The
 homepage renders native app components and does not fetch current movie data.
-Movie artwork is sourced from TMDb; the page retains the shared TMDb attribution.
+Movie artwork is sourced from TMDb.
 The 2026 lineup uses Rotten Tomatoes critic-score snapshots checked September 14,
 2026, recorded with source links in `app/components/landing/example-movies.ts`.
 The hero serves these 342×513 WebP files directly; they are already sized and
