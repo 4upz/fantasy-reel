@@ -2,6 +2,8 @@ import type { Page } from '@playwright/test'
 import { test, expect } from '../../fixtures/league.fixture'
 import { setupAllMocks } from '../../helpers/mock-api.helper'
 import { scanA11y } from '../../helpers/a11y.helper'
+import { getAdminClient } from '../../helpers/supabase.helper'
+import { AUTO_START_GAP_MS } from '../../../tours/engine'
 
 /**
  * Guided tours E2E, through the bidding tour (the engine's reference tour).
@@ -89,6 +91,28 @@ test.describe('Guided tours @tours', () => {
     await expect(authedPage.getByTestId('bidding-panel')).toBeVisible({ timeout: 10000 })
     await authedPage.waitForTimeout(3000)
     await expect(card).toHaveCount(0)
+  })
+
+  test('no feature tour starts within ten minutes of the last one', async ({ authedPage, biddingLeague, testUser }) => {
+    await authedPage.goto(`/league/${biddingLeague.id}/bidding`)
+    const card = authedPage.getByTestId('tour-card')
+    await expect(card).toBeVisible({ timeout: 15000 })
+    const recorded = authedPage.waitForResponse('**/rpc/record_tour_outcome')
+    await authedPage.keyboard.press('Escape')
+    await expect(card).toHaveCount(0)
+    expect((await recorded).ok()).toBe(true)
+
+    // Forget the outcome behind the app's back, so only the gap holds the tour.
+    const { error } = await getAdminClient().from('user_ui_state').delete().eq('user_id', testUser.id)
+    expect(error).toBeNull()
+    await authedPage.reload()
+    await expect(authedPage.getByTestId('tour-replay')).toBeVisible({ timeout: 10000 })
+    await authedPage.waitForTimeout(3000)
+    await expect(card).toHaveCount(0)
+
+    await authedPage.clock.setFixedTime(Date.now() + AUTO_START_GAP_MS + 60_000)
+    await authedPage.reload()
+    await expect(card).toBeVisible({ timeout: 15000 })
   })
 
   test('Settings can show a hidden tour again', async ({ authedPage, biddingLeague }) => {
