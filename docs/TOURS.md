@@ -90,8 +90,8 @@ The provider starts a tour on its own only when all of these hold:
 - its `autoStart`, if it has one, passes;
 - the user hasn't finished or hidden it at this version, and it isn't snoozed;
 - automatic tours are on in Settings → Tours;
-- no other tour has started by itself on this page visit. A page that starts offering a new tour while it's open (the Draft tab moving from setup to drafting) counts as a new visit;
-- no automatic tour ended in the last 10 minutes, on an earlier visit, so clicking through a league's tabs doesn't mean a tour on each. A reload counts as a new visit. The gap ends after 10 minutes, or sooner if the browser tab is closed; each browser tab keeps its own. "Show again" in Settings clears it. A tour that misses its turn starts on a later visit, and "Show me around" still plays it. Tours marked `essential: true` skip the gap: the newcomer steps that come right after an action (`welcome`, `league-setup`, `league-waiting`, `draft-room`, `counterpick-round`). Leave feature tours unmarked.
+- no other tour has started by itself on this page visit. A tour the page only starts offering while it's open (the Draft tab moving from setup to drafting) still gets its turn;
+- this visit didn't begin within 10 minutes of an automatic tour ending, so clicking through a league's tabs doesn't mean a tour on each. A reload counts as a new visit. A tour that misses its turn starts on a later visit, never on a page left open past the gap, and "Show me around" still plays it. Each browser tab keeps its own gap, per user; closing the tab or "Show again" in Settings ends it early. Tours marked `essential: true` skip the gap: the newcomer steps that come right after an action (`welcome`, `league-setup`, `league-waiting`, `draft-room`, `counterpick-round`). Leave feature tours unmarked.
 
 When several tours qualify, the one mounted first wins. If a page offers two tours, give them `when` rules that don't overlap.
 
