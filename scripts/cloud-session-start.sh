@@ -33,7 +33,9 @@ fail() {
   report "Cloud session setup failed: $1. Details in $LOG."
 }
 
-docker info >/dev/null 2>&1 || setsid nohup dockerd >/tmp/dockerd.log 2>&1 3>&- &
+# Background processes must not inherit fd 3: the hook only completes, and its
+# report only reaches Claude, once every copy of its stdout is closed.
+{ docker info >/dev/null 2>&1 || exec setsid nohup dockerd; } >/tmp/dockerd.log 2>&1 3>&- &
 
 # npm writes node_modules/.package-lock.json on install, so this skips a VM
 # restored after idle while still reinstalling when the lockfile changed.
@@ -160,4 +162,4 @@ if [ -n "$TMDB_API_KEY" ]; then
 else
   tmdb="TMDb has a placeholder key, so only cached movies resolve"
 fi
-report "Cloud session: the local Supabase stack is ready (API $API_URL, DB $DB_URL), seeded from supabase/seed.sql. Run \`supabase\`, not \`npx supabase\`, to start, stop or migrate it. Wrote apps/frontend/.env.local, supabase/functions/.env and supabase/functions/.env.test. $tmdb. $browser."
+report "Cloud session: the local Supabase stack is ready (API $API_URL, DB $DB_URL), seeded from supabase/seed.sql. Run \`supabase\`, not \`npx supabase\`, for every CLI command. Wrote apps/frontend/.env.local, supabase/functions/.env and supabase/functions/.env.test. $tmdb. $browser."

@@ -95,9 +95,9 @@ repo (a project thread, or one with several repositories) may not run this one;
 run `scripts/cloud-session-start.sh` by hand there, or whenever the stack is down.
 It takes about a minute and a half on a fresh VM.
 
-Run `supabase` directly, not `npx supabase`, to start, stop or migrate the stack:
-the hook installs a `supabase` command with the settings below. (`npx supabase
-status`, which the E2E runner uses, works.)
+Run `supabase` directly, not `npx supabase`: the hook installs a `supabase`
+command with the settings below. The lockfile's CLI can't start the stack here,
+and its `status` prints a service role key that cron functions reject.
 
 ## What the hook works around
 
