@@ -15,9 +15,8 @@ struct DraftActivityTests {
     }
 
     private static func fixtureData() throws -> Data {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        var root = URL(fileURLWithPath: #filePath)
+        for _ in 0..<7 { root.deleteLastPathComponent() }
         return try Data(contentsOf: root.appending(path: "supabase/functions/_shared/fixtures/draft-live-activity.json"))
     }
 
