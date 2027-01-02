@@ -45,8 +45,13 @@ struct NotificationsView: View {
     @ViewBuilder
     private var content: some View {
         if !inbox.hasLoaded && inbox.notifications.isEmpty {
-            LoadingView(label: "Loading notifications…")
-                .padding(.top, 40)
+            LoadingPlaceholder(label: "Loading notifications…") {
+                FRRowGroup(separatorInset: 72) {
+                    ForEach(0..<5, id: \.self) { index in
+                        NotificationRowSkeleton(index: index).frGlimmer()
+                    }
+                }
+            }
         } else if let error = inbox.loadError, inbox.notifications.isEmpty {
             ErrorStateView(title: "Couldn't load notifications", message: error) {
                 Task { await inbox.refresh() }
@@ -103,6 +108,30 @@ struct NotificationsView: View {
         if let destination = notification.destination {
             router.open(destination, directory: directory)
         }
+    }
+}
+
+/// `NotificationRow` while the inbox loads: icon tile, title, a body line
+/// and the league and time.
+private struct NotificationRowSkeleton: View {
+    let index: Int
+
+    private static let titleWidths: [CGFloat] = [188, 150, 204, 132, 170]
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            SkeletonBlock(width: 36, height: 36, cornerRadius: 10)
+            VStack(alignment: .leading, spacing: 2) {
+                SkeletonText(.rowTitle, width: Self.titleWidths[index % Self.titleWidths.count])
+                SkeletonText(.bodySmall, width: nil)
+                SkeletonText(.meta, width: 120)
+                    .padding(.top, 2)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.leading, 24)
+        .padding(.trailing, FRMetrics.rowPadding)
+        .padding(.vertical, 12)
     }
 }
 

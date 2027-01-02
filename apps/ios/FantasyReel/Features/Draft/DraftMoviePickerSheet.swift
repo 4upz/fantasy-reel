@@ -174,8 +174,10 @@ struct DraftMoviePickerView: View {
     private func results(_ model: DraftMoviePickerModel, drafted: Set<TMDbID>, drafters: [TMDbID: LeagueMember]) -> some View {
         switch model.phase {
         case .loading:
-            LoadingView(label: "Loading movies…")
-                .frame(minHeight: 200)
+            LoadingPlaceholder(label: "Loading movies…") {
+                SkeletonText(.label, width: 180).frGlimmer()
+                SkeletonRowGroup(count: 6, trailing: .button)
+            }
         case .failed(let message):
             ErrorStateView(title: "Couldn't load movies", message: message, layout: .card) {
                 Task { await model.reload(excluding: drafted) }
@@ -210,7 +212,7 @@ struct DraftMoviePickerView: View {
             .background(Color.frSurface)
             .clipShape(RoundedRectangle(cornerRadius: FRMetrics.cardRadius, style: .continuous))
             if model.isLoadingMore {
-                ProgressView().padding()
+                LoadingView(label: "Loading more movies…", rows: 2, trailing: .button)
             } else if let message = model.loadMoreError {
                 InlineBanner(tone: .warning, title: "Couldn't load more", message: message, actionTitle: "Try Again") {
                     Task { await model.loadMore(excluding: drafted) }

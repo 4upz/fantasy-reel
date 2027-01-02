@@ -54,14 +54,13 @@ struct SettingsParticipantsSection: View {
         SettingsSection("Participants", error: model.removal.errorMessage) {
             switch model.members {
             case .idle, .loading:
-                HStack(spacing: 12) {
-                    ProgressView()
-                    Text("Loading participants…")
-                        .frFont(.label)
-                        .foregroundStyle(Color.frTextSecondary)
+                // Rows of the participant list's shape; one element for VoiceOver.
+                LoadingPlaceholder(label: "Loading participants…", spacing: 0) {
+                    ForEach(0..<3, id: \.self) { index in
+                        SkeletonRow(leading: .none, trailing: .none, index: index)
+                            .frGlimmer()
+                    }
                 }
-                .padding(.horizontal, FRMetrics.rowPadding)
-                .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
             case .empty:
                 SettingsValueRow("No participants yet", value: "")
             case .failed(let message):

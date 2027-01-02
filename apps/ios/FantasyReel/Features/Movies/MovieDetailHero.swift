@@ -222,13 +222,28 @@ private struct MovieTitleBlock: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            Text(details.title)
-                .frFont(.largeTitle)
-                .foregroundStyle(Color.frText)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
-            if !isPreview, let facts {
+            if details.title.isEmpty {
+                // Opened with nothing to show yet (no row to zoom from): the
+                // title's place, glimmering with the sections below.
+                SkeletonText(.largeTitle, width: 240)
+                    .frame(maxWidth: .infinity)
+                    .frGlimmer()
+                    .accessibilityHidden(true)
+            } else {
+                Text(details.title)
+                    .frFont(.largeTitle)
+                    .foregroundStyle(Color.frText)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            if isPreview {
+                // The facts line's place while the details load.
+                SkeletonText(.label, width: 200)
+                    .frame(maxWidth: .infinity)
+                    .frGlimmer()
+                    .accessibilityHidden(true)
+            } else if let facts {
                 Text(facts)
                     .frFont(.label)
                     .foregroundStyle(Color.frTextSecondary)
@@ -241,6 +256,14 @@ private struct MovieTitleBlock: View {
                 // Keeps the block's height while the details load, so the
                 // title doesn't jump when they arrive.
                 .opacity(isPreview ? 0 : 1)
+                .overlay {
+                    if isPreview {
+                        SkeletonText(.label, width: 150)
+                            .frame(maxWidth: .infinity)
+                            .frGlimmer()
+                            .accessibilityHidden(true)
+                    }
+                }
                 .accessibilityHidden(isPreview)
                 // A new line, not the preview's hidden one changing its
                 // words mid-fade (which draws both strings at once).
