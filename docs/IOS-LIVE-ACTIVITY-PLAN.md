@@ -43,7 +43,8 @@ down its 5-second pause.
 2. *Waiting state.* If the commissioner set a start time, a `start` push 30
    minutes before it (the every-minute cron checks).
 3. *Your turn after 8 hours.* Apple ends an activity after 8 hours, so a slow
-   draft gets a fresh `start` push when you're up next or on the clock.
+   draft gets a fresh `start` push when you're on the clock. Its alert replaces
+   the usual "your turn" push, so the phone alerts once.
 
 The app never starts an activity itself. The `draft_live_activity` flag and the
 switch live on the server, and the app never reads flags, so a locally started
@@ -73,9 +74,15 @@ nothing.
 **Slow drafts and Apple's 8-hour limit.** iOS ends a Live Activity after about 8
 hours and keeps it on the Lock Screen for up to 4 more. The server records when
 each activity started. For an activity older than 7.5 hours, it stops sending
-updates and, the next time that person is up next or on the clock, sends a fresh
-push-to-start ("You're up next in Office Movie Club"). So a draft that runs over
-days shows up when it matters instead of sitting stale.
+updates and, the next time that person is on the clock, sends a fresh
+push-to-start ("You're on the clock"), skipping the "your turn" push still
+waiting to go so the phone alerts once. So a draft that runs over days shows up
+when it matters instead of sitting stale.
+
+**Swiping it away.** If the player swipes a running activity off the Lock
+Screen, the app tells the server (`dismiss_live_activity`), and that league's
+draft starts no new one for them. An activity the server ended itself doesn't
+count, because its token is already gone.
 
 **Ending.** On activation (the draft is done) an `end` push with the final state
 and `dismissal-date` one hour later. Leaving or being removed from the league,
