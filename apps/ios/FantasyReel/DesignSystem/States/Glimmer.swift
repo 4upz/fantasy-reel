@@ -82,13 +82,16 @@ private struct FRGlimmerModifier: ViewModifier {
     private var band: some View {
         TimelineView(.animation(minimumInterval: 1 / 60)) { context in
             let x = FRGlimmer.bandX(time: context.date.timeIntervalSinceReferenceDate, span: span)
-            LinearGradient(
-                colors: [.clear, Color.frSkeletonHighlight, .clear],
-                startPoint: .leading,
-                endPoint: .trailing
-            )
-            .frame(width: FRGlimmer.bandWidth)
-            .offset(x: x - minX)
+            // Between sweeps the band waits past the trailing edge: draw nothing.
+            if x < span {
+                LinearGradient(
+                    colors: [.clear, Color.frSkeletonHighlight, .clear],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+                .frame(width: FRGlimmer.bandWidth)
+                .offset(x: x - minX)
+            }
         }
         // Only where the skeleton drew: the band never tints the gaps.
         .blendMode(.sourceAtop)
@@ -433,7 +436,10 @@ struct LoadingPlaceholder<Content: View>: View {
     private let spacing: CGFloat
     private let content: Content
 
-    @State private var width: CGFloat = 440
+    /// The placeholder's trailing edge in global coordinates: the glimmer's
+    /// band is placed in global x, so this (not the placeholder's own width)
+    /// is how far it has to travel.
+    @State private var trailingEdge: CGFloat = 440
 
     init(label: String?, spacing: CGFloat = FRMetrics.sectionSpacing, @ViewBuilder content: () -> Content) {
         self.label = label
@@ -446,8 +452,8 @@ struct LoadingPlaceholder<Content: View>: View {
             content
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxX } action: { width = $0 }
-        .environment(\.frGlimmerSpan, width)
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxX } action: { trailingEdge = $0 }
+        .environment(\.frGlimmerSpan, trailingEdge)
         .allowsHitTesting(false)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label ?? "")
