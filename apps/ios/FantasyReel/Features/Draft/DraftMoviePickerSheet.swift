@@ -38,6 +38,7 @@ struct DraftMoviePickerView: View {
 
     @Environment(ShellRouter.self) private var router
     @Environment(\.projectionStore) private var projections
+    @Environment(WishlistStore.self) private var wishlist
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var pendingPick: MovieSearchResult?
 
@@ -118,6 +119,7 @@ struct DraftMoviePickerView: View {
             LazyVStack(spacing: FRMetrics.sectionSpacing) {
                 turnLine
                 DraftSubmissionNotice(model: room)
+                WishlistFailureBanner()
                 FRSegmentedControl("Movie lists", selection: Bindable(picker).tab, options: CatalogTab.allCases, title: { $0.title })
                 results(
                     picker,
@@ -139,6 +141,9 @@ struct DraftMoviePickerView: View {
         .task(id: picker.reloadKey) { [picker] in
             await picker.reloadIfNeeded(excluding: room.snapshot?.draftedTMDbIDs ?? [])
         }
+        // The bookmarks stay disabled until the wishlist has loaded.
+        .task { await wishlist.loadIfNeeded() }
+        .frAnimation(.change, value: wishlist.failure)
         // Projected scores (Beta) for what's listed, in one batch per page.
         .task(id: picker.movies.map(\.tmdbID)) { projections?.request(picker.movies.map(\.tmdbID)) }
     }
@@ -224,8 +229,8 @@ struct DraftMoviePickerView: View {
         }
     }
 
-    /// The link and Pick are siblings, so a tap on Pick never pushes the
-    /// detail and VoiceOver reaches each one.
+    /// The link, bookmark and Pick are siblings, so a tap on a control never
+    /// pushes the detail and VoiceOver reaches each one.
     private func row(_ movie: MovieSearchResult, isDrafted: Bool, drafter: LeagueMember?) -> some View {
         let date = movie.releaseDate?.formatted(.medium)
         let draftedBy = isDrafted
@@ -250,6 +255,10 @@ struct DraftMoviePickerView: View {
                 .buttonStyle(.frRow)
                 .accessibilityHint("Shows movie details")
                 if !isDrafted {
+                    WishlistToggleButton(candidate: WishlistCandidate(movie))
+                        // Its tap area reaches over the link's trailing padding and the
+                        // blank beside the icon, to leave the title and projection room.
+                        .padding(.leading, -(FRMetrics.rowPadding + 10))
                     // Fills gold the moment it's confirmed, before the server answers.
                     Button("Pick") { pendingPick = movie }
                         .buttonStyle(.fr(isSaving ? .primary : .secondary, size: .compact, isLoading: isSaving))
