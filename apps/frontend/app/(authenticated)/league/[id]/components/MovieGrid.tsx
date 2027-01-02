@@ -206,7 +206,7 @@ function ScoredList({
                 {movie.title}
               </div>
               <div className="type-meta mt-[3px] text-foreground-secondary">
-                {movie.combined_score != null ? `${Math.round(movie.combined_score)}% Tomatometer` : 'Not rated yet'}
+                {movie.combined_score != null ? `${Math.round(movie.combined_score)}% critic score` : 'Not rated yet'}
               </div>
             </div>
             <div

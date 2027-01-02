@@ -171,7 +171,7 @@ export default function TomatometerScore({
         className={`inline-flex items-center rounded-lg border font-semibold ${SCORE_STYLES.pending} ${sizing.pill} ${className}`}
       >
         <TomatoMark fill={null} className={sizing.mark} />
-        <span className="sr-only">Tomatometer </span>
+        <span className="sr-only">Critic score </span>
         Pending
       </span>
     )
@@ -189,7 +189,7 @@ export default function TomatometerScore({
   // meaning is colour) are hidden from them.
   return (
     <span className={`inline-flex flex-wrap items-center ${sizing.gap} ${className}`}>
-      <span className="sr-only">Tomatometer {rounded}%, {tier.label}</span>
+      <span className="sr-only">Critic score {rounded}%, {tier.label}</span>
       <span
         aria-hidden="true"
         className={`type-numeric inline-flex items-center rounded-lg border font-bold ${SCORE_STYLES[tier.key]} ${sizing.pill} ${

@@ -17,7 +17,7 @@ export const leagueOverviewTour = defineTour<{ leagueStatus: LeagueStatus; trade
     {
       title: 'Critics decide your score',
       body: (ctx) => [
-        'Each movie scores from its Rotten Tomatoes Tomatometer: every point above 60% earns a point, and a flop costs you.',
+        'Each movie scores from its Rotten Tomatoes critic score: every point above 60% earns a point, and a flop costs you.',
         ...(ctx.doublePoints ? ['This season, each point above 90% counts double.'] : []),
       ],
     },
