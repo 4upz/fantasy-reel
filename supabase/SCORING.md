@@ -109,7 +109,7 @@ MDBList (`mdblist.com`) aggregates ratings from 9+ sources, returning pre-normal
 
 ### Rotten Tomatoes links
 
-MDBList sends each movie's Rotten Tomatoes page with its ratings, so every lookup by `update-scores` and `ingest-film-corpus` keeps it in `rotten_tomatoes_pages` (`_shared/rotten-tomatoes.ts`) at no extra quota. `get-movie-details` serves it as `rotten_tomatoes_url`; when it is null, web and iOS link to a Rotten Tomatoes search for the title. After scoring, the nightly run also looks up to 15 scored movies nobody has asked about yet, mostly from completed seasons (`job_runs.metadata.rt_pages`).
+MDBList sends each movie's Rotten Tomatoes page with its ratings, so every lookup by `update-scores` and `ingest-film-corpus` keeps it in `rotten_tomatoes_pages` (`_shared/rotten-tomatoes.ts`) at no extra quota. `get-movie-details` serves it as `rotten_tomatoes_url`; when it is null, web and iOS link to a Rotten Tomatoes search for the title. Discord's `/movie` does the same; score posts link only a known page. After scoring, the nightly run also looks up to 15 scored movies nobody has asked about yet, mostly from completed seasons (`job_runs.metadata.rt_pages`).
 
 ### Architecture Simplification
 

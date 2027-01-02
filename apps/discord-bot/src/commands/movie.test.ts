@@ -67,6 +67,26 @@ describe('/movie', () => {
     expect(embed.description).toContain('Movie One: Part Two')
   })
 
+  it('links to the Rotten Tomatoes page, or a search when it is unknown', async () => {
+    const describeWith = async (page: unknown, title: string) => {
+      clearFunctionCaches()
+      mockSupabase({
+        tables: { discord_channels: linkedChannel, movies: { data: null }, rotten_tomatoes_pages: { data: page } },
+      })
+      mockFetchOk({ ...searchResponse, results: [{ ...searchResponse.results[0], title }] })
+      const interaction = makeInteraction({ stringOptions: { name: title } })
+      await movie.execute(interaction)
+      return interaction.editReply.mock.calls[0][0].embeds[0].data.description
+    }
+
+    expect(await describeWith({ path: '/m/movie_one' }, 'Movie One')).toContain(
+      '[View on Rotten Tomatoes](https://www.rottentomatoes.com/m/movie_one)'
+    )
+    expect(await describeWith(null, 'Movie (One) & Co')).toContain(
+      '[Search Rotten Tomatoes](https://www.rottentomatoes.com/search?search=Movie%20%28One%29%20%26%20Co)'
+    )
+  })
+
   it('shows the linked season\'s points under its 90+ rule', async () => {
     mockSupabase({
       tables: {

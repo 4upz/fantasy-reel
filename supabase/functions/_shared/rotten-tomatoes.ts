@@ -3,8 +3,9 @@
  *
  * MDBList sends the page path with the ratings, so every ratings lookup
  * (update-scores, ingest-film-corpus) keeps it in `rotten_tomatoes_pages`, and
- * get-movie-details serves it. A movie with no known page gets null, and
- * clients link to a Rotten Tomatoes search for its title instead.
+ * get-movie-details and Discord score posts serve it. A movie with no known
+ * page gets null: clients link to a Rotten Tomatoes search for its title
+ * instead, and a score post leaves the link out.
  */
 import { createLogger, serializeError } from './logger.ts'
 import { fetchMDBListRatings, MDBLIST_NOT_FOUND } from './scoring.ts'
@@ -17,17 +18,25 @@ export interface PagesClient {
   from(table: string): any
 }
 
-/** The page for `tmdbId`, or null when unknown. Never throws: a link is not worth failing details for. */
-export async function rottenTomatoesUrl(client: PagesClient, tmdbId: number): Promise<string | null> {
+/** Known pages by TMDb id. Never throws: a link is not worth failing details or a score post for. */
+export async function rottenTomatoesUrls(client: PagesClient, tmdbIds: number[]): Promise<Map<number, string>> {
+  const urls = new Map<number, string>()
+  if (tmdbIds.length === 0) return urls
   try {
-    const { data, error } = await client
-      .from('rotten_tomatoes_pages').select('path').eq('tmdb_id', tmdbId).maybeSingle()
+    const { data, error } = await client.from('rotten_tomatoes_pages').select('tmdb_id, path').in('tmdb_id', tmdbIds)
     if (error) throw error
-    return data?.path ? `https://www.rottentomatoes.com${data.path}` : null
+    for (const { tmdb_id, path } of (data ?? []) as Array<{ tmdb_id: number; path: string | null }>) {
+      if (path) urls.set(tmdb_id, `https://www.rottentomatoes.com${path}`)
+    }
   } catch (err) {
-    log.warn('Failed to read Rotten Tomatoes page', { tmdb_id: tmdbId, error: serializeError(err) })
-    return null
+    log.warn('Failed to read Rotten Tomatoes pages', { error: serializeError(err) })
   }
+  return urls
+}
+
+/** The page for `tmdbId`, or null when unknown. Never throws. */
+export async function rottenTomatoesUrl(client: PagesClient, tmdbId: number): Promise<string | null> {
+  return (await rottenTomatoesUrls(client, [tmdbId])).get(tmdbId) ?? null
 }
 
 /**
