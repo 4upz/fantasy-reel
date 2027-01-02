@@ -7,7 +7,7 @@ export const metadata = {
 }
 
 interface Props {
-  searchParams: Promise<{ view?: string | string[] }>
+  searchParams: Promise<{ view?: string | string[]; league?: string | string[] }>
 }
 
 export default async function WishlistPage({ searchParams }: Props) {
@@ -16,6 +16,12 @@ export default async function WishlistPage({ searchParams }: Props) {
   } = await getCachedUser()
   if (!user) redirect('/login')
 
-  const { view } = await searchParams
-  return <WishlistClient userId={user.id} initialView={view === 'ranking' ? 'ranking' : 'my'} />
+  const { view, league } = await searchParams
+  return (
+    <WishlistClient
+      userId={user.id}
+      initialView={view === 'ranking' || view === 'league' ? view : 'my'}
+      initialLeagueId={typeof league === 'string' ? league : null}
+    />
+  )
 }

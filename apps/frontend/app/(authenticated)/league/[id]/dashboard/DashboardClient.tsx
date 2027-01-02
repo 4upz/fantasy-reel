@@ -172,7 +172,7 @@ export default function DashboardClient({
           <p className="type-body-sm flex-1 text-foreground-secondary">
             {publicWishlistCount} league-mate{publicWishlistCount !== 1 ? 's have' : ' has'} shared their wishlist{publicWishlistCount !== 1 ? 's' : ''}
           </p>
-          <Link href="/wishlist" className="type-control text-gold hover:text-gold-hover transition-colors">
+          <Link href={`/wishlist?view=league&league=${league.id}`} className="type-control text-gold hover:text-gold-hover transition-colors">
             View<span className="sr-only"> shared wishlists</span>
           </Link>
         </div>
