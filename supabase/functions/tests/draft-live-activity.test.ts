@@ -159,9 +159,6 @@ Deno.test({
           { user_id: memberId, token: hex('e5'), environment: 'sandbox', bundle_id: 'com.fantasyreel.ios' },
           { user_id: memberId, token: hex('e6'), environment: 'sandbox', bundle_id: 'com.fantasyreel.ios' },
         ]).select('id, token')
-        await secondClient.rpc('register_live_activity_start_token', {
-          p_token: memberStart, p_environment: 'sandbox', p_bundle_id: 'com.fantasyreel.ios', p_device_token: hex('e5'),
-        })
         const { data: note } = await service.from('notifications')
           .insert({ user_id: memberId, league_id: leagueId, type: 'draft_turn', title: 'You\'re on the clock', body: 'Your pick.' })
           .select('id').single()
@@ -170,12 +167,20 @@ Deno.test({
           await sync(leagueId, fetchImpl)
           const start = sent.find((s) => s.token === memberStart)!
           assertEquals([start.aps.event, (start.aps['content-state'] as { status: string }).status], ['start', 'onClock'])
+          const statusNow = async () => (await service.from('push_outbox').select('status').eq('notification_id', note!.id)).data?.map((r) => r.status)
+          // Sent, but not yet shown: nothing is skipped on the phone's word.
+          assertEquals(await statusNow(), ['pending', 'pending'])
+          // The activity appeared on the phone (e5) and registered.
+          assertEquals((await secondClient.rpc('register_live_activity_token', {
+            p_league_id: leagueId, p_token: hex('e7'), p_environment: 'sandbox', p_bundle_id: 'com.fantasyreel.ios', p_device_token: hex('e5'),
+          })).error, null)
           const { data: rows } = await service.from('push_outbox').select('status, device_id').eq('notification_id', note!.id)
           const statusOf = (token: string) => rows?.find((r) => r.device_id === devices?.find((d) => d.token === token)?.id)?.status
           assertEquals([statusOf(hex('e5')), statusOf(hex('e6'))], ['skipped', 'pending'])
         } finally {
           await service.from('notifications').delete().eq('id', note!.id)
           await service.from('push_devices').delete().in('id', (devices ?? []).map((d) => d.id))
+          await service.from('live_activity_tokens').delete().eq('token', hex('e7'))
           await service.from('live_activity_starts').delete().eq('league_id', leagueId)
         }
       })

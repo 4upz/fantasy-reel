@@ -23,9 +23,6 @@ CREATE TABLE public.live_activity_start_tokens (
   token TEXT NOT NULL UNIQUE CHECK (token ~ '^[0-9a-f]+$' AND length(token) BETWEEN 64 AND 512),
   environment TEXT NOT NULL CHECK (environment IN ('sandbox', 'production')),
   bundle_id TEXT NOT NULL CHECK (bundle_id IN ('com.fantasyreel.ios')),
-  -- The same phone's notification token (push_devices.token), when it has one,
-  -- so a start replaces the "your turn" push on that phone and no other.
-  device_token TEXT CHECK (device_token ~ '^[0-9a-f]{64,200}$'),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   last_registered_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -72,9 +69,7 @@ COMMENT ON TABLE public.live_activity_tokens IS
   'Update tokens of running draft Live Activities, per phone and league. Service role only; clients use register_live_activity_token.';
 
 -- The phone's push-to-start token (signing in as someone else moves it).
-CREATE FUNCTION public.register_live_activity_start_token(
-  p_token TEXT, p_environment TEXT, p_bundle_id TEXT, p_device_token TEXT DEFAULT NULL
-)
+CREATE FUNCTION public.register_live_activity_start_token(p_token TEXT, p_environment TEXT, p_bundle_id TEXT)
 RETURNS VOID
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
 AS $$
@@ -84,11 +79,11 @@ BEGIN
   IF v_user IS NULL THEN
     RAISE EXCEPTION 'Sign in to use Live Activities' USING ERRCODE = 'PT401';
   END IF;
-  INSERT INTO public.live_activity_start_tokens (user_id, token, environment, bundle_id, device_token)
-  VALUES (v_user, lower(p_token), p_environment, p_bundle_id, lower(p_device_token))
+  INSERT INTO public.live_activity_start_tokens (user_id, token, environment, bundle_id)
+  VALUES (v_user, lower(p_token), p_environment, p_bundle_id)
   ON CONFLICT (token) DO UPDATE
   SET user_id = EXCLUDED.user_id, environment = EXCLUDED.environment,
-      bundle_id = EXCLUDED.bundle_id, device_token = EXCLUDED.device_token, last_registered_at = now();
+      bundle_id = EXCLUDED.bundle_id, last_registered_at = now();
   -- Keep the 10 most recent phones, as push_devices does.
   DELETE FROM public.live_activity_start_tokens
   WHERE user_id = v_user AND id NOT IN (
@@ -97,14 +92,20 @@ BEGIN
   );
 END;
 $$;
-REVOKE ALL ON FUNCTION public.register_live_activity_start_token(TEXT, TEXT, TEXT, TEXT) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.register_live_activity_start_token(TEXT, TEXT, TEXT, TEXT) TO authenticated;
+REVOKE ALL ON FUNCTION public.register_live_activity_start_token(TEXT, TEXT, TEXT) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.register_live_activity_start_token(TEXT, TEXT, TEXT) TO authenticated;
 
 -- A running activity's update token. Only an active member of the league may
 -- follow its draft. `p_started_at` is when the activity began on the phone (the
 -- token can change and be registered again later).
+-- p_device_token is the same phone's notification token (push_devices.token).
+-- When a new activity registers soon after an on-the-clock push-to-start, it
+-- has shown on that phone, whose "your turn" push is then skipped: the start's
+-- alert already said it. Nothing is skipped on the phone's word alone before
+-- the activity exists, so a phone with Live Activities off still gets its push.
 CREATE FUNCTION public.register_live_activity_token(
-  p_league_id UUID, p_token TEXT, p_environment TEXT, p_bundle_id TEXT, p_started_at TIMESTAMPTZ DEFAULT NULL
+  p_league_id UUID, p_token TEXT, p_environment TEXT, p_bundle_id TEXT, p_started_at TIMESTAMPTZ DEFAULT NULL,
+  p_device_token TEXT DEFAULT NULL
 )
 RETURNS VOID
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
@@ -112,6 +113,7 @@ AS $$
 DECLARE
   v_user UUID := (SELECT auth.uid());
   v_started TIMESTAMPTZ := LEAST(COALESCE(p_started_at, now()), now());
+  v_new BOOLEAN;
 BEGIN
   IF v_user IS NULL THEN
     RAISE EXCEPTION 'Sign in to use Live Activities' USING ERRCODE = 'PT401';
@@ -127,11 +129,19 @@ BEGIN
   ON CONFLICT (token) DO UPDATE
   SET user_id = EXCLUDED.user_id, league_id = EXCLUDED.league_id, environment = EXCLUDED.environment,
       bundle_id = EXCLUDED.bundle_id,
-      started_at = LEAST(public.live_activity_tokens.started_at, EXCLUDED.started_at);
+      started_at = LEAST(public.live_activity_tokens.started_at, EXCLUDED.started_at)
+  RETURNING (xmax = 0) INTO v_new;
+  IF v_new AND p_device_token IS NOT NULL AND EXISTS (
+    SELECT 1 FROM public.live_activity_starts
+    WHERE user_id = v_user AND league_id = p_league_id AND key LIKE '%:turn:%'
+      AND created_at > now() - interval '10 minutes'
+  ) THEN
+    PERFORM public.skip_draft_turn_pushes(v_user, p_league_id, ARRAY[lower(p_device_token)]);
+  END IF;
 END;
 $$;
-REVOKE ALL ON FUNCTION public.register_live_activity_token(UUID, TEXT, TEXT, TEXT, TIMESTAMPTZ) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.register_live_activity_token(UUID, TEXT, TEXT, TEXT, TIMESTAMPTZ) TO authenticated;
+REVOKE ALL ON FUNCTION public.register_live_activity_token(UUID, TEXT, TEXT, TEXT, TIMESTAMPTZ, TEXT) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.register_live_activity_token(UUID, TEXT, TEXT, TEXT, TIMESTAMPTZ, TEXT) TO authenticated;
 
 -- Sign-out: forget this phone's tokens while the session is still valid.
 CREATE FUNCTION public.unregister_live_activity_tokens(p_tokens TEXT[])
@@ -197,10 +207,10 @@ GRANT EXECUTE ON FUNCTION public.claim_live_activity_start(UUID, UUID, TEXT) TO 
 -- A push-to-start on the player's turn carries its own alert, which says the
 -- same as the draft_turn notification queued in the pick's transaction. Skip
 -- that notification's pushes still waiting to go, so the phone alerts once.
--- Only on the phones that got the start (p_device_tokens: their push_devices
--- tokens); an iPad or second phone still gets its "your turn" push. The app
--- registers a start token only while Live Activities are allowed, so a sent
--- start means the activity can show.
+-- Called by register_live_activity_token once the started activity has
+-- shown, for that phone only (p_device_tokens: push_devices tokens); an iPad
+-- or second phone still gets its "your turn" push. A push already sent by
+-- then means two alerts, never none.
 -- Leased rows are already on their way and are left alone. The in-app
 -- notification itself stays.
 CREATE FUNCTION public.skip_draft_turn_pushes(p_user_id UUID, p_league_id UUID, p_device_tokens TEXT[])

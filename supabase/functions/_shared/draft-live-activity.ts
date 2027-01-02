@@ -81,7 +81,6 @@ interface StartToken {
   token: string
   environment: 'sandbox' | 'production'
   bundle_id: string
-  device_token: string | null
 }
 
 interface LeagueRow {
@@ -247,7 +246,8 @@ function addSummary(into: SyncSummary, from: SyncSummary): void {
  * purpose, since each one alerts: shortly before the draft, when a phase
  * begins, and when the player is on the clock with no activity running (the
  * one that iOS ended after 8 hours). That last alert replaces the usual
- * "your turn" push on that phone (`skip_draft_turn_pushes`), so it alerts once.
+ * "your turn" push on the phone where it shows, once the activity registers
+ * (`register_live_activity_token`), so that phone usually alerts once.
  */
 export function startKey(state: DraftActivityState, startsAt: string | null): string | null {
   if (state.status === 'waiting') return `waiting:${startsAt}`
@@ -355,7 +355,7 @@ export async function syncDraftLiveActivities(
     const wanted = due.filter((w) => !dismissed.has(w.userId))
     if (wanted.length) {
       const startTokens = await must(client.from('live_activity_start_tokens')
-        .select('user_id, token, environment, bundle_id, device_token').in('user_id', wanted.map((w) => w.userId))) as StartToken[]
+        .select('user_id, token, environment, bundle_id').in('user_id', wanted.map((w) => w.userId))) as StartToken[]
       const memberByUser = new Map(snapshot.members.map((m) => [m.user_id, m]))
       await mapConcurrent(wanted, CONCURRENCY, async ({ userId, state, key }) => {
         const targets = startTokens.filter((t) => t.user_id === userId)
@@ -368,13 +368,11 @@ export async function syncDraftLiveActivities(
           attributes: { leagueID: league.id, leagueName: league.name, teamName: memberByUser.get(userId)?.team_name ?? '' },
         }
         let sent = false
-        const shownOn: string[] = []
         for (const target of targets) {
           const result = await send(target, event)
           if (result.outcome === 'sent') {
             sent = true
             summary.started++
-            if (target.device_token) shownOn.push(target.device_token)
           }
           else if (result.outcome === 'unregistered') {
             await must(client.from('live_activity_start_tokens').delete().eq('token', target.token))
@@ -382,13 +380,6 @@ export async function syncDraftLiveActivities(
             summary.failed++
             summary.errors.push(`live activity start: ${result.error ?? result.outcome}`)
           }
-        }
-        // The start's alert said "your turn": don't say it twice on those phones.
-        if (shownOn.length && state.status === 'onClock') {
-          const { error: skipError } = await client.rpc('skip_draft_turn_pushes', {
-            p_user_id: userId, p_league_id: league.id, p_device_tokens: shownOn,
-          })
-          if (skipError) log.warn('could not skip the your-turn push', { league_id: league.id, error: serializeError(skipError) })
         }
         // Nothing reached the phone: release the claim so the next run tries again.
         if (!sent) {
