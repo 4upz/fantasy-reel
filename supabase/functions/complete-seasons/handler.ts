@@ -4,13 +4,15 @@
  * Deno.serve() (which would open a real listener as a side effect of the
  * import).
  *
- * Daily cron. Two jobs, both keyed off `leagues.season_end`:
+ * Daily cron. Three jobs, all keyed off `leagues.season_end`:
  *
  *   1. Any active season whose end date has passed is completed, via the same
  *      `completeLeague` the commissioner's "End Season" button calls. Nobody
  *      has to remember to close their league.
  *   2. Any active season ending in exactly seven days gets one heads-up in
  *      Discord, so a last trade or waiver claim is still possible.
+ *   3. Any season whose end date passed before its draft finished moves to the
+ *      current year (`advance_unplayed_season`), and its players are told.
  *
  * The reminder is idempotent through `discord_notification_log` with
  * `movie_id IS NULL` -- the partial unique index added with the season schema
@@ -49,12 +51,14 @@ function reminderType(seasonEnd: string): string {
 export interface CompleteSeasonsResult {
   /** Seasons ended on this run. */
   seasons_completed: number
-  /** Seasons that threw while completing; each is retried on the next run. */
+  /** Seasons that threw while completing or moving; each is retried on the next run. */
   seasons_failed: number
   /** Seasons that were already no longer active by the time we got to them. */
   seasons_skipped: number
   /** Leagues that got a 7-day heads-up. */
   reminders_sent: number
+  /** Seasons never drafted in time that moved to the current year. */
+  seasons_moved: number
   errors: unknown[]
 }
 
@@ -79,11 +83,13 @@ export async function runCompleteSeasons(
     seasons_failed: 0,
     seasons_skipped: 0,
     reminders_sent: 0,
+    seasons_moved: 0,
     errors: [],
   }
 
   await completeOverdueSeasons(serviceClient, dateOnly(now), result)
   await sendEndingSoonReminders(serviceClient, dateOnly(now, REMINDER_LEAD_DAYS), result)
+  await moveUnplayedSeasons(serviceClient, dateOnly(now), result)
 
   return result
 }
@@ -189,4 +195,122 @@ async function sendEndingSoonReminders(
 
     result.reminders_sent++
   }
+}
+
+type MoveOutcome = 'setup' | 'draft_continued' | 'draft_restarted'
+
+type MoveResult =
+  | { ok: true; outcome: MoveOutcome; previous_season_year: number; season_year: number }
+  | { ok: false; reason: 'not_found' | 'already_played' | 'not_due' }
+
+/** What happened to the league, in the words its players read. */
+function moveMessage(outcome: MoveOutcome, from: number, to: number): string {
+  switch (outcome) {
+    case 'setup':
+      return `The ${from} season ended before the draft started, so the league is now set up for ${to}.`
+    case 'draft_continued':
+      return `The ${from} season ended during the draft. The draft carries on for ${to}, and every pick so far stays.`
+    case 'draft_restarted':
+      return `The ${from} draft was never finished, so its picks were cleared. The league is back in setup for a ${to} draft.`
+  }
+}
+
+async function moveUnplayedSeasons(
+  serviceClient: SupabaseClient,
+  today: string,
+  result: CompleteSeasonsResult
+): Promise<void> {
+  const { data: unplayed, error } = await serviceClient
+    .from('leagues')
+    .select('id, name, season_year, season_end')
+    .in('status', ['setup', 'drafting', 'counterpicking'])
+    .lt('season_end', today)
+
+  if (error) throw new Error(`Failed to load unplayed seasons: ${error.message}`)
+
+  for (const league of (unplayed ?? []) as LeagueRow[]) {
+    try {
+      const { data, error: moveError } = await serviceClient.rpc('advance_unplayed_season', {
+        p_league_id: league.id,
+      })
+      if (moveError) throw moveError
+      const move = data as MoveResult
+      if (!move.ok) {
+        result.seasons_skipped++
+        log.info('Season no longer needs moving', { league_id: league.id, reason: move.reason })
+        continue
+      }
+      result.seasons_moved++
+      log.info('Moved unplayed season', { league_id: league.id, ...move })
+      // An end date that passed mid-year is only extended, which is not news.
+      if (move.outcome === 'draft_restarted' || move.season_year !== move.previous_season_year) {
+        await announceMove(serviceClient, league, move)
+      }
+    } catch (err) {
+      // Still unplayed and overdue, so tomorrow's run retries it.
+      result.seasons_failed++
+      result.errors.push({ league_id: league.id, error: serializeError(err) })
+      log.error('Failed to move unplayed season', { league_id: league.id, error: serializeError(err) })
+    }
+  }
+}
+
+/** The move has committed by now, so a failed announcement is only logged. */
+async function announceMove(
+  serviceClient: SupabaseClient,
+  league: LeagueRow,
+  move: Extract<MoveResult, { ok: true }>
+): Promise<void> {
+  const message = moveMessage(move.outcome, move.previous_season_year, move.season_year)
+
+  const deliveries = await Promise.allSettled([
+    notifyPlayersOfMove(serviceClient, league, move.season_year, message),
+    sendDiscordNotification(serviceClient, {
+      leagueId: league.id,
+      category: 'general',
+      embeds: [{
+        author: buildEmbedAuthor(league.name, league.id),
+        title: `🎬 On to the ${move.season_year} season`,
+        description: message,
+        color: DISCORD_COLORS.gold,
+        footer: { text: `${move.season_year} Season` },
+        url: buildLeagueUrl(league.id),
+      }],
+    }),
+  ])
+  for (const delivery of deliveries) {
+    if (delivery.status === 'rejected') {
+      log.error('Season move announcement failed', {
+        league_id: league.id,
+        error: serializeError(delivery.reason),
+      })
+    }
+  }
+}
+
+async function notifyPlayersOfMove(
+  serviceClient: SupabaseClient,
+  league: LeagueRow,
+  seasonYear: number,
+  message: string
+): Promise<void> {
+  const { data: players, error } = await serviceClient
+    .from('league_participants')
+    .select('user_id')
+    .eq('league_id', league.id)
+    .eq('status', 'active')
+  if (error) throw error
+  if (!players?.length) return
+
+  const { error: insertError } = await serviceClient.from('notifications').insert(
+    players.map(({ user_id }: { user_id: string }) => ({
+      user_id,
+      league_id: league.id,
+      type: 'season_started',
+      title: `${league.name} moved to the ${seasonYear} season`,
+      body: message,
+      data: { league_id: league.id, season_year: seasonYear },
+    }))
+  )
+  if (insertError) throw insertError
 }
