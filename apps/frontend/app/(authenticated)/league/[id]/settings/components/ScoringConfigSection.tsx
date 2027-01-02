@@ -79,7 +79,7 @@ export default function ScoringConfigSection({ league, onUpdate }: Props): React
       {isLocked ? (
         <LockedMessage
           message={`Scoring locks once the draft is over, so the whole season plays under one rule. This season uses ${
-            league.double_points_over_90 ? 'double points above 90%' : '1 point per critic score point above 90%'
+            league.double_points_over_90 ? 'double points above 90%' : '1 point per point of critic score above 90%'
           }: a ${EXAMPLE_RT}% movie earns ${examplePoints(league.double_points_over_90)}.`}
         />
       ) : (
@@ -107,8 +107,8 @@ export default function ScoringConfigSection({ league, onUpdate }: Props): React
                   </label>
                   <p id="double_points_over_90_help" className="type-meta text-foreground-secondary mt-1">
                     {doublePoints
-                      ? 'Each critic score point above 90% earns 2 fantasy points instead of 1.'
-                      : 'Each critic score point above 90% earns 1 fantasy point, the same as below it.'}
+                      ? 'Each point of critic score above 90% earns 2 fantasy points instead of 1.'
+                      : 'Each point of critic score above 90% earns 1 fantasy point, the same as below it.'}
                   </p>
                 </div>
               </div>
