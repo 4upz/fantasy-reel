@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import Image from 'next/image'
-import { Download, Mail } from 'lucide-react'
+import Link from 'next/link'
+import { ArrowRight, Download, Mail } from 'lucide-react'
 import MarketingHeader from '@/app/components/landing/MarketingHeader'
 import SiteFooter from '@/app/components/landing/SiteFooter'
 import styles from '@/app/components/landing/landing.module.css'
@@ -140,10 +141,15 @@ export default function PressPage(): React.ReactElement {
             <p className="type-body mt-3 text-foreground-secondary">
               Running one for your show or community? Email me a little about your group, and I’ll help you set it up.
             </p>
-            <a href={LEAGUE_REQUEST_HREF} className="btn btn-primary mt-5" data-testid="press-league-cta">
-              <Mail size={16} className="mr-2" aria-hidden="true" />
-              Email Arik
-            </a>
+            <div className="mt-5 flex flex-wrap gap-3">
+              <Link href="/signup" className="btn btn-primary" data-testid="press-start-league">
+                Start a league <ArrowRight size={16} className="ml-2" aria-hidden="true" />
+              </Link>
+              <a href={LEAGUE_REQUEST_HREF} className="btn btn-secondary" data-testid="press-league-cta">
+                <Mail size={16} className="mr-2" aria-hidden="true" />
+                Email us
+              </a>
+            </div>
             <p className="type-body-sm mt-3 break-words text-foreground-secondary">{PRESS_EMAIL}</p>
           </section>
 
