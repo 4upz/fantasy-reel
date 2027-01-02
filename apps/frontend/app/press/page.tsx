@@ -14,7 +14,7 @@ export const metadata: Metadata = {
   alternates: { canonical: '/press' },
 }
 
-const PRESS_EMAIL = 'arik.m.smith@gmail.com'
+const PRESS_EMAIL = 'support@fantasyreel.com'
 const LEAGUE_REQUEST_HREF = `mailto:${PRESS_EMAIL}?subject=${encodeURIComponent('A Fantasy Reel league for my community')}`
 
 const TEXT_LINK_CLASS = 'text-gold underline underline-offset-4 transition-colors hover:text-gold-hover'
@@ -134,10 +134,11 @@ export default function PressPage(): React.ReactElement {
 
           <section className="card mt-8 border-gold p-5 sm:p-6" aria-labelledby="your-league">
             <h2 id="your-league" className="type-section text-balance text-foreground">
-              Want a league for your show or community? I’ll set it up for you.
+              Start a league in minutes at{' '}
+              <a href={SITE_URL} className={TEXT_LINK_CLASS}>fantasyreel.com</a>.
             </h2>
             <p className="type-body mt-3 text-foreground-secondary">
-              Email me a little about your group, and I’ll get the league ready for you to invite people.
+              Running one for your show or community? Email me a little about your group, and I’ll help you set it up.
             </p>
             <a href={LEAGUE_REQUEST_HREF} className="btn btn-primary mt-5" data-testid="press-league-cta">
               <Mail size={16} className="mr-2" aria-hidden="true" />
