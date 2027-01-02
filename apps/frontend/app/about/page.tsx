@@ -41,6 +41,17 @@ export default function AboutPage(): React.ReactElement {
             </p>
           </div>
 
+          <section className="mt-12" aria-labelledby="history">
+            <h2 id="history" className="type-section mb-4 text-foreground">
+              History
+            </h2>
+            <p className="type-body text-foreground">
+              I play in a Fantasy Critic league — fantasy football, but for video games. We kept asking why a
+              movie version didn’t exist, and trash-talking about who would dominate it. So I built one. Our
+              league has run on Fantasy Reel for about a year.
+            </p>
+          </section>
+
           <section className="mt-12" aria-labelledby="acknowledgements">
             <h2 id="acknowledgements" className="type-section mb-4 text-foreground">
               Acknowledgements
