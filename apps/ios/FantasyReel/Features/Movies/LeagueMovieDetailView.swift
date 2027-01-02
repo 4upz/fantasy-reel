@@ -85,7 +85,9 @@ private struct MovieDetailScreen: View {
             // The header draws the title; the bar fades it in once the
             // header scrolls away, as App Store detail pages do.
             ToolbarItem(placement: .principal) {
-                Text(model.state.value?.title ?? "")
+                // Never empty: on the open Duo an empty principal item collapses
+                // the bar, and the header would drop when the title arrives.
+                Text(model.state.value?.title ?? " ")
                     .font(.headline)
                     .foregroundStyle(Color.frText)
                     .lineLimit(1)
@@ -130,12 +132,10 @@ private struct MovieDetailScreen: View {
         }
         .refreshable { await refresh() }
         .toolbar {
-            // Present while loading too (disabled): on the open Duo the bar
-            // only takes its height once it has a trailing item, and the
-            // header would drop by that much when the details arrive.
-            ToolbarItem(placement: .topBarTrailing) {
-                WishlistToggleButton(candidate: WishlistCandidate(details), style: .toolbar)
-                    .disabled(isPreview)
+            if !isPreview {
+                ToolbarItem(placement: .topBarTrailing) {
+                    WishlistToggleButton(candidate: WishlistCandidate(details), style: .toolbar)
+                }
             }
         }
     }
