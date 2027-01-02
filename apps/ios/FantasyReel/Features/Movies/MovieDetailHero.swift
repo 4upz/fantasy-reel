@@ -407,8 +407,9 @@ private struct ScoreRing: View {
     var showsCaption = true
 
     @ScaledMetric(relativeTo: .largeTitle) private var diameter: CGFloat = 112
-    /// The "60" label's distance outside the ring, growing with its text.
-    @ScaledMetric(relativeTo: .caption) private var labelGap: CGFloat = 8
+    /// How far outside the ring the "60" label's center sits, growing with
+    /// its text: past the tick's outer end plus half the label's height.
+    @ScaledMetric(relativeTo: .caption) private var labelGap: CGFloat = 14
     private let lineWidth: CGFloat = 9
 
     private var fraction: Double { min(max((score ?? 0) / 100, 0), 1) }
