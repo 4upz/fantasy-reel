@@ -81,6 +81,7 @@ test.describe('Critical Path: Navigation @critical @smoke', () => {
 
   for (const { name, path, testId } of [
     { name: 'About Fantasy Reel', path: '/about', testId: 'footer-about-link' },
+    { name: 'Fantasy Reel press kit', path: '/press', testId: 'footer-press-link' },
     { name: 'Privacy policy', path: '/privacy', testId: 'footer-privacy-link' },
     { name: 'Terms of service', path: '/terms', testId: 'footer-terms-link' },
   ]) {

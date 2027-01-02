@@ -9,14 +9,15 @@ interface FooterLink {
   testId: string
 }
 
-/** Add new About or policy pages here; every footer picks them up. */
+/** Add new company or policy pages here; every footer picks them up. */
 const FOOTER_LINKS: FooterLink[] = [
   { label: 'About', href: '/about', testId: 'footer-about-link' },
+  { label: 'Press', href: '/press', testId: 'footer-press-link' },
   { label: 'Terms of service', href: '/terms', testId: 'footer-terms-link' },
   { label: 'Privacy policy', href: '/privacy', testId: 'footer-privacy-link' },
 ]
 
-/** Text links to the About page and the site's policy pages, shown in every footer. */
+/** Text links to the About and Press pages and the site's policy pages, shown in every footer. */
 export default function FooterLinks(): React.ReactElement {
   const pathname = usePathname()
 
