@@ -237,7 +237,13 @@ private struct MovieTitleBlock: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
             }
-            if !isPreview, let facts {
+            if isPreview {
+                // The facts line's place while the details load.
+                SkeletonText(.label, width: 200)
+                    .frame(maxWidth: .infinity)
+                    .frGlimmer()
+                    .accessibilityHidden(true)
+            } else if let facts {
                 Text(facts)
                     .frFont(.label)
                     .foregroundStyle(Color.frTextSecondary)
@@ -250,6 +256,14 @@ private struct MovieTitleBlock: View {
                 // Keeps the block's height while the details load, so the
                 // title doesn't jump when they arrive.
                 .opacity(isPreview ? 0 : 1)
+                .overlay {
+                    if isPreview {
+                        SkeletonText(.label, width: 150)
+                            .frame(maxWidth: .infinity)
+                            .frGlimmer()
+                            .accessibilityHidden(true)
+                    }
+                }
                 .accessibilityHidden(isPreview)
                 // A new line, not the preview's hidden one changing its
                 // words mid-fade (which draws both strings at once).
