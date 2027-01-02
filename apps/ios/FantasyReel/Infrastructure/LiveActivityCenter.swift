@@ -10,7 +10,9 @@ import Foundation
 /// `draft_live_activity` flag. So the app never starts one itself: it hands
 /// the server this phone's push-to-start token and each running activity's
 /// update token, tells it when the player swipes an activity away (so that
-/// draft doesn't start another), and on sign-out ends them all and takes the
+/// draft doesn't start another; a swipe made while the app wasn't running is
+/// found at the next launch or return, as a registered activity that's gone),
+/// and on sign-out ends them all and takes the
 /// tokens back, so the next person on this phone never sees the last one's draft.
 ///
 /// Each activity token goes with this phone's notification token: an
@@ -36,14 +38,29 @@ final class LiveActivityCenter {
     /// The start token taken back while Live Activities are off, once per launch.
     private var withdrawnStart: String?
     private var observers: [Task<Void, Never>] = []
+    /// Activities whose token the server holds: activity id → (token, league),
+    /// kept across launches so one swiped away while the app was closed is found.
+    private var followed: [String: Followed] {
+        didSet { defaults.set(try? JSONEncoder().encode(followed), forKey: Self.followedKey) }
+    }
+    private let defaults: UserDefaults
+    private static let followedKey = "fr.liveActivities.followed"
+    private struct Followed: Codable {
+        let token: String
+        let leagueID: String
+    }
     private var watched: Set<String> = []
 
     init(
         repository: any LiveActivityRepository,
         environment: PushEnvironment,
         bundleID: String,
-        deviceToken: @escaping @MainActor () -> String?
+        deviceToken: @escaping @MainActor () -> String?,
+        defaults: UserDefaults = .standard
     ) {
+        self.defaults = defaults
+        self.followed = defaults.data(forKey: Self.followedKey)
+            .flatMap { try? JSONDecoder().decode([String: Followed].self, from: $0) } ?? [:]
         self.repository = repository
         self.environment = environment
         self.bundleID = bundleID
@@ -62,6 +79,7 @@ final class LiveActivityCenter {
         guard userID != nil else { return }
         startObserving()
         await registerPending()
+        await reportMissing()
     }
 
     /// Before signing out: ends every draft activity on this phone at once and
@@ -73,6 +91,7 @@ final class LiveActivityCenter {
         registeredStart = nil
         withdrawnStart = nil
         activityTokens.removeAll()
+        followed.removeAll()
         for activity in Activity<DraftActivityAttributes>.activities {
             await activity.end(nil, dismissalPolicy: .immediate)
         }
@@ -109,6 +128,20 @@ final class LiveActivityCenter {
         for activity in Activity<DraftActivityAttributes>.activities { watch(activity) }
     }
 
+    /// At launch and on return to the app: an activity the server holds that
+    /// is no longer on this phone was swiped away while the app wasn't running
+    /// (or ended by iOS's 8 hours, which the server tells apart by its age).
+    /// One the server ended itself has lost its token row, so it counts for nothing.
+    func reportMissing() async {
+        guard userID != nil else { return }
+        let present = Set(Activity<DraftActivityAttributes>.activities.map(\.id))
+        for (id, entry) in followed where !present.contains(id) {
+            followed[id] = nil
+            activityTokens[entry.token] = nil
+            try? await repository.dismiss(leagueID: LeagueID(entry.leagueID), token: entry.token, missing: true)
+        }
+    }
+
     /// Follows one activity's update token; a push-to-start activity gets
     /// its token here too, a moment after it appears.
     private func watch(_ activity: Activity<DraftActivityAttributes>) {
@@ -117,8 +150,12 @@ final class LiveActivityCenter {
         observers.append(Task { [weak self] in
             for await data in activity.pushTokenUpdates {
                 guard let self else { return }
-                activityTokens[PushToken.hex(data)] = leagueID
+                let token = PushToken.hex(data)
+                activityTokens[token] = leagueID
                 await registerPending()
+                if registered.contains(token) {
+                    followed[activity.id] = Followed(token: token, leagueID: leagueID.rawValue)
+                }
             }
         })
         observers.append(Task { [weak self] in
@@ -128,6 +165,7 @@ final class LiveActivityCenter {
             var previous = activity.activityState
             for await state in activity.activityStateUpdates {
                 defer { previous = state }
+                if state == .ended || state == .dismissed { self?.followed[activity.id] = nil }
                 guard state == .dismissed, previous == .active || previous == .stale,
                       let token = activity.pushToken.map(PushToken.hex) else { continue }
                 await self?.reportDismissal(leagueID: leagueID, token: token)
@@ -140,7 +178,7 @@ final class LiveActivityCenter {
         activityTokens[token] = nil
         // If this fails, the server treats it as any ended activity: it may
         // start one again on the player's next turn.
-        try? await repository.dismiss(leagueID: leagueID, token: token)
+        try? await repository.dismiss(leagueID: leagueID, token: token, missing: false)
     }
 
     /// Live Activities turned off or back on in iPhone Settings. While off,

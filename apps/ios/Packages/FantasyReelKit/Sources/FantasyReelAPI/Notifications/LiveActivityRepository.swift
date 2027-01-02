@@ -14,7 +14,8 @@ public protocol LiveActivityRepository: Sendable {
     /// Before signing out: forgets these tokens (`unregister_live_activity_tokens`).
     func unregister(tokens: [String]) async throws(APIError)
     /// The player swiped this league's activity away: no new one for this draft (`dismiss_live_activity`).
-    func dismiss(leagueID: LeagueID, token: String) async throws(APIError)
+    /// `missing`: not seen, only found gone later; the server then ignores an activity iOS's 8 hours ended.
+    func dismiss(leagueID: LeagueID, token: String, missing: Bool) async throws(APIError)
 }
 
 public struct SupabaseLiveActivityRepository: LiveActivityRepository {
@@ -59,12 +60,16 @@ public struct SupabaseLiveActivityRepository: LiveActivityRepository {
         }
     }
 
-    public func dismiss(leagueID: LeagueID, token: String) async throws(APIError) {
+    public func dismiss(leagueID: LeagueID, token: String, missing: Bool) async throws(APIError) {
+        struct Params: Encodable {
+            let p_league_id: String
+            let p_token: String
+            let p_missing: Bool
+        }
         do {
-            try await client.rpc("dismiss_live_activity", params: [
-                "p_league_id": leagueID.rawValue,
-                "p_token": token,
-            ]).execute()
+            try await client.rpc("dismiss_live_activity", params: Params(
+                p_league_id: leagueID.rawValue, p_token: token, p_missing: missing
+            )).execute()
         } catch {
             throw APIError.wrap(error)
         }
@@ -92,7 +97,7 @@ public actor InMemoryLiveActivityRepository: LiveActivityRepository {
         for token in tokens { activityTokens[token] = nil }
     }
 
-    public func dismiss(leagueID: LeagueID, token: String) async throws(APIError) {
+    public func dismiss(leagueID: LeagueID, token: String, missing: Bool) async throws(APIError) {
         activityTokens[token] = nil
         if !dismissedLeagues.contains(leagueID) { dismissedLeagues.append(leagueID) }
     }
