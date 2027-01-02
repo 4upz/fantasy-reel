@@ -70,11 +70,11 @@ private struct MovieDetailScreen: View {
                 LoadStateView(model.state, loadingLabel: "Loading movie…", emptyTitle: "Movie not found", retry: reload) { details in
                     page(details, isPreview: false)
                 } placeholder: {
-                    // Opened without a poster to zoom from: no header to show
-                    // yet, so the title is a skeleton too.
+                    // Opened without a poster to zoom from: the header's art
+                    // and title are placeholders too, in their own places.
                     FRPage {
-                        SkeletonText(.pageTitle, width: 220).frGlimmer()
-                        SkeletonText(.meta, width: 140).frGlimmer()
+                        MovieHeroSkeleton(geometry: heroGeometry)
+                    } content: {
                         MovieSectionsSkeleton()
                     }
                     .scrollDisabled(true)
@@ -225,7 +225,8 @@ private struct MovieSectionsSkeleton: View {
             SkeletonText(.meta, width: 210)
         }
         SkeletonSectionHeader(width: 160)
-        SkeletonRowGroup(count: 1, leading: .icon(36), trailing: .none)
+        // The holder and the counterpick rows.
+        SkeletonRowGroup(count: 2, leading: .icon(36), trailing: .none)
     }
 }
 
