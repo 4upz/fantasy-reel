@@ -96,7 +96,7 @@ export default function ProjectionBreakdown({
         className={`${compact ? '' : 'rounded-xl border border-dashed border-gold/40 bg-surface-hover p-4'} ${className}`}
       >
         <div className="flex items-center gap-2">
-          <h3 id={headingId} className="type-row-title text-foreground">Projected Tomatometer</h3>
+          <h3 id={headingId} className="type-row-title text-foreground">Projected critic score</h3>
           <BetaBadge />
         </div>
         <p className="type-body-sm mt-2 text-foreground">Not enough history yet</p>
@@ -132,7 +132,7 @@ export default function ProjectionBreakdown({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <h3 id={headingId} className="type-row-title text-foreground">
-            {compact ? `Why ${state.kind === 'early' ? state.score : pointEstimate}%` : 'Projected Tomatometer'}
+            {compact ? `Why ${state.kind === 'early' ? state.score : pointEstimate}%` : 'Projected critic score'}
           </h3>
           <BetaBadge />
         </div>

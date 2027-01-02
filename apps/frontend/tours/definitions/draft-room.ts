@@ -27,7 +27,7 @@ export const draftRoomTour = defineTour<{
     {
       title: 'How movies score',
       body: (ctx) => [
-        'A movie scores its Rotten Tomatoes Tomatometer minus 60, counted from release day: 84% earns 24 points and 60% earns nothing. A flop costs you points, but never more than 20.',
+        'A movie scores its Rotten Tomatoes critic score minus 60, counted from release day: 84% earns 24 points and 60% earns nothing. A flop costs you points, but never more than 20.',
         ...(ctx.doublePoints ? ['Your league doubles points above 90%, so a 96% movie earns 42 points instead of 36.'] : []),
       ],
     },
