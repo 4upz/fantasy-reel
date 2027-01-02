@@ -295,6 +295,13 @@ final class TeamMarketFixture {
 
     func prepare() async {
         await directory.load()
+        // `FR_SCREENSHOT_LOADING=1`: leave the season unloaded, so the tab
+        // shows its loading skeleton (for PR screenshots of `Glimmer.swift`).
+        if ProcessInfo.processInfo.environment["FR_SCREENSHOT_LOADING"] != nil {
+            router.seasonStore = season
+            router.showSeason(directory.selectedSeasonID, defaultTab: directory.selection?.defaultTab ?? .home)
+            return
+        }
         await season.load()
         await environment.push.refreshAuthorization()
         router.seasonStore = season
