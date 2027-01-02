@@ -221,18 +221,23 @@ const PIECES = {
       + rect(30, 112, 180, 9, 3, p.slate) + rect(40, 121, 160, 6, 2, mix(p.slate, p.ink, 0.3))
       // Footlights along the stage lip, lit: the show is about to start.
       + bulbs(80, 124, 160, 124, 6, 1.7, p.goldLight)],
-    // Still blank: no picks yet, so no sun, rays or star, just the frame waiting for one.
-    ['poster', (p) => g(120, 80, 0, [
-      keylineRect(p, -23, -31, 46, 62, 6),
-      rect(-23, -31, 46, 62, 6, p.gold),
-      rect(-15, -23, 30, 46, 3, mix(p.gold, '#ffffff', 0.16)),
-      rect(-23, -31, 46, 62, 6, 'none', ` stroke="${p.ivory}" stroke-width="2.4"`),
-    ].join(''))],
+    // Not yet picked: the family's half-sun arch and no star (the star is the champion's).
+    ['poster', (p) => {
+      const w = 46, h = 62, body = roundedPoly(w, h, 6), sunY = h / 2 + 2;
+      return g(120, 80, 0, [
+        keylineRect(p, -w / 2, -h / 2, w, h, 6),
+        rect(-w / 2, -h / 2, w, h, 6, p.gold),
+        pathEl(d(clip(circlePoly(0, sunY, 17), body)), p.ivory),
+        pathEl(d(clip(circlePoly(0, sunY, 10), body)), p.gold),
+        rect(-w / 2, -h / 2, w, h, 6, 'none', ` stroke="${p.ivory}" stroke-width="2.4"`),
+      ].join(''));
+    }],
     ['curtains', (p) => {
       const fold = mix(p.burgundy, p.ink, 0.28);
       const drape = (m) => {
         const X = (x) => (m ? 240 - x : x);
-        const shape = `M${X(14)} 14H${X(84)}C${X(80)} 38 ${X(66)} 58 ${X(58)} 72C${X(64)} 88 ${X(70)} 106 ${X(74)} 124H${X(14)}Z`;
+        // The outer hem sweeps up into a rounded corner, so the piece has an outline, not a cropped block.
+        const shape = `M${X(16)} 14H${X(84)}C${X(80)} 38 ${X(66)} 58 ${X(58)} 72C${X(64)} 88 ${X(70)} 106 ${X(74)} 124H${X(34)}C${X(24)} 124 ${X(18)} 116 ${X(18)} 104Z`;
         const key = p.keyline ? ` stroke="${p.keyline}" stroke-width="2.4" stroke-linejoin="round"` : '';
         return [
           pathEl(shape, p.burgundy, key),
@@ -245,10 +250,10 @@ const PIECES = {
       const fringe = Array.from({ length: 10 }, (_, i) => circle(24 + i * 21.3, 29.5, 2.2, p.goldLight)).join('');
       return [
         drape(false), drape(true),
-        keylineRect(p, 12, 4, 216, 16, 3, 1.6),
+        keylineRect(p, 12, 4, 216, 16, 7, 1.6),
         scallops,
-        rect(12, 4, 216, 16, 3, p.burgundy),
-        rect(12, 4, 216, 16, 3, 'none', ` stroke="${p.ivory}" stroke-width="2"`),
+        rect(12, 4, 216, 16, 7, p.burgundy),
+        rect(12, 4, 216, 16, 7, 'none', ` stroke="${p.ivory}" stroke-width="2"`),
         fringe,
       ].join('');
     }],
