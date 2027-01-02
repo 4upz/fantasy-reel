@@ -80,7 +80,7 @@ struct MovieHero: View {
     @Environment(\.frPageMargin) private var pageMargin
 
     /// How far the title rises into the faded bottom of the art.
-    private static let titleOverlap: CGFloat = 72
+    static let titleOverlap: CGFloat = 72
 
     var body: some View {
         VStack(spacing: 0) {
@@ -100,6 +100,47 @@ struct MovieHero: View {
                 .frReadableColumn()
                 .padding(.top, -Self.titleOverlap)
                 .padding(.bottom, 20)
+        }
+    }
+}
+
+/// `MovieHero`'s shape while a movie opened without a poster loads: the art's
+/// place (its ground color, faded into the page) and the centered title
+/// block, so nothing moves when the details arrive.
+struct MovieHeroSkeleton: View {
+    let geometry: MovieHeroGeometry
+
+    @Environment(\.frPageMargin) private var pageMargin
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Color.clear
+                .frame(height: geometry.artHeight)
+                .overlay(alignment: .bottom) {
+                    if geometry.width > 0 {
+                        VStack(spacing: 0) {
+                            Spacer(minLength: 0)
+                            LinearGradient(colors: [Color.frBackground.opacity(0), Color.frBackground], startPoint: .top, endPoint: .bottom)
+                                .frame(height: min(220, geometry.artSize.height * 0.55))
+                        }
+                        .frame(width: geometry.artSize.width, height: geometry.artSize.height)
+                        .background(Color.frSurface)
+                        .offset(x: geometry.artOffset)
+                        .accessibilityHidden(true)
+                    }
+                }
+            // Inside the page's `LoadingPlaceholder` (from `LoadStateView`).
+            VStack(spacing: 6) {
+                SkeletonText(.largeTitle, width: 240)
+                SkeletonText(.label, width: 200)
+                SkeletonText(.label, width: 150)
+            }
+            .frame(maxWidth: .infinity)
+            .frGlimmer()
+            .padding(.horizontal, pageMargin)
+            .frReadableColumn()
+            .padding(.top, -MovieHero.titleOverlap)
+            .padding(.bottom, 20)
         }
     }
 }
@@ -133,12 +174,16 @@ private struct MovieBackdrop: View {
         .accessibilityHidden(true)
     }
 
-    /// Darkens the top for the status bar and the bar's buttons, and fades the
-    /// bottom into the page so the title sits on the page's own color.
+    /// Darkens the top of a backdrop photo for the status bar and the bar's
+    /// buttons, and fades the bottom into the page so the title sits on the
+    /// page's own color. The wash needs no darkening: it is the page's own
+    /// color, and on the light page a dark band there reads as a smudge.
     private var scrim: some View {
         VStack(spacing: 0) {
-            LinearGradient(colors: [.black.opacity(0.45), .black.opacity(0)], startPoint: .top, endPoint: .bottom)
-                .frame(height: min(140, size.height * 0.35))
+            if details.backdropURL != nil {
+                LinearGradient(colors: [.black.opacity(0.45), .black.opacity(0)], startPoint: .top, endPoint: .bottom)
+                    .frame(height: min(140, size.height * 0.35))
+            }
             Spacer(minLength: 0)
             LinearGradient(
                 stops: [
@@ -265,6 +310,7 @@ struct MovieScoreCard: View {
     let season: League?
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.frLayoutWidth) private var layoutWidth
 
     private var rtScore: Double? { holding?.combinedScore ?? movie?.combinedScore }
 
@@ -314,6 +360,9 @@ struct MovieScoreCard: View {
     }
 
     private var scored: some View {
+        // On a wide page (the open Duo) the note sits beside the ring under
+        // the points, so the card isn't a ring with an empty half beside it.
+        let noteBeside = layoutWidth == .regular && !dynamicTypeSize.isAccessibilitySize
         let layout = dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16))
             : AnyLayout(HStackLayout(alignment: .center, spacing: 24))
@@ -355,17 +404,27 @@ struct MovieScoreCard: View {
                                 .frFont(.panelTitle)
                                 .foregroundStyle(Color.frTextMuted)
                         }
+                        if noteBeside {
+                            noteText
+                                .padding(.top, 8)
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                FRHairline()
-                Text(note)
-                    .frFont(.bodySmall)
-                    .foregroundStyle(Color.frTextSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                if !noteBeside {
+                    FRHairline()
+                    noteText
+                }
             }
         }
         .accessibilityElement(children: .combine)
+    }
+
+    private var noteText: some View {
+        Text(note)
+            .frFont(.bodySmall)
+            .foregroundStyle(Color.frTextSecondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private func ring(showsCaption: Bool) -> some View {
