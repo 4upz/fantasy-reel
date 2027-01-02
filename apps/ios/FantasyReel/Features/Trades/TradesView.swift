@@ -100,6 +100,8 @@ struct TradesView: View {
             content: { _ in list(section, showsArt: showsArt) },
             empty: { EmptyView() },
             placeholder: {
+                // Pending lists open with a group header ("Needs your answer").
+                if section == .pending { SkeletonSectionHeader(width: 140) }
                 TradeOfferCardSkeleton()
                 TradeOfferCardSkeleton(index: 1)
             }
