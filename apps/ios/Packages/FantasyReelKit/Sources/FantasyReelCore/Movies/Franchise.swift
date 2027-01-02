@@ -159,7 +159,7 @@ public enum FranchiseText {
     /// average.
     public static func summary(_ history: FranchiseHistory, doublePointsOver90: Bool) -> String {
         let scored = history.scoredFilms.count
-        guard scored > 0 else { return "None of the prior films have a Tomatometer yet." }
+        guard scored > 0 else { return "None of the prior films have a critic score yet." }
         let films = scored == 1 ? "film" : "films"
         var sentence = "\(history.filmsAboveBreakEven) of \(scored) prior \(films) landed above the 60% break-even"
         if let points = history.pointsAtSeriesAverage(doublePointsOver90: doublePointsOver90) {

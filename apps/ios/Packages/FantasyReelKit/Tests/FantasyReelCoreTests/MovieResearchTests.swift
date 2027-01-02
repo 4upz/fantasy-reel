@@ -112,7 +112,7 @@ struct FranchiseTests {
         #expect(FranchiseText.summary(strong, doublePointsOver90: true)
             == "1 of 1 prior film landed above the 60% break-even; at the series average this pick would score +42 pts.")
         #expect(FranchiseText.summary(history(films: [nil]), doublePointsOver90: false)
-            == "None of the prior films have a Tomatometer yet.")
+            == "None of the prior films have a critic score yet.")
     }
 
     @Test func responseMapsNullToNoHistory() throws {

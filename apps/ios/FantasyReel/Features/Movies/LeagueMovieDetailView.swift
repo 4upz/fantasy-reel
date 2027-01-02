@@ -228,7 +228,7 @@ private struct ScoreCard: View {
                     Text(rtScore.map { FranchiseText.tomatometer($0) } ?? "--")
                         .frFont(.numberHero)
                         .foregroundStyle(preRelease ? Color.frTextSecondary : Color.frText)
-                        .accessibilityLabel(rtScore.map { "Tomatometer \(FranchiseText.tomatometer($0))" } ?? "No Tomatometer yet")
+                        .accessibilityLabel(rtScore.map { "Critic score \(FranchiseText.tomatometer($0))" } ?? "No critic score yet")
                     Spacer()
                     PointsTrail(points: points, preRelease: preRelease, caption: preRelease ? "at release" : "points", valueRole: .numberLarge, columnWidth: nil)
                 }
@@ -254,7 +254,7 @@ private struct ScoreCard: View {
             return "This season pays double for every point above 90%, included here. Scored movies can't be bid on or traded."
         }
         return season == nil
-            ? "Points are the Tomatometer minus 60, with smaller penalties further below 60%."
+            ? "Points are the critic score minus 60, with smaller penalties further below 60%."
             : "Scored movies can't be bid on or traded."
     }
 }
@@ -391,7 +391,7 @@ private struct FranchiseSection: View {
                             title: film.title,
                             meta: [MovieFacts.year(film.releaseDate), "Earlier film in the series"].compactMap { $0 }.joined(separator: " · "),
                             posterURL: film.posterURL,
-                            accessibilityLabel: "\(film.title), \(MovieFacts.year(film.releaseDate) ?? "earlier film"), Tomatometer \(FranchiseText.tomatometer(film.rtScore))"
+                            accessibilityLabel: "\(film.title), \(MovieFacts.year(film.releaseDate) ?? "earlier film"), critic score \(FranchiseText.tomatometer(film.rtScore))"
                         ) {
                             Text("RT \(FranchiseText.tomatometer(film.rtScore))")
                                 .frFont(.numberSmall)
@@ -428,9 +428,9 @@ private struct FranchiseChart: View {
                         .foregroundStyle(Color.frTextSecondary)
                 }
             ForEach(Array(films.enumerated()), id: \.element.id) { index, film in
-                LineMark(x: .value("Film", index + 1), y: .value("Tomatometer", film.rtScore ?? 0))
+                LineMark(x: .value("Film", index + 1), y: .value("Critic score", film.rtScore ?? 0))
                     .foregroundStyle(Color.frGold)
-                PointMark(x: .value("Film", index + 1), y: .value("Tomatometer", film.rtScore ?? 0))
+                PointMark(x: .value("Film", index + 1), y: .value("Critic score", film.rtScore ?? 0))
                     .foregroundStyle((film.rtScore ?? 0) >= FranchiseText.breakEven ? Color.frGold : Color.frCrimson)
             }
         }
