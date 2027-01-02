@@ -55,7 +55,7 @@ keyed to device + league, replacing the old one.
 reads the league's draft as it is, computes what each player's activity should
 show, and pushes only what differs from the last push to that activity. Draft
 mutations start a sync right after they commit (`EdgeRuntime.waitUntil`, like
-`startAutoDraft`), and the every-minute `send-push-notifications` cron syncs
+`startAutoDraft`), and the every-minute `sync-draft-live-activities` cron syncs
 every drafting league as the backstop, so a missed or repeated run costs
 nothing.
 - Ordinary picks go at `apns-priority: 5` (outside Apple's budget, no sound).
@@ -102,14 +102,18 @@ applies; the app reports `areActivitiesEnabled` with its token.
   from an App Group cache the app fills (`group.com.fantasyreel.ios`); pushed
   while the app is closed, the card shows the count without posters. Team marks
   are monograms, not avatars.
-- **Server.** Migration: `live_activity_tokens` (push-to-start per device;
-  update token per device + league, with `started_at`), `live_activity_outbox`,
-  the `push_preferences` column, the flag row, and purge windows in
-  `purge_expired_data()` (like device tokens). Registration RPCs
-  `register_live_activity_token` / `unregister_live_activity_token`. APNs sending
-  reuses the provider JWT in `_shared/push-notifications.ts` with
-  `apns-push-type: liveactivity` and topic `com.fantasyreel.ios.push-type.liveactivity`.
-  A dead token is deleted.
+- **Server.** Migration: `live_activity_start_tokens` (push-to-start per
+  phone), `live_activity_tokens` (update token per phone and league, with
+  `started_at` and the last state pushed), `live_activity_starts` (one start per
+  player and moment), the `push_preferences` column, the flag row, and
+  retention in `purge_expired_data()`. Registration RPCs
+  `register_live_activity_start_token` / `register_live_activity_token` /
+  `unregister_live_activity_tokens`. APNs sending shares `postToApns` with the
+  alert pushes (`_shared/push-notifications.ts`), with
+  `apns-push-type: liveactivity` and topic
+  `com.fantasyreel.ios.push-type.liveactivity`. A dead token is deleted. The
+  first turn's timer starts at the league row's last change, as auto-draft's
+  5-second pause does.
 - **Privacy policy.** The "iPhone notifications" paragraph gets a sentence that
   Live Activity tokens are stored and used the same way (wording in the PR for
   Arik to approve). Live Activities show league, team and movie names on the Lock
@@ -122,7 +126,7 @@ applies; the app reports `areActivitiesEnabled` with its token.
 ## Pull requests (one stack)
 
 1. This plan and mockups (docs only).
-2. Backend: migration, RPCs, outbox, sending, flag. Nothing visible while the
+2. Backend: migration, RPCs, sync, sending, flag, backstop cron. Nothing visible while the
    flag is off.
 3. iOS: widget extension, app-side start and token registration, Account switch,
    screenshots.
