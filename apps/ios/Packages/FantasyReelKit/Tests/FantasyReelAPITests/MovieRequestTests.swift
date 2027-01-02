@@ -40,6 +40,21 @@ struct MovieRequestTests {
         #expect(again.id == WishlistItemID("w1"))
     }
 
+    @Test func projectionsAskToComputeOnlyForAViewedMovie() throws {
+        let cached = try json(ProjectionsBody(leagueID: "l1", tmdbIDs: [1, 2]))
+        #expect(Set(cached.keys) == ["league_id", "tmdb_ids"])
+        let viewed = try json(ProjectionsBody(leagueID: "l1", tmdbIDs: [7], compute: true))
+        #expect(viewed["compute"] == .bool(true))
+        #expect(viewed["league_id"]?.stringValue == "l1")
+    }
+
+    @Test func fakeProjectsAViewedMovieTheCacheLacked() async throws {
+        let made = MovieProjectionsResponse.enabled(modelVersion: 1, projections: [:])
+        let repository = InMemoryMovieRepository(projections: .enabled(modelVersion: 1, projections: [:]), viewedProjections: made)
+        _ = try await repository.projectViewed(league: "l1", tmdbID: 7)
+        #expect(await repository.viewedProjectionRequests == [7])
+    }
+
     @Test func projectionsOffMeansNothingForEveryBatch() async throws {
         let repository = InMemoryMovieRepository(projections: .disabled)
         let response = try await repository.projections(league: "l1", tmdbIDs: [1, 2])

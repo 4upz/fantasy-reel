@@ -40,6 +40,7 @@ private struct MovieDetailScreen: View {
     @Environment(LeagueDirectoryStore.self) private var directory
     @Environment(LeagueResearchStore.self) private var research
     @Environment(WishlistStore.self) private var wishlist
+    @Environment(\.projectionStore) private var projections
 
     /// The menu sheet has no league in its environment; fall back to the
     /// season the app is showing.
@@ -114,6 +115,11 @@ private struct MovieDetailScreen: View {
                     .opacity(showsBarTitle ? 1 : 0)
                     .accessibilityHidden(!showsBarTitle)
             }
+        }
+        // A projection made on the spot for this screen shows in the
+        // season's lists too.
+        .onChange(of: model.projection) { _, projection in
+            if let projection, let season = selection?.season.id { projections?.adopt(projection, league: season) }
         }
         .task(id: selection?.season.id) { await refresh(force: false) }
     }

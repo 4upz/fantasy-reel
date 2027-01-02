@@ -490,7 +490,9 @@ private struct BidAmountForm: View {
             MovieRow(title: subject.title, meta: movieMeta, posterURL: subject.posterURL, accessory: projection?.view)
         }
         .task(id: subject) {
-            if case .pickup(let movie) = subject { projections?.request([movie.tmdbID]) }
+            // The player opened this movie to bid: project it now if the
+            // server has none cached.
+            if case .pickup(let movie) = subject { projections?.requestViewed(movie.tmdbID) }
         }
     }
 

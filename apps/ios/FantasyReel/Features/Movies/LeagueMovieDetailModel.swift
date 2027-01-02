@@ -31,6 +31,9 @@ final class LeagueMovieDetailModel {
     private let freshness: TimeInterval = 60
     /// Bumped by each load; only the newest one writes what it read.
     private var generation = 0
+    /// Seasons this screen already asked to project the movie on the spot:
+    /// the server rate limits that per user, so once per season is enough.
+    private var projectedOnView: Set<LeagueID> = []
     private let movies: any MovieRepository
     private let leagueMovies: any LeagueMovieRepository
 
@@ -120,9 +123,33 @@ final class LeagueMovieDetailModel {
         // A projection is a Beta extra: when it can't be read, the card is
         // simply absent, as it is when the feature is off.
         switch projectionResult {
-        case .success(let response): projection = response.projection(for: tmdbID)
+        case .success(let response):
+            projection = response.projection(for: tmdbID)
+            // The league has projections on but none is cached for this
+            // movie: have one made now, as the web does when a movie opens.
+            if case .enabled = response, projection == nil, let league { projectOnView(league: league.id) }
         case .failure: if league == nil { projection = nil }
         }
+    }
+
+    /// Projects the movie on the spot (TMDb only, up to 25 s) without holding
+    /// the load, so pull to refresh doesn't wait on it. A failure, a rate
+    /// limit or a movie that can't be projected leaves the card absent.
+    private func projectOnView(league: LeagueID) {
+        guard projectedOnView.insert(league).inserted else { return }
+        let movies = movies
+        let tmdbID = tmdbID
+        Task { [weak self] in
+            guard let response = try? await movies.projectViewed(league: league, tmdbID: tmdbID),
+                  let projection = response.projection(for: tmdbID) else { return }
+            self?.showViewedProjection(projection, league: league)
+        }
+    }
+
+    private func showViewedProjection(_ projection: MovieProjection, league: LeagueID) {
+        // Only while the screen still shows that season.
+        guard loaded?.league == league, self.projection == nil else { return }
+        self.projection = projection
     }
 
     private static func attempt<T: Sendable>(
