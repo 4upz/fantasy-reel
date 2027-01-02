@@ -24,7 +24,7 @@ interface Props {
   leagueUpcoming: LeagueUpcomingRelease[]
   todayIso: string
   isOwner: boolean
-  nextSeasonId?: string
+  nextSeason?: { id: string; seasonYear: number }
   /** Every team at rank 1 on a completed season; empty while it is running. */
   champions: Champion[]
   championPoints: number | null
@@ -44,7 +44,7 @@ export default function DashboardClient({
   leagueUpcoming,
   todayIso,
   isOwner,
-  nextSeasonId,
+  nextSeason,
   champions,
   championPoints,
   participantNames,
@@ -115,7 +115,7 @@ export default function DashboardClient({
       />
       <FeatureTour
         id="season-results"
-        ctx={{ leagueStatus: league.status, isOwner, hasNextSeason: Boolean(nextSeasonId) }}
+        ctx={{ leagueStatus: league.status, isOwner, hasNextSeason: Boolean(nextSeason) }}
       />
       {/* The season's headline, when it has one. Only ever one of the two:
           a league is either finished or freshly rolled over, never both. */}
@@ -130,7 +130,7 @@ export default function DashboardClient({
                 <StartNextSeasonButton
                   leagueId={league.id}
                   seasonYear={league.season_year}
-                  nextSeasonId={nextSeasonId}
+                  nextSeason={nextSeason}
                   participantNames={participantNames}
                 />
               ) : undefined

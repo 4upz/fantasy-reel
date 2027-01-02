@@ -4,6 +4,7 @@ import { getCachedLeague, getCachedUser } from '@/utils/supabase/cached'
 import { redirect, notFound } from 'next/navigation'
 import SettingsClient from './SettingsClient'
 import { fetchSeriesSeasons } from '@/utils/seasonQueries'
+import { seasonAfter } from '@/utils/seasons'
 import type { League, ParticipantWithProfile } from '@/types'
 
 export const metadata: Metadata = { title: 'League settings' }
@@ -50,7 +51,7 @@ export default async function LeagueSettingsPage({ params }: PageProps) {
           league={league as League}
           participants={(participants || []) as ParticipantWithProfile[]}
           currentUserId={user.id}
-          nextSeasonId={seasons.find((season) => season.season_year === league.season_year + 1)?.id}
+          nextSeason={seasonAfter(seasons, league.season_year)}
         />
       </div>
     </div>

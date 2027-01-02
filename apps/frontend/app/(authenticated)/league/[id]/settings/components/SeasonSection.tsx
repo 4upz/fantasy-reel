@@ -19,7 +19,7 @@ import type { CompleteLeagueResponse } from './EndSeasonModal'
 
 interface Props {
   league: League
-  nextSeasonId?: string
+  nextSeason?: { id: string; seasonYear: number }
   /** Display names of everyone still in the league, for the rollover confirm. */
   participantNames: string[]
   onUpdate: (league: League) => void
@@ -56,7 +56,7 @@ function seasonYearOptions(): [number, number] {
  */
 export default function SeasonSection({
   league,
-  nextSeasonId,
+  nextSeason,
   participantNames,
   onUpdate,
 }: Props): React.ReactElement {
@@ -246,6 +246,7 @@ export default function SeasonSection({
                 {!isCompleted && (league.trade_deadline
                   ? ` Trades close ${formatSeasonDate(league.trade_deadline)}.`
                   : ' Trades run until then unless you set a deadline.')}
+                {isSetup && ' If the draft hasn\'t started when the season ends, the league moves to the next one.'}
               </p>
               {/* Clearing the date otherwise just greys out Save without a word. */}
               {!seasonEnd && !isCompleted && (
@@ -292,7 +293,7 @@ export default function SeasonSection({
                 <>
                   <div>
                     <p className="text-sm font-medium text-foreground">
-                      {nextSeasonId ? 'Open' : 'Start'} the {league.season_year + 1} season
+                      {nextSeason ? 'Open' : 'Start'} the {nextSeason?.seasonYear ?? league.season_year + 1} season
                     </p>
                     <p className="mt-0.5 text-xs text-foreground-secondary">
                       Carries everyone over with their team names. Rosters start empty.
@@ -301,7 +302,7 @@ export default function SeasonSection({
                   <StartNextSeasonButton
                     leagueId={league.id}
                     seasonYear={league.season_year}
-                    nextSeasonId={nextSeasonId}
+                    nextSeason={nextSeason}
                     participantNames={participantNames}
                     variant="secondary"
                   />
