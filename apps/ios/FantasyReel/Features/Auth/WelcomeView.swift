@@ -20,7 +20,7 @@ struct WelcomeView: View {
                         .accessibilityLabel("Fantasy Reel")
                         .padding(.top, 40)
 
-                    Text("Draft upcoming movies. Beat your friends on the Tomatometer.")
+                    Text("Draft upcoming movies. Beat your friends on critic scores.")
                         .frFont(.pageTitle)
                         .multilineTextAlignment(.center)
                         .foregroundStyle(Color.frText)
@@ -38,7 +38,7 @@ struct WelcomeView: View {
 
                     FRRowGroup {
                         StepRow(number: 1, title: "Draft movies before release", detail: "Snake draft this year's releases")
-                        StepRow(number: 2, title: "Score on the Tomatometer", detail: "Above 60% earns points, below loses")
+                        StepRow(number: 2, title: "Turn critic scores into points", detail: "Above 60% earns points, below loses")
                         StepRow(number: 3, title: "Bid and trade all season", detail: "Spend your budget, swap with rivals")
                     }
                     .padding(.top, 12)

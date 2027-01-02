@@ -2,7 +2,8 @@ import SwiftUI
 
 /// About Fantasy Reel, from Account: what the app is, its history once it is
 /// written, the version, and Acknowledgements with TMDB's logo and notice
-/// (TMDB's API terms ask for them in an About or Credits section).
+/// (TMDB's API terms ask for them in an About or Credits section) and the
+/// Rotten Tomatoes trademark notice.
 struct AboutView: View {
     /// The story of Fantasy Reel. The section shows only once this has text,
     /// so leave it `nil` until the copy is ready (no placeholder for users).
@@ -13,7 +14,7 @@ struct AboutView: View {
         FRPage(spacing: 28) {
             header
             VStack(alignment: .leading, spacing: 12) {
-                Paragraph("Fantasy Reel is a fantasy league for movies. Each season you and your friends draft upcoming releases, then earn points from their Rotten Tomatoes Tomatometer scores once they open.")
+                Paragraph("Fantasy Reel is a fantasy league for movies. Each season you and your friends draft upcoming releases, then earn points from their Rotten Tomatoes critic scores once they open.")
                 Paragraph("Between releases, bid on movies nobody drafted, trade with other teams, and counterpick an opponent's movie you expect to flop. The team with the highest-scoring roster when the season ends wins.")
             }
             if let history = Self.history {
@@ -26,6 +27,12 @@ struct AboutView: View {
             section("Acknowledgements") {
                 FRCard {
                     TMDbCredit()
+                }
+                FRCard {
+                    Text("Fantasy Reel is not affiliated with or endorsed by Rotten Tomatoes or Fandango. Rotten Tomatoes and Tomatometer are trademarks of their respective owners.")
+                        .frFont(.meta)
+                        .foregroundStyle(Color.frTextSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
