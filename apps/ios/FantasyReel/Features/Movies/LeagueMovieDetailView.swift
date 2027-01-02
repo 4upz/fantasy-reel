@@ -130,10 +130,12 @@ private struct MovieDetailScreen: View {
         }
         .refreshable { await refresh() }
         .toolbar {
-            if !isPreview {
-                ToolbarItem(placement: .topBarTrailing) {
-                    WishlistToggleButton(candidate: WishlistCandidate(details), style: .toolbar)
-                }
+            // Present while loading too (disabled): on the open Duo the bar
+            // only takes its height once it has a trailing item, and the
+            // header would drop by that much when the details arrive.
+            ToolbarItem(placement: .topBarTrailing) {
+                WishlistToggleButton(candidate: WishlistCandidate(details), style: .toolbar)
+                    .disabled(isPreview)
             }
         }
     }
