@@ -50,12 +50,14 @@ down its 5-second pause.
 Every activity sends its own update token to the server (`pushTokenUpdates`),
 keyed to device + league, replacing the old one.
 
-**Updating.** Draft mutations already enqueue `draft_notification_outbox` rows in
-their transaction. Each event (pick, counterpick, phase change, activation) also
-enqueues a `live_activity_outbox` row. Delivery starts right after the commit
-(`EdgeRuntime.waitUntil`, like `startAutoDraft`), with the every-minute
-`send-push-notifications` cron as the backstop. Each token gets content computed
-for *its* person (picks until you, your state).
+**Updating.** State-based rather than a queue of events:
+`syncDraftLiveActivities` (`supabase/functions/_shared/draft-live-activity.ts`)
+reads the league's draft as it is, computes what each player's activity should
+show, and pushes only what differs from the last push to that activity. Draft
+mutations start a sync right after they commit (`EdgeRuntime.waitUntil`, like
+`startAutoDraft`), and the every-minute `send-push-notifications` cron syncs
+every drafting league as the backstop, so a missed or repeated run costs
+nothing.
 - Ordinary picks go at `apns-priority: 5` (outside Apple's budget, no sound).
 - "Up next" and "on the clock" go at priority 10, so they land at once. That is
   about two high-priority pushes per person per round, far under the budget; we
