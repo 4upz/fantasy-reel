@@ -19,6 +19,8 @@ interface MovieDetailBodyProps {
    * controls below the fold on a phone.
    */
   actions?: React.ReactNode
+  /** A small control over the poster's corner, such as the wishlist heart. */
+  posterAction?: React.ReactNode
   /**
    * Collapse the cast behind a disclosure, closed by default. On in the league
    * view, where the panel is a step in a task and the cast is context rather
@@ -54,6 +56,7 @@ export default function MovieDetailBody({
   details,
   loading,
   actions,
+  posterAction,
   collapsibleCast = false,
   titleId,
   insights,
@@ -91,6 +94,7 @@ export default function MovieDetailBody({
                   priority
                 />
               </div>
+              {posterAction}
             </div>
           </div>
 
