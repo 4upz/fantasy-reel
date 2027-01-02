@@ -32,6 +32,8 @@ final class LiveActivityCenter {
     private var registered: Set<String> = []
     /// The start token and notification token last registered together.
     private var registeredStart: (token: String, device: String?)?
+    /// The start token taken back while Live Activities are off, once per launch.
+    private var withdrawnStart: String?
     private var observers: [Task<Void, Never>] = []
     private var watched: Set<String> = []
 
@@ -54,6 +56,7 @@ final class LiveActivityCenter {
         if changed {
             registered.removeAll()
             registeredStart = nil
+            withdrawnStart = nil
         }
         guard userID != nil else { return }
         startObserving()
@@ -67,6 +70,7 @@ final class LiveActivityCenter {
         userID = nil
         registered.removeAll()
         registeredStart = nil
+        withdrawnStart = nil
         activityTokens.removeAll()
         for activity in Activity<DraftActivityAttributes>.activities {
             await activity.end(nil, dismissalPolicy: .immediate)
@@ -142,12 +146,6 @@ final class LiveActivityCenter {
     /// the server must not think a start reaches this phone.
     private func activitiesEnablementDidChange(_ enabled: Bool) async {
         activitiesEnabled = enabled
-        if !enabled, userID != nil, let registeredStart {
-            self.registeredStart = nil
-            // If this fails, the "your turn" push is still skipped on this
-            // phone until the next launch tries again.
-            try? await repository.unregister(tokens: [registeredStart.token])
-        }
         await registerPending()
     }
 
@@ -159,10 +157,14 @@ final class LiveActivityCenter {
     private func registerPending() async {
         guard userID != nil else { return }
         let repository = repository, environment = environment, bundleID = bundleID
-        if !activitiesEnabled, let registeredStart {
-            // Turned off while the app wasn't running.
-            self.registeredStart = nil
-            try? await repository.unregister(tokens: [registeredStart.token])
+        // Off, including turned off while the app wasn't running: the server
+        // may still hold this phone's start token from an earlier launch.
+        if !activitiesEnabled, let token = registeredStart?.token ?? startToken, withdrawnStart != token {
+            withdrawnStart = token
+            registeredStart = nil
+            // If this fails, the "your turn" push is still skipped on this
+            // phone until the next launch tries again.
+            try? await repository.unregister(tokens: [token])
         }
         let device = deviceToken()
         if activitiesEnabled, let startToken,
@@ -170,6 +172,7 @@ final class LiveActivityCenter {
             do {
                 try await repository.registerStartToken(startToken, deviceToken: device, environment: environment, bundleID: bundleID)
                 registeredStart = (startToken, device)
+                withdrawnStart = nil
             } catch {
                 // Tried again at the next launch or sign-in.
             }
