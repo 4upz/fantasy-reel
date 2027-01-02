@@ -339,6 +339,10 @@ struct SkeletonSectionHeader: View {
         SkeletonText(.sectionTitle, width: width)
             .frame(maxWidth: .infinity, alignment: .leading)
             .frGlimmer()
+            // `SectionHeader`'s own insets.
+            .padding(.horizontal, 4)
+            .padding(.top, 12)
+            .padding(.bottom, -4)
     }
 }
 
