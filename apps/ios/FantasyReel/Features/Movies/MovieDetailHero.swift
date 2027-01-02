@@ -180,10 +180,15 @@ private struct PosterWash: View {
                 .scaleEffect(CGSize(width: size.width / 4, height: size.height / 6))
                 // On the light page a strong wash reads as a muddy band.
                 .opacity(colorScheme == .dark ? 0.55 : 0.3)
-                PosterImage(posterURL: details.posterURL, title: details.title, size: posterSize, cornerRadius: 14)
-                    .shadow(color: .black.opacity(0.45), radius: 18, y: 10)
-                    // Sit a little above center: the fade covers the bottom.
-                    .offset(y: -size.height * 0.06)
+                // Until the large rendition loads, the row's thumbnail that
+                // zoomed open stands in for it, not a lettered placeholder.
+                PosterImage(
+                    posterURL: details.posterURL, title: details.title, size: posterSize,
+                    cornerRadius: 14, standIn: FRMetrics.posterThumb
+                )
+                .shadow(color: .black.opacity(0.45), radius: 18, y: 10)
+                // Sit a little above center: the fade covers the bottom.
+                .offset(y: -size.height * 0.06)
             } else {
                 // No poster to stand on the wash: the sunburst alone, in its
                 // own flat colors, not a placeholder poster over a faded one.
@@ -315,7 +320,18 @@ struct MovieScoreCard: View {
         return FRCard {
             VStack(alignment: .leading, spacing: 14) {
                 layout {
-                    ScoreRing(id: "movie-score-\(tmdbID.rawValue)", score: rtScore, points: points, preRelease: preRelease)
+                    if dynamicTypeSize.isAccessibilitySize {
+                        VStack(alignment: .leading, spacing: 8) {
+                            // The ring's own label already says it.
+                            Text("Critic score")
+                                .frFont(.label)
+                                .foregroundStyle(Color.frTextSecondary)
+                                .accessibilityHidden(true)
+                            ring(showsCaption: false)
+                        }
+                    } else {
+                        ring(showsCaption: true)
+                    }
                     // Beside the ring, not pushed to the far edge: the two
                     // numbers read as one score.
                     VStack(alignment: .leading, spacing: 4) {
@@ -352,6 +368,13 @@ struct MovieScoreCard: View {
         .accessibilityElement(children: .combine)
     }
 
+    private func ring(showsCaption: Bool) -> some View {
+        ScoreRing(
+            id: "movie-score-\(tmdbID.rawValue)", score: rtScore, points: points,
+            preRelease: preRelease, showsCaption: showsCaption
+        )
+    }
+
     private var note: String {
         if preRelease {
             let date = releaseDate.map { $0.formatted(.full) } ?? "release day"
@@ -379,6 +402,9 @@ private struct ScoreRing: View {
     let score: Double?
     let points: Double?
     let preRelease: Bool
+    /// "Critic score" under the number. At accessibility sizes it no longer
+    /// fits inside the ring, so the card labels the ring above it instead.
+    var showsCaption = true
 
     @ScaledMetric(relativeTo: .largeTitle) private var diameter: CGFloat = 112
     /// The "60" label's distance outside the ring, growing with its text.
@@ -425,11 +451,13 @@ private struct ScoreRing: View {
                         .foregroundStyle(preRelease ? Color.frTextSecondary : Color.frText)
                         .minimumScaleFactor(0.6)
                         .lineLimit(1)
-                    Text("Critic score")
-                        .frFont(.caption)
-                        .foregroundStyle(Color.frTextSecondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
+                    if showsCaption {
+                        Text("Critic score")
+                            .frFont(.caption)
+                            .foregroundStyle(Color.frTextSecondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    }
                 }
                 // Inside the ring's inscribed square: text below the center
                 // has a shorter chord than the ring's full width.
