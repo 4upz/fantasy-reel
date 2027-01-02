@@ -13,7 +13,7 @@
  * the same week resending the same digest is an acceptable duplicate, not a
  * correctness bug, and the plan does not require guarding it.
  */
-import { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { SupabaseClient } from 'npm:@supabase/supabase-js@2.90.1'
 import { sendDiscordNotification, DISCORD_COLORS, DISCORD_MAX_EMBED_FIELDS, buildLeagueUrl, buildEmbedAuthor, getLeagueName } from '../_shared/discord.ts'
 import { fetchRosterHoldings, groupHoldingsByLeague } from '../_shared/roster-holdings.ts'
 

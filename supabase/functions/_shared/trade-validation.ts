@@ -1,4 +1,4 @@
-import { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { SupabaseClient } from 'npm:@supabase/supabase-js@2.90.1'
 import { isValidUUID, errorResponse, createServiceClient } from './utils.ts'
 import { sendTradeEmail, formatTradeItemsForEmail, TradeEmailData, TradeEmailType } from './email.ts'
 import { logNotificationDelivery, statusFromEmailResult } from './notification-log.ts'

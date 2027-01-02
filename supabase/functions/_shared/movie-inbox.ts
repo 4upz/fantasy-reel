@@ -15,7 +15,7 @@
  * repeats these. Failures are logged and never thrown: a notification must
  * not break scoring or the release-day job.
  */
-import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.90.1'
 import { leagueFantasyPoints } from './fantasy-points.ts'
 import { createLogger, serializeError } from './logger.ts'
 

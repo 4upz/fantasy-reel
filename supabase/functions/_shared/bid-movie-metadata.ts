@@ -1,4 +1,4 @@
-import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.90.1'
 import { getMovieDetails, hasValidMovieMetadata, movieDetailsCacheKey, type MovieDetailsResponse } from './movie-details.ts'
 import { TMDbApiError } from './tmdb.ts'
 import { serializeError, type Logger } from './logger.ts'

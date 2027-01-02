@@ -8,7 +8,7 @@
  * (migration 20261004130700) so they are enforced in one transaction and
  * covered by supabase/tests/data_retention.sql.
  */
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { createClient } from 'npm:@supabase/supabase-js@2.90.1'
 import {
   jsonResponse,
   errorResponse,

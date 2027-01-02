@@ -5,7 +5,7 @@
  * (see that file for the full description and unit tests in
  * ../_shared/bid-cutoff-announcement.test.ts).
  */
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { createClient } from 'npm:@supabase/supabase-js@2.90.1'
 import {
   jsonResponse,
   errorResponse,

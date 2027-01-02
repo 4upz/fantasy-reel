@@ -15,7 +15,7 @@
  *   - Test users created (the script will create them if needed)
  */
 
-import { createClient, SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { createClient, SupabaseClient } from 'npm:@supabase/supabase-js@2.90.1'
 
 // Configuration
 const CONFIG = {

@@ -8,7 +8,7 @@
  * quota belongs to ingestion, so until then the projection rests on whatever
  * track records the corpus already holds (`partial`).
  */
-import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.90.1'
 import { PROJECTED_PRIORITY, insertStubs, promote, storeMetadata } from './film-corpus-store.ts'
 import { createLogger, serializeError } from './logger.ts'
 import { asCorpusClient, FILM_COLUMNS, type HistoryCache, loadCorpusFor, loadScoredFilms, newHistoryCache, normalizeFilm } from './projection-corpus.ts'

@@ -13,7 +13,7 @@
  * same-day cron rerun (or a manual retry) never double-announces. A movie
  * only has one release day, so the log entry never needs to expire.
  */
-import { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { SupabaseClient } from 'npm:@supabase/supabase-js@2.90.1'
 import { sendDiscordNotification, DISCORD_COLORS, DISCORD_MAX_EMBED_FIELDS, buildLeagueUrl, buildEmbedAuthor, getLeagueName } from '../_shared/discord.ts'
 import { fetchRosterHoldings, groupHoldingsByLeague } from '../_shared/roster-holdings.ts'
 import { createLogger, serializeError } from '../_shared/logger.ts'

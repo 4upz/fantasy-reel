@@ -26,7 +26,7 @@
  * predecessors are complete within a couple of days while the multi-year
  * sweep trickles in behind them.
  */
-import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.90.1'
 import { isLeadCredit } from '../_shared/projection-types.ts'
 import { createLogger, serializeError, type SerializedError } from '../_shared/logger.ts'
 import {

@@ -8,7 +8,7 @@
  * Never throws: a logging failure must never affect the calling operation.
  */
 
-import { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { SupabaseClient } from 'npm:@supabase/supabase-js@2.90.1'
 import { createLogger, serializeError } from './logger.ts'
 import type { SendEmailResult } from './email.ts'
 

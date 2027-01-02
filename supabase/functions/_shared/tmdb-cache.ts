@@ -25,7 +25,7 @@
  * sync-release-dates.
  */
 
-import { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { SupabaseClient } from 'npm:@supabase/supabase-js@2.90.1'
 import { createLogger, serializeError, type Logger } from './logger.ts'
 import { purgeByAge } from './job-runs.ts'
 import { createServiceClient } from './utils.ts'

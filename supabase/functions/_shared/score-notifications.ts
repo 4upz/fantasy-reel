@@ -29,7 +29,7 @@
  * failures with console.error.
  */
 
-import { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { SupabaseClient } from 'npm:@supabase/supabase-js@2.90.1'
 import { leagueFantasyPoints } from './fantasy-points.ts'
 import { COMPLETED_STATUS } from './league-status.ts'
 import { createLogger, serializeError } from './logger.ts'

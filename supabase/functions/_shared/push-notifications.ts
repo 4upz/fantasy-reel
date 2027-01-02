@@ -11,7 +11,7 @@
  * APNS_KEY_ID and APNS_TEAM_ID. Without them the job does nothing, and queued
  * pushes are expired by the purge rather than sent late.
  */
-import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.90.1'
 import { fetchWithTimeout } from './http.ts'
 import { createLogger, serializeError } from './logger.ts'
 import { mapConcurrent } from './concurrency.ts'
