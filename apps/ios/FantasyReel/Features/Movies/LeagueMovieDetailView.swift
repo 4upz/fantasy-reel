@@ -54,8 +54,10 @@ private struct MovieDetailScreen: View {
     /// so the page lands on them rather than on a spinner.
     private var shown: (details: MovieDetails, isPreview: Bool)? {
         if let details = model.state.value { return (details, false) }
-        guard model.state.isLoading, let zoomPreview else { return nil }
-        return (MovieDetails(tmdbID: model.tmdbID, title: zoomPreview.title, posterURL: zoomPreview.posterURL), true)
+        guard model.state.isLoading else { return nil }
+        // No row to zoom from: an empty title, which the header draws as a
+        // skeleton, so the loading page is the loaded page's own layout.
+        return (MovieDetails(tmdbID: model.tmdbID, title: zoomPreview?.title ?? "", posterURL: zoomPreview?.posterURL), true)
     }
 
     var body: some View {
@@ -70,14 +72,8 @@ private struct MovieDetailScreen: View {
                 LoadStateView(model.state, loadingLabel: "Loading movie…", emptyTitle: "Movie not found", retry: reload) { details in
                     page(details, isPreview: false)
                 } placeholder: {
-                    // Opened without a poster to zoom from: the header's art
-                    // and title are placeholders too, in their own places.
-                    FRPage {
-                        MovieHeroSkeleton(geometry: heroGeometry)
-                    } content: {
-                        MovieSectionsSkeleton()
-                    }
-                    .scrollDisabled(true)
+                    // Never shown: a loading page is `shown`'s preview.
+                    EmptyView()
                 }
             }
         }
@@ -210,20 +206,30 @@ private struct MovieDetailScreen: View {
 /// after `FRGlimmer.showDelay`, so a fast load shows nothing.)
 private struct MovieSectionsSkeleton: View {
     @ScaledMetric(relativeTo: .largeTitle) private var ringDiameter: CGFloat = 112
+    @Environment(\.frLayoutWidth) private var layoutWidth
 
     var body: some View {
+        // `MovieScoreCard.scored`'s shape: on a wide page the note sits
+        // beside the ring, otherwise under a hairline.
+        let noteBeside = layoutWidth == .regular
         SkeletonCard(spacing: 14) {
             HStack(alignment: .center, spacing: 24) {
                 SkeletonBlock(width: ringDiameter, height: ringDiameter, cornerRadius: ringDiameter / 2)
+                    // The ring's room for its "60" label.
+                    .padding(.bottom, 14)
                 VStack(alignment: .leading, spacing: 4) {
                     SkeletonText(.label, width: 120)
                     SkeletonText(.numberHero, width: 88)
+                    if noteBeside {
+                        SkeletonText(.bodySmall, width: 240).padding(.top, 8)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            // Where the card's hairline goes.
-            Color.clear.frame(height: 1)
-            SkeletonText(.meta, width: 210)
+            if !noteBeside {
+                FRHairline().opacity(0)
+                SkeletonText(.bodySmall, width: 250)
+            }
         }
         SkeletonSectionHeader(width: 160)
         // The holder and the counterpick rows.

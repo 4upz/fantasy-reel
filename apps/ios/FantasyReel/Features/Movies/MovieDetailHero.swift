@@ -80,7 +80,7 @@ struct MovieHero: View {
     @Environment(\.frPageMargin) private var pageMargin
 
     /// How far the title rises into the faded bottom of the art.
-    static let titleOverlap: CGFloat = 72
+    private static let titleOverlap: CGFloat = 72
 
     var body: some View {
         VStack(spacing: 0) {
@@ -90,7 +90,12 @@ struct MovieHero: View {
                     // Only once the page is measured, so the first pass
                     // doesn't start (and cancel) a load at a guessed size.
                     if geometry.width > 0 {
-                        MovieBackdrop(details: details, size: geometry.artSize, pull: pull)
+                        MovieBackdrop(
+                            details: details, size: geometry.artSize, pull: pull,
+                            // The art runs under side bars; what stands on it
+                            // centers on the page's content, under the title.
+                            contentShift: -geometry.artOffset
+                        )
                             .offset(x: geometry.artOffset)
                     }
                 }
@@ -104,47 +109,6 @@ struct MovieHero: View {
     }
 }
 
-/// `MovieHero`'s shape while a movie opened without a poster loads: the art's
-/// place (its ground color, faded into the page) and the centered title
-/// block, so nothing moves when the details arrive.
-struct MovieHeroSkeleton: View {
-    let geometry: MovieHeroGeometry
-
-    @Environment(\.frPageMargin) private var pageMargin
-
-    var body: some View {
-        VStack(spacing: 0) {
-            Color.clear
-                .frame(height: geometry.artHeight)
-                .overlay(alignment: .bottom) {
-                    if geometry.width > 0 {
-                        VStack(spacing: 0) {
-                            Spacer(minLength: 0)
-                            LinearGradient(colors: [Color.frBackground.opacity(0), Color.frBackground], startPoint: .top, endPoint: .bottom)
-                                .frame(height: min(220, geometry.artSize.height * 0.55))
-                        }
-                        .frame(width: geometry.artSize.width, height: geometry.artSize.height)
-                        .background(Color.frSurface)
-                        .offset(x: geometry.artOffset)
-                        .accessibilityHidden(true)
-                    }
-                }
-            // Inside the page's `LoadingPlaceholder` (from `LoadStateView`).
-            VStack(spacing: 6) {
-                SkeletonText(.largeTitle, width: 240)
-                SkeletonText(.label, width: 200)
-                SkeletonText(.label, width: 150)
-            }
-            .frame(maxWidth: .infinity)
-            .frGlimmer()
-            .padding(.horizontal, pageMargin)
-            .frReadableColumn()
-            .padding(.top, -MovieHero.titleOverlap)
-            .padding(.bottom, 20)
-        }
-    }
-}
-
 /// The backdrop, or the poster over its own color when TMDb has no backdrop
 /// (upcoming movies often don't), or a plain marquee sunburst when it has
 /// neither. Decorative: hidden from VoiceOver.
@@ -152,6 +116,7 @@ private struct MovieBackdrop: View {
     let details: MovieDetails
     let size: CGSize
     let pull: MovieHeroPull?
+    var contentShift: CGFloat = 0
 
     var body: some View {
         let pulled = pull?.distance ?? 0
@@ -161,7 +126,7 @@ private struct MovieBackdrop: View {
             // the page's details arrive the backdrop fades in over the poster
             // the page opened on, rather than replacing it with a cut.
             RemoteImage(url: TMDbImage.posterURL(details.backdropURL, size: .w1280), pointSize: size) {
-                PosterWash(details: details, size: size)
+                PosterWash(details: details, size: size, contentShift: contentShift)
             }
             scrim
         }
@@ -204,6 +169,7 @@ private struct MovieBackdrop: View {
 private struct PosterWash: View {
     let details: MovieDetails
     let size: CGSize
+    var contentShift: CGFloat = 0
 
     @Environment(\.colorScheme) private var colorScheme
 
@@ -233,7 +199,7 @@ private struct PosterWash: View {
                 )
                 .shadow(color: .black.opacity(0.45), radius: 18, y: 10)
                 // Sit a little above center: the fade covers the bottom.
-                .offset(y: -size.height * 0.06)
+                .offset(x: contentShift, y: -size.height * 0.06)
             } else {
                 // No poster to stand on the wash: the sunburst alone, in its
                 // own flat colors, not a placeholder poster over a faded one.
@@ -241,7 +207,7 @@ private struct PosterWash: View {
                     .resizable()
                     .scaledToFit()
                     .frame(width: MarqueeIllustration.champion.width * 1.6)
-                    .offset(y: -size.height * 0.06)
+                    .offset(x: contentShift, y: -size.height * 0.06)
             }
         }
         .frame(width: size.width, height: size.height)
@@ -256,12 +222,21 @@ private struct MovieTitleBlock: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            Text(details.title)
-                .frFont(.largeTitle)
-                .foregroundStyle(Color.frText)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
+            if details.title.isEmpty {
+                // Opened with nothing to show yet (no row to zoom from): the
+                // title's place, glimmering with the sections below.
+                SkeletonText(.largeTitle, width: 240)
+                    .frame(maxWidth: .infinity)
+                    .frGlimmer()
+                    .accessibilityHidden(true)
+            } else {
+                Text(details.title)
+                    .frFont(.largeTitle)
+                    .foregroundStyle(Color.frText)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+            }
             if !isPreview, let facts {
                 Text(facts)
                     .frFont(.label)
@@ -529,7 +504,7 @@ private struct ScoreRing: View {
             .frame(width: diameter, height: diameter)
         }
         // Room for the "60", which hangs just below the ring's lower left.
-        .padding(.bottom, min(labelGap, 20))
+        .padding(.bottom, tickLabelGap)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
             (score.map { "Critic score \(FranchiseText.tomatometer($0))" } ?? "No critic score yet")
@@ -537,9 +512,11 @@ private struct ScoreRing: View {
         )
     }
 
+    /// Capped with the label's text size (about xxxLarge's gap).
+    private var tickLabelGap: CGFloat { min(labelGap, 20) }
+
     private var tickLabelOffset: CGSize {
-        // Capped with the label's text size (about xxxLarge's gap).
-        let radius = diameter / 2 + lineWidth / 2 + min(labelGap, 20)
+        let radius = diameter / 2 + lineWidth / 2 + tickLabelGap
         let radians = tickAngle.radians
         return CGSize(width: radius * sin(radians), height: -radius * cos(radians))
     }
