@@ -4,6 +4,7 @@ import { useId } from 'react'
 import { X } from 'lucide-react'
 import Modal from '@/app/components/Modal'
 import MovieDetailBody from '@/app/components/MovieDetailBody'
+import { WishlistToggle } from '@/components/WishlistToggle'
 import type { TMDbSearchResult, TMDbMovieDetails } from '@/types'
 
 interface Props {
@@ -31,7 +32,15 @@ export default function MovieDetailModal({ movie, details, loading, onClose }: P
             <X className="w-5 h-5" />
           </button>
 
-          <MovieDetailBody movie={movie} details={details} loading={loading} titleId={titleId} />
+          <MovieDetailBody
+            movie={movie}
+            details={details}
+            loading={loading}
+            titleId={titleId}
+            posterAction={
+              <WishlistToggle movie={movie} size="md" variant="overlay" className="absolute top-2 right-2" />
+            }
+          />
         </div>
       </div>
     </Modal>
