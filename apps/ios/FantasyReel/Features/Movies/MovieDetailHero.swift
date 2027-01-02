@@ -90,7 +90,12 @@ struct MovieHero: View {
                     // Only once the page is measured, so the first pass
                     // doesn't start (and cancel) a load at a guessed size.
                     if geometry.width > 0 {
-                        MovieBackdrop(details: details, size: geometry.artSize, pull: pull)
+                        MovieBackdrop(
+                            details: details, size: geometry.artSize, pull: pull,
+                            // The art runs under side bars; what stands on it
+                            // centers on the page's content, under the title.
+                            contentShift: -geometry.artOffset
+                        )
                             .offset(x: geometry.artOffset)
                     }
                 }
@@ -111,6 +116,7 @@ private struct MovieBackdrop: View {
     let details: MovieDetails
     let size: CGSize
     let pull: MovieHeroPull?
+    var contentShift: CGFloat = 0
 
     var body: some View {
         let pulled = pull?.distance ?? 0
@@ -120,7 +126,7 @@ private struct MovieBackdrop: View {
             // the page's details arrive the backdrop fades in over the poster
             // the page opened on, rather than replacing it with a cut.
             RemoteImage(url: TMDbImage.posterURL(details.backdropURL, size: .w1280), pointSize: size) {
-                PosterWash(details: details, size: size)
+                PosterWash(details: details, size: size, contentShift: contentShift)
             }
             scrim
         }
@@ -163,6 +169,7 @@ private struct MovieBackdrop: View {
 private struct PosterWash: View {
     let details: MovieDetails
     let size: CGSize
+    var contentShift: CGFloat = 0
 
     @Environment(\.colorScheme) private var colorScheme
 
@@ -192,7 +199,7 @@ private struct PosterWash: View {
                 )
                 .shadow(color: .black.opacity(0.45), radius: 18, y: 10)
                 // Sit a little above center: the fade covers the bottom.
-                .offset(y: -size.height * 0.06)
+                .offset(x: contentShift, y: -size.height * 0.06)
             } else {
                 // No poster to stand on the wash: the sunburst alone, in its
                 // own flat colors, not a placeholder poster over a faded one.
@@ -200,7 +207,7 @@ private struct PosterWash: View {
                     .resizable()
                     .scaledToFit()
                     .frame(width: MarqueeIllustration.champion.width * 1.6)
-                    .offset(y: -size.height * 0.06)
+                    .offset(x: contentShift, y: -size.height * 0.06)
             }
         }
         .frame(width: size.width, height: size.height)
@@ -488,7 +495,7 @@ private struct ScoreRing: View {
             .frame(width: diameter, height: diameter)
         }
         // Room for the "60", which hangs just below the ring's lower left.
-        .padding(.bottom, min(labelGap, 20))
+        .padding(.bottom, tickLabelGap)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
             (score.map { "Critic score \(FranchiseText.tomatometer($0))" } ?? "No critic score yet")
@@ -496,9 +503,11 @@ private struct ScoreRing: View {
         )
     }
 
+    /// Capped with the label's text size (about xxxLarge's gap).
+    private var tickLabelGap: CGFloat { min(labelGap, 20) }
+
     private var tickLabelOffset: CGSize {
-        // Capped with the label's text size (about xxxLarge's gap).
-        let radius = diameter / 2 + lineWidth / 2 + min(labelGap, 20)
+        let radius = diameter / 2 + lineWidth / 2 + tickLabelGap
         let radians = tickAngle.radians
         return CGSize(width: radius * sin(radians), height: -radius * cos(radians))
     }
