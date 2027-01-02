@@ -84,6 +84,7 @@ struct DraftActivityTests {
         let waiting = try state("waiting for a start time in the next half hour", carol)
         #expect(waiting.headline == "Draft starts soon")
         #expect(waiting.detail == "You pick 3rd · 6 picks")
+        #expect(waiting.progressLabel == "Not started")
         #expect(waiting.startsAt != nil)
         let done = try state("the draft is done", alice)
         #expect(done.detail == "You drafted 2 movies")

@@ -19,26 +19,29 @@ struct DraftLiveActivity: Widget {
                     DraftMark()
                         .padding(.top, 4)
                 }
-                DynamicIslandExpandedRegion(.trailing) {
-                    DraftTimer(state: state, size: 22)
-                        .padding(.top, 4)
-                }
                 DynamicIslandExpandedRegion(.center) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(verbatim: "\(context.attributes.leagueName) · \(state.progressLabel)")
                             .font(DraftActivityStyle.label)
                             .foregroundStyle(Color.frTextMuted)
                             .lineLimit(1)
-                        Text(state.headline)
-                            .font(FRFonts.fixedFont(.bricolage, weight: 700, size: 22))
-                            .foregroundStyle(state.status.isYourMoment ? Color.frGold : Color.frText)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
+                        // The timer sits beside the headline: iOS 27 draws its
+                        // own menu in the trailing region.
+                        HStack(alignment: .lastTextBaseline, spacing: 8) {
+                            Text(state.headline)
+                                .font(FRFonts.fixedFont(.bricolage, weight: 700, size: 22))
+                                .foregroundStyle(state.status.isYourMoment ? Color.frGold : Color.frText)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                            Spacer(minLength: 4)
+                            DraftTimer(state: state, size: 22)
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    DraftActivityFooter(attributes: context.attributes, state: state)
+                    DraftActivityFooter(attributes: context.attributes, state: state, inIsland: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.top, 4)
                 }
             } compactLeading: {
@@ -110,8 +113,8 @@ struct DraftActivityView: View {
         .background(alignment: .bottomTrailing) {
             Sunburst()
                 .fill(Color.frGold)
-                .frame(width: 210, height: 210)
-                .offset(x: 64, y: 118)
+                .frame(width: 180, height: 180)
+                .offset(x: 82, y: 124)
                 .opacity(state.status.isYourMoment ? 0.3 : 0.13)
                 .accessibilityHidden(true)
         }
@@ -150,12 +153,14 @@ struct DraftActivityView: View {
 struct DraftActivityFooter: View {
     let attributes: DraftActivityAttributes
     let state: DraftActivityContent
+    /// The island shows no detail line, so the footer carries what it says.
+    var inIsland = false
 
     var body: some View {
         switch state.status {
         case .onClock:
             HStack {
-                if let lastPick = state.lastPick {
+                if inIsland, let lastPick = state.lastPick {
                     Text(lastPick)
                         .font(DraftActivityStyle.meta)
                         .foregroundStyle(Color.frTextSecondary)
@@ -182,7 +187,12 @@ struct DraftActivityFooter: View {
                 }
             }
         case .done:
-            EmptyView()
+            if inIsland {
+                Text(state.detail)
+                    .font(DraftActivityStyle.meta)
+                    .foregroundStyle(Color.frTextSecondary)
+                    .lineLimit(1)
+            }
         }
     }
 }
@@ -224,6 +234,8 @@ struct BulbTrack: View {
 struct DraftTimer: View {
     let state: DraftActivityContent
     let size: CGFloat
+    /// The compact island, narrow and sometimes vertical (iPhone Duo folded).
+    var compact = false
 
     var body: some View {
         Group {
@@ -243,8 +255,10 @@ struct DraftTimer: View {
         .font(FRFonts.fixedFont(.bricolage, weight: 700, size: size, numeric: true))
         .foregroundStyle(state.status == .onClock ? Color.frGold : Color.frText)
         .multilineTextAlignment(.trailing)
-        .frame(maxWidth: size * 3.2, alignment: .trailing)
         .lineLimit(1)
+        .minimumScaleFactor(compact ? 0.6 : 0.8)
+        .frame(minWidth: size * 2.4, maxWidth: size * 4, alignment: .trailing)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -254,8 +268,7 @@ struct DraftCompactTrailing: View {
     var body: some View {
         switch state.status {
         case .onClock:
-            DraftTimer(state: state, size: 15)
-                .frame(maxWidth: 44)
+            DraftTimer(state: state, size: 15, compact: true)
         case .upNext:
             Text("Next")
                 .font(FRFonts.fixedFont(.bricolage, weight: 700, size: 15))

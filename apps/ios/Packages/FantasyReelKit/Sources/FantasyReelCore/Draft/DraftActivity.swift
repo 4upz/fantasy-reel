@@ -129,7 +129,7 @@ extension DraftActivityContent {
     /// The short corner label: "Pick 14 of 48", "Counterpick 3 of 8", "Done".
     public var progressLabel: String {
         switch phase {
-        case .waiting: "\(totalPicks) picks"
+        case .waiting: "Not started"
         case .draft: "Pick \(pickNumber) of \(totalPicks)"
         case .counterpick: "Counterpick \(pickNumber) of \(totalPicks)"
         case .done: "Done"
@@ -140,6 +140,7 @@ extension DraftActivityContent {
     public var compactLabel: String {
         switch status {
         case .upNext: "Next"
+        case .autoPicking: "Auto"
         case .done: "Done"
         default: picksUntilYou.map { "in \($0)" } ?? "Live"
         }
