@@ -141,6 +141,32 @@ $$;
 REVOKE ALL ON FUNCTION public.unregister_live_activity_tokens(TEXT[]) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.unregister_live_activity_tokens(TEXT[]) TO authenticated;
 
+-- The player swiped a running draft activity away: forget its token and start
+-- no new one for this league's draft (the 'dismissed' key is checked before
+-- every push-to-start). It lasts for this league's draft and its counterpick round.
+CREATE FUNCTION public.dismiss_live_activity(p_league_id UUID, p_token TEXT)
+RETURNS VOID
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+AS $$
+DECLARE
+  v_user UUID := (SELECT auth.uid());
+BEGIN
+  IF v_user IS NULL THEN
+    RAISE EXCEPTION 'Sign in to use Live Activities' USING ERRCODE = 'PT401';
+  END IF;
+  DELETE FROM public.live_activity_tokens WHERE user_id = v_user AND token = lower(p_token);
+  IF EXISTS (
+    SELECT 1 FROM public.league_participants
+    WHERE league_id = p_league_id AND user_id = v_user AND status = 'active'
+  ) THEN
+    INSERT INTO public.live_activity_starts (user_id, league_id, key) VALUES (v_user, p_league_id, 'dismissed')
+    ON CONFLICT DO NOTHING;
+  END IF;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.dismiss_live_activity(UUID, TEXT) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.dismiss_live_activity(UUID, TEXT) TO authenticated;
+
 -- ============================================================================
 -- 2. What the sync needs (service role)
 -- ============================================================================
@@ -158,6 +184,33 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.claim_live_activity_start(UUID, UUID, TEXT) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.claim_live_activity_start(UUID, UUID, TEXT) TO service_role;
+
+-- A push-to-start on the player's turn carries its own alert, which says the
+-- same as the draft_turn notification queued in the pick's transaction. Skip
+-- that notification's pushes still waiting to go, so the phone alerts once.
+-- Leased rows are already on their way and are left alone. The in-app
+-- notification itself stays.
+CREATE FUNCTION public.skip_draft_turn_pushes(p_user_id UUID, p_league_id UUID)
+RETURNS INTEGER
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+AS $$
+DECLARE
+  v_count INTEGER;
+BEGIN
+  UPDATE public.push_outbox o
+  SET status = 'skipped', finished_at = now(), last_error = 'sent as a Live Activity start'
+  FROM public.notifications n
+  WHERE o.notification_id = n.id
+    AND o.user_id = p_user_id AND o.status = 'pending'
+    AND (o.leased_until IS NULL OR o.leased_until < now())
+    AND n.user_id = p_user_id AND n.league_id = p_league_id AND n.type = 'draft_turn'
+    AND n.created_at > now() - interval '10 minutes';
+  GET DIAGNOSTICS v_count = ROW_COUNT;
+  RETURN v_count;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.skip_draft_turn_pushes(UUID, UUID) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.skip_draft_turn_pushes(UUID, UUID) TO service_role;
 
 -- ============================================================================
 -- 3. Switches

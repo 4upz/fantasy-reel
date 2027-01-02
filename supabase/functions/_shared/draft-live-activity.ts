@@ -12,8 +12,8 @@
  *
  * The app never starts an activity itself. The server starts one with a
  * push-to-start: shortly before a planned start, when the draft begins, and
- * when a player is up next or on the clock with no live activity (iOS ends one
- * after 8 hours, and drafts can run for days). Each start is recorded once per key in
+ * when a player is on the clock with no live activity (iOS ends one after 8
+ * hours, and drafts can run for days), never after the player swiped it away. Each start is recorded once per key in
  * `live_activity_starts`, so nobody is started twice for the same moment.
  *
  * Gated by the `draft_live_activity` flag (series-scoped) and the player's
@@ -240,13 +240,22 @@ function addSummary(into: SyncSummary, from: SyncSummary): void {
   into.errors.push(...from.errors)
 }
 
-/** The key that makes a push-to-start happen once per moment. */
-function startKey(state: DraftActivityState, startsAt: string | null): string | null {
+/**
+ * The key that makes a push-to-start happen once per moment. Starts are rare on
+ * purpose, since each one alerts: shortly before the draft, when a phase
+ * begins, and when the player is on the clock with no activity running (the
+ * one that iOS ended after 8 hours). That last alert replaces the usual
+ * "your turn" push (`skip_draft_turn_pushes`), so the phone alerts once.
+ */
+export function startKey(state: DraftActivityState, startsAt: string | null): string | null {
   if (state.status === 'waiting') return `waiting:${startsAt}`
-  if (isUrgent(state)) return `${state.phase}:turn:${state.pickNumber}`
-  if ((state.status === 'picking' || state.status === 'autoPicking') && state.pickNumber === 1) return `${state.phase}:start`
+  if (state.status === 'onClock') return `${state.phase}:turn:${state.pickNumber}`
+  if (state.pickNumber === 1 && state.status !== 'done') return `${state.phase}:start`
   return null
 }
+
+/** Set by `dismiss_live_activity` when the player swipes the activity away. */
+const DISMISSED_KEY = 'dismissed'
 
 async function deleteTokens(client: SupabaseClient, ids: string[]): Promise<void> {
   if (ids.length) await must(client.from('live_activity_tokens').delete().in('id', ids))
@@ -331,10 +340,17 @@ export async function syncDraftLiveActivities(
   // 2. Start activities for players who should have one and don't.
   if (snapshot && league) {
     const recent = new Set(live.filter((t) => nowMs - Date.parse(t.started_at) < LIVE_FOR_MS).map((t) => t.user_id))
-    const wanted = [...states].flatMap(([userId, state]) => {
+    const due = [...states].flatMap(([userId, state]) => {
       const key = startKey(state, league.draft_start_date)
       return key && !recent.has(userId) && !switchedOff.has(userId) ? [{ userId, state, key }] : []
     })
+    // A player who swiped this draft's activity away gets no new one.
+    const dismissed = due.length
+      ? new Set((await must(client.from('live_activity_starts').select('user_id')
+        .eq('league_id', league.id).eq('key', DISMISSED_KEY).in('user_id', due.map((w) => w.userId))) as { user_id: string }[])
+        .map((r) => r.user_id))
+      : new Set<string>()
+    const wanted = due.filter((w) => !dismissed.has(w.userId))
     if (wanted.length) {
       const startTokens = await must(client.from('live_activity_start_tokens')
         .select('user_id, token, environment, bundle_id').in('user_id', wanted.map((w) => w.userId))) as StartToken[]
@@ -362,6 +378,11 @@ export async function syncDraftLiveActivities(
             summary.failed++
             summary.errors.push(`live activity start: ${result.error ?? result.outcome}`)
           }
+        }
+        // The start's alert said "your turn": don't say it twice.
+        if (sent && state.status === 'onClock') {
+          const { error: skipError } = await client.rpc('skip_draft_turn_pushes', { p_user_id: userId, p_league_id: league.id })
+          if (skipError) log.warn('could not skip the your-turn push', { league_id: league.id, error: serializeError(skipError) })
         }
         // Nothing reached the phone: release the claim so the next run tries again.
         if (!sent) {

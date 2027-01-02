@@ -152,6 +152,35 @@ Deno.test({
         await service.from('live_activity_starts').delete().eq('league_id', leagueId)
       })
 
+      await t.step('an on-the-clock start replaces the your-turn push', async () => {
+        await service.from('live_activity_starts').delete().eq('league_id', leagueId)
+        const { data: device } = await service.from('push_devices')
+          .insert({ user_id: memberId, token: hex('e5'), environment: 'sandbox', bundle_id: 'com.fantasyreel.ios' }).select('id').single()
+        const { data: note } = await service.from('notifications')
+          .insert({ user_id: memberId, league_id: leagueId, type: 'draft_turn', title: 'You\'re on the clock', body: 'Your pick.' })
+          .select('id').single()
+        try {
+          const { sent, fetchImpl } = apns()
+          await sync(leagueId, fetchImpl)
+          const start = sent.find((s) => s.token === memberStart)!
+          assertEquals([start.aps.event, (start.aps['content-state'] as { status: string }).status], ['start', 'onClock'])
+          const { data: rows } = await service.from('push_outbox').select('status').eq('notification_id', note!.id)
+          assertEquals(rows?.map((r) => r.status), ['skipped'])
+        } finally {
+          await service.from('notifications').delete().eq('id', note!.id)
+          await service.from('push_devices').delete().eq('id', device!.id)
+          await service.from('live_activity_starts').delete().eq('league_id', leagueId)
+        }
+      })
+
+      await t.step('a player who swiped it away gets no new one for this draft', async () => {
+        assertEquals((await secondClient.rpc('dismiss_live_activity', { p_league_id: leagueId, p_token: hex('f6') })).error, null)
+        const { sent, fetchImpl } = apns()
+        assertEquals((await sync(leagueId, fetchImpl)).started, 0)
+        assertEquals(sent.filter((s) => s.token === memberStart).length, 0)
+        await service.from('live_activity_starts').delete().eq('league_id', leagueId)
+      })
+
       await t.step('a dead start token is forgotten', async () => {
         await service.from('live_activity_starts').delete().eq('league_id', leagueId)
         const { fetchImpl } = apns(410, 'Unregistered')
