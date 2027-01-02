@@ -59,16 +59,20 @@ public struct PushPreferences: Codable, Sendable, Hashable {
     public var myMovies: Bool
     public var leagueActivity: Bool
     public var season: Bool
+    /// Draft Live Activities on the Lock Screen and in the Dynamic Island. Not
+    /// a push category: it governs `draft_live_activity` pushes only.
+    public var draftLiveActivity: Bool
 
     public static let allOn = PushPreferences(draft: true, bids: true, trades: true, myMovies: true, leagueActivity: true, season: true)
 
-    public init(draft: Bool, bids: Bool, trades: Bool, myMovies: Bool, leagueActivity: Bool, season: Bool) {
+    public init(draft: Bool, bids: Bool, trades: Bool, myMovies: Bool, leagueActivity: Bool, season: Bool, draftLiveActivity: Bool = true) {
         self.draft = draft
         self.bids = bids
         self.trades = trades
         self.myMovies = myMovies
         self.leagueActivity = leagueActivity
         self.season = season
+        self.draftLiveActivity = draftLiveActivity
     }
 
     public subscript(category: PushCategory) -> Bool {
@@ -98,6 +102,21 @@ public struct PushPreferences: Codable, Sendable, Hashable {
         case draft, bids, trades, season
         case myMovies = "my_movies"
         case leagueActivity = "league_activity"
+        case draftLiveActivity = "draft_live_activity"
+    }
+
+    /// A server that predates the Live Activity switch leaves it out: on.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            draft: try container.decode(Bool.self, forKey: .draft),
+            bids: try container.decode(Bool.self, forKey: .bids),
+            trades: try container.decode(Bool.self, forKey: .trades),
+            myMovies: try container.decode(Bool.self, forKey: .myMovies),
+            leagueActivity: try container.decode(Bool.self, forKey: .leagueActivity),
+            season: try container.decode(Bool.self, forKey: .season),
+            draftLiveActivity: try container.decodeIfPresent(Bool.self, forKey: .draftLiveActivity) ?? true
+        )
     }
 }
 

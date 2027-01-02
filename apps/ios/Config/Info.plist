@@ -32,6 +32,9 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<!-- Draft Live Activities (docs/IOS-LIVE-ACTIVITY-PLAN.md); the widget extension draws them. -->
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 </dict>

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- The widget extension (FantasyReelWidgets/): today only the draft Live Activity. -->
+	<key>NSExtension</key>
+	<dict>
+		<key>NSExtensionPointIdentifier</key>
+		<string>com.apple.widgetkit-extension</string>
+	</dict>
+	<!-- Builds the draft room link the activity opens (DraftActivityStyle.draftURL). -->
+	<key>FRURLScheme</key>
+	<string>$(FR_URL_SCHEME)</string>
+	<!-- Brand fonts, shared with the app target (FRFonts also registers them). -->
+	<key>UIAppFonts</key>
+	<array>
+		<string>bricolage.ttf</string>
+		<string>dm-sans.ttf</string>
+	</array>
+</dict>
+</plist>

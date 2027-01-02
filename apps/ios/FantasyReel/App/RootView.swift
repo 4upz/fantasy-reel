@@ -48,7 +48,10 @@ struct RootView: View {
             await environment.push.refreshAuthorization()
         }
         // Registers this phone's push token to whoever is signed in now.
-        .task(id: session.account?.id) { await environment.push.accountDidChange(session.account?.id) }
+        .task(id: session.account?.id) {
+            await environment.push.accountDidChange(session.account?.id)
+            await environment.liveActivities.accountDidChange(session.account?.id)
+        }
         .onAppear { environment.push.openLink = { link in handle(link) } }
         .onOpenURL { url in
             if let link = environment.deepLink(from: url) { handle(link) }
