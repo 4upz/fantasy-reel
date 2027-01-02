@@ -69,6 +69,15 @@ private struct MovieDetailScreen: View {
             } else {
                 LoadStateView(model.state, loadingLabel: "Loading movie…", emptyTitle: "Movie not found", retry: reload) { details in
                     page(details, isPreview: false)
+                } placeholder: {
+                    // Opened without a poster to zoom from: no header to show
+                    // yet, so the title is a skeleton too.
+                    FRPage {
+                        SkeletonText(.pageTitle, width: 220).frGlimmer()
+                        SkeletonText(.meta, width: 140).frGlimmer()
+                        MovieSectionsSkeleton()
+                    }
+                    .scrollDisabled(true)
                 }
             }
         }
@@ -98,7 +107,7 @@ private struct MovieDetailScreen: View {
             MovieHero(details: details, geometry: heroGeometry, pull: pull, isPreview: isPreview, titleUnderBar: showsBarTitle)
         } content: {
             if isPreview {
-                DelayedProgressView(label: "Loading movie…")
+                LoadingPlaceholder(label: "Loading movie…") { MovieSectionsSkeleton() }
             } else {
                 sections(details)
             }
@@ -188,22 +197,28 @@ private struct MovieDetailScreen: View {
     }
 }
 
-/// A spinner that waits before it shows: most movies load in well under
-/// 300 ms, and a spinner that flashes for a moment reads as a stutter.
-private struct DelayedProgressView: View {
-    let label: String
-    @State private var shows = false
+/// The score card and the "In <season>" rows while the movie loads: the
+/// ring and the season's points, then who holds it. (A skeleton fades in
+/// after `FRGlimmer.showDelay`, so a fast load shows nothing.)
+private struct MovieSectionsSkeleton: View {
+    @ScaledMetric(relativeTo: .largeTitle) private var ringDiameter: CGFloat = 112
 
     var body: some View {
-        ProgressView()
-            .frame(maxWidth: .infinity)
-            .padding(.top, 8)
-            .opacity(shows ? 1 : 0)
-            .accessibilityLabel(label)
-            .task {
-                try? await Task.sleep(for: .milliseconds(300))
-                shows = true
+        SkeletonCard(spacing: 14) {
+            HStack(alignment: .center, spacing: 24) {
+                SkeletonBlock(width: ringDiameter, height: ringDiameter, cornerRadius: ringDiameter / 2)
+                VStack(alignment: .leading, spacing: 4) {
+                    SkeletonText(.label, width: 120)
+                    SkeletonText(.numberHero, width: 88)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            // Where the card's hairline goes.
+            Color.clear.frame(height: 1)
+            SkeletonText(.meta, width: 210)
+        }
+        SkeletonSectionHeader(width: 160)
+        SkeletonRowGroup(count: 1, leading: .icon(36), trailing: .none)
     }
 }
 
