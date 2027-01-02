@@ -272,7 +272,7 @@ struct DraftCompactTrailing: View {
         case .onClock:
             DraftTimer(state: state, size: 15, compact: true)
         // Before the draft, the time to the start is the useful glance.
-        case .waiting where state.startsAt.map { $0 > .now } ?? false:
+        case .waiting where (state.startsAt ?? .distantPast) > .now:
             DraftTimer(state: state, size: 15, compact: true)
         case .upNext:
             Text("Next")
