@@ -80,7 +80,7 @@ struct MovieHero: View {
     @Environment(\.frPageMargin) private var pageMargin
 
     /// How far the title rises into the faded bottom of the art.
-    static let titleOverlap: CGFloat = 72
+    private static let titleOverlap: CGFloat = 72
 
     var body: some View {
         VStack(spacing: 0) {
@@ -100,47 +100,6 @@ struct MovieHero: View {
                 .frReadableColumn()
                 .padding(.top, -Self.titleOverlap)
                 .padding(.bottom, 20)
-        }
-    }
-}
-
-/// `MovieHero`'s shape while a movie opened without a poster loads: the art's
-/// place (its ground color, faded into the page) and the centered title
-/// block, so nothing moves when the details arrive.
-struct MovieHeroSkeleton: View {
-    let geometry: MovieHeroGeometry
-
-    @Environment(\.frPageMargin) private var pageMargin
-
-    var body: some View {
-        VStack(spacing: 0) {
-            Color.clear
-                .frame(height: geometry.artHeight)
-                .overlay(alignment: .bottom) {
-                    if geometry.width > 0 {
-                        VStack(spacing: 0) {
-                            Spacer(minLength: 0)
-                            LinearGradient(colors: [Color.frBackground.opacity(0), Color.frBackground], startPoint: .top, endPoint: .bottom)
-                                .frame(height: min(220, geometry.artSize.height * 0.55))
-                        }
-                        .frame(width: geometry.artSize.width, height: geometry.artSize.height)
-                        .background(Color.frSurface)
-                        .offset(x: geometry.artOffset)
-                        .accessibilityHidden(true)
-                    }
-                }
-            // Inside the page's `LoadingPlaceholder` (from `LoadStateView`).
-            VStack(spacing: 6) {
-                SkeletonText(.largeTitle, width: 240)
-                SkeletonText(.label, width: 200)
-                SkeletonText(.label, width: 150)
-            }
-            .frame(maxWidth: .infinity)
-            .frGlimmer()
-            .padding(.horizontal, pageMargin)
-            .frReadableColumn()
-            .padding(.top, -MovieHero.titleOverlap)
-            .padding(.bottom, 20)
         }
     }
 }
@@ -256,12 +215,21 @@ private struct MovieTitleBlock: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            Text(details.title)
-                .frFont(.largeTitle)
-                .foregroundStyle(Color.frText)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
+            if details.title.isEmpty {
+                // Opened with nothing to show yet (no row to zoom from): the
+                // title's place, glimmering with the sections below.
+                SkeletonText(.largeTitle, width: 240)
+                    .frame(maxWidth: .infinity)
+                    .frGlimmer()
+                    .accessibilityHidden(true)
+            } else {
+                Text(details.title)
+                    .frFont(.largeTitle)
+                    .foregroundStyle(Color.frText)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+            }
             if !isPreview, let facts {
                 Text(facts)
                     .frFont(.label)
