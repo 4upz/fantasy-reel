@@ -7,9 +7,9 @@
  *   - keys match the Swift property names exactly,
  *   - dates are `Date`'s default encoding: seconds since 1 Jan 2001 (a Double),
  *   - an absent optional is left out rather than sent as null.
- * The iOS app builds the same state from its own snapshot
- * (`DraftActivityState` in FantasyReelCore); both are pinned to the fixture in
- * `draft-live-activity-state.test.ts`, so a change here needs one there too.
+ * The iOS app only decodes these states (`DraftActivityContent` in
+ * FantasyReelCore). Both sides are pinned to the shared fixture in
+ * `fixtures/draft-live-activity.json`, so a change here needs one there too.
  */
 
 /** Seconds between the Unix epoch and Swift's reference date (1 Jan 2001). */

@@ -10,10 +10,10 @@
  * every-minute `sync-draft-live-activities` cron is a complete backstop for the
  * immediate runs draft mutations start (`startDraftLiveActivitySync`).
  *
- * Activities are started three ways: by the app (the draft room), by a
- * push-to-start when the draft begins, and by a push-to-start when a player is
- * up next or on the clock and has no live activity (iOS ends one after 8
- * hours, and drafts can run for days). Each start is recorded once per key in
+ * The app never starts an activity itself. The server starts one with a
+ * push-to-start: shortly before a planned start, when the draft begins, and
+ * when a player is up next or on the clock with no live activity (iOS ends one
+ * after 8 hours, and drafts can run for days). Each start is recorded once per key in
  * `live_activity_starts`, so nobody is started twice for the same moment.
  *
  * Gated by the `draft_live_activity` flag (series-scoped) and the player's
