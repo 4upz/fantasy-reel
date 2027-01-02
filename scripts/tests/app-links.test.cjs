@@ -52,7 +52,7 @@ test('leaves links the app would not route to the browser', () => {
   for (const link of [
     '/join', '/join?code=', '/league', '/league/', '/league/not-a-uuid', '/league/123/roster',
     '/', '/login', '/signup', '/forgot-password', '/reset-password', '/auth/callback?code=x',
-    '/auth/confirm', '/unsubscribe?token=abc', '/about', '/privacy', '/terms', '/admin',
+    '/auth/confirm', '/unsubscribe?token=abc', '/about', '/press', '/privacy', '/terms', '/admin',
     '/movies/extra', '/dashboard/extra', '/api/health',
   ]) {
     assert.ok(!claimed(link), link)
