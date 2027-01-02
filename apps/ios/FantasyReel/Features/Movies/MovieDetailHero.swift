@@ -133,12 +133,16 @@ private struct MovieBackdrop: View {
         .accessibilityHidden(true)
     }
 
-    /// Darkens the top for the status bar and the bar's buttons, and fades the
-    /// bottom into the page so the title sits on the page's own color.
+    /// Darkens the top of a backdrop photo for the status bar and the bar's
+    /// buttons, and fades the bottom into the page so the title sits on the
+    /// page's own color. The wash needs no darkening: it is the page's own
+    /// color, and on the light page a dark band there reads as a smudge.
     private var scrim: some View {
         VStack(spacing: 0) {
-            LinearGradient(colors: [.black.opacity(0.45), .black.opacity(0)], startPoint: .top, endPoint: .bottom)
-                .frame(height: min(140, size.height * 0.35))
+            if details.backdropURL != nil {
+                LinearGradient(colors: [.black.opacity(0.45), .black.opacity(0)], startPoint: .top, endPoint: .bottom)
+                    .frame(height: min(140, size.height * 0.35))
+            }
             Spacer(minLength: 0)
             LinearGradient(
                 stops: [
@@ -265,6 +269,7 @@ struct MovieScoreCard: View {
     let season: League?
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.frLayoutWidth) private var layoutWidth
 
     private var rtScore: Double? { holding?.combinedScore ?? movie?.combinedScore }
 
@@ -314,6 +319,9 @@ struct MovieScoreCard: View {
     }
 
     private var scored: some View {
+        // On a wide page (the open Duo) the note sits beside the ring under
+        // the points, so the card isn't a ring with an empty half beside it.
+        let noteBeside = layoutWidth == .regular && !dynamicTypeSize.isAccessibilitySize
         let layout = dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16))
             : AnyLayout(HStackLayout(alignment: .center, spacing: 24))
@@ -355,17 +363,27 @@ struct MovieScoreCard: View {
                                 .frFont(.panelTitle)
                                 .foregroundStyle(Color.frTextMuted)
                         }
+                        if noteBeside {
+                            noteText
+                                .padding(.top, 8)
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                FRHairline()
-                Text(note)
-                    .frFont(.bodySmall)
-                    .foregroundStyle(Color.frTextSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                if !noteBeside {
+                    FRHairline()
+                    noteText
+                }
             }
         }
         .accessibilityElement(children: .combine)
+    }
+
+    private var noteText: some View {
+        Text(note)
+            .frFont(.bodySmall)
+            .foregroundStyle(Color.frTextSecondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private func ring(showsCaption: Bool) -> some View {

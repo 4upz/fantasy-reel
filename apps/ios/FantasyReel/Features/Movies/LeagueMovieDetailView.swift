@@ -108,10 +108,11 @@ private struct MovieDetailScreen: View {
         // A soft edge under the bar: over the artwork a hard one draws a
         // seam across the picture.
         .scrollEdgeEffectStyle(.soft, for: .top)
-        // Over the artwork the status bar and bar buttons are light in both
-        // appearances (the art is darkened under them); the page's own
-        // appearance returns once the bar takes over the title.
-        .toolbarColorScheme(showsBarTitle ? nil : .dark, for: .navigationBar)
+        // Over a backdrop photo the status bar and bar buttons are light in
+        // both appearances (the photo is darkened under them). Without one the
+        // header is the page's own wash, so the page's appearance holds, as it
+        // does once the bar takes over the title.
+        .toolbarColorScheme(showsBarTitle || details.backdropURL == nil ? nil : .dark, for: .navigationBar)
         .onScrollGeometryChange(for: CGFloat.self) { geometry in
             max(0, -(geometry.contentOffset.y + geometry.contentInsets.top))
         } action: { _, distance in
