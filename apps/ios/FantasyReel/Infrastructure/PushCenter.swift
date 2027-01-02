@@ -75,7 +75,6 @@ final class PushCenter {
     @ObservationIgnored private var upload: Task<Void, Never>?
     /// This phone's notification token, for Live Activities (LiveActivityCenter).
     var deviceToken: String? { token }
-    @ObservationIgnored var deviceTokenDidChange: (() -> Void)?
     @ObservationIgnored private var userID: UserID?
     /// The account the current token was last registered to.
     @ObservationIgnored private var registeredFor: (token: String, user: UserID)?
@@ -145,10 +144,7 @@ final class PushCenter {
 
     /// From `application(_:didRegisterForRemoteNotificationsWithDeviceToken:)`.
     func didRegister(deviceToken: Data) async {
-        let hex = PushToken.hex(deviceToken)
-        let changed = hex != token
-        token = hex
-        if changed { deviceTokenDidChange?() }
+        token = PushToken.hex(deviceToken)
         await uploadToken()
     }
 

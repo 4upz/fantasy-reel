@@ -5,11 +5,12 @@ import Supabase
 /// Draft Live Activity tokens (docs/IOS-LIVE-ACTIVITY-PLAN.md). The server
 /// starts and updates the activities; the app only tells it where to push.
 public protocol LiveActivityRepository: Sendable {
-    /// This phone's push-to-start token (`register_live_activity_start_token`),
-    /// with its notification token so a start replaces that phone's "your turn" push.
-    func registerStartToken(_ token: String, deviceToken: String?, environment: PushEnvironment, bundleID: String) async throws(APIError)
-    /// A running activity's update token, for one league's draft (`register_live_activity_token`).
-    func registerActivityToken(_ token: String, leagueID: LeagueID, environment: PushEnvironment, bundleID: String) async throws(APIError)
+    /// This phone's push-to-start token (`register_live_activity_start_token`).
+    func registerStartToken(_ token: String, environment: PushEnvironment, bundleID: String) async throws(APIError)
+    /// A running activity's update token, for one league's draft (`register_live_activity_token`),
+    /// with this phone's notification token: an activity just started on your turn
+    /// replaces that phone's "your turn" push.
+    func registerActivityToken(_ token: String, leagueID: LeagueID, deviceToken: String?, environment: PushEnvironment, bundleID: String) async throws(APIError)
     /// Before signing out: forgets these tokens (`unregister_live_activity_tokens`).
     func unregister(tokens: [String]) async throws(APIError)
     /// The player swiped this league's activity away: no new one for this draft (`dismiss_live_activity`).
@@ -23,11 +24,10 @@ public struct SupabaseLiveActivityRepository: LiveActivityRepository {
         self.client = provider.client
     }
 
-    public func registerStartToken(_ token: String, deviceToken: String?, environment: PushEnvironment, bundleID: String) async throws(APIError) {
+    public func registerStartToken(_ token: String, environment: PushEnvironment, bundleID: String) async throws(APIError) {
         do {
             try await client.rpc("register_live_activity_start_token", params: [
                 "p_token": token,
-                "p_device_token": deviceToken,
                 "p_environment": environment.rawValue,
                 "p_bundle_id": bundleID,
             ]).execute()
@@ -36,11 +36,12 @@ public struct SupabaseLiveActivityRepository: LiveActivityRepository {
         }
     }
 
-    public func registerActivityToken(_ token: String, leagueID: LeagueID, environment: PushEnvironment, bundleID: String) async throws(APIError) {
+    public func registerActivityToken(_ token: String, leagueID: LeagueID, deviceToken: String?, environment: PushEnvironment, bundleID: String) async throws(APIError) {
         do {
             try await client.rpc("register_live_activity_token", params: [
                 "p_league_id": leagueID.rawValue,
                 "p_token": token,
+                "p_device_token": deviceToken,
                 "p_environment": environment.rawValue,
                 "p_bundle_id": bundleID,
             ]).execute()
@@ -78,14 +79,11 @@ public actor InMemoryLiveActivityRepository: LiveActivityRepository {
 
     public init() {}
 
-    public private(set) var startDeviceTokens: [String: String] = [:]
-
-    public func registerStartToken(_ token: String, deviceToken: String?, environment: PushEnvironment, bundleID: String) async throws(APIError) {
+    public func registerStartToken(_ token: String, environment: PushEnvironment, bundleID: String) async throws(APIError) {
         if !startTokens.contains(token) { startTokens.append(token) }
-        startDeviceTokens[token] = deviceToken
     }
 
-    public func registerActivityToken(_ token: String, leagueID: LeagueID, environment: PushEnvironment, bundleID: String) async throws(APIError) {
+    public func registerActivityToken(_ token: String, leagueID: LeagueID, deviceToken: String?, environment: PushEnvironment, bundleID: String) async throws(APIError) {
         activityTokens[token] = leagueID
     }
 

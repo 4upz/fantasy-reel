@@ -13,10 +13,11 @@ import Foundation
 /// draft doesn't start another), and on sign-out ends them all and takes the
 /// tokens back, so the next person on this phone never sees the last one's draft.
 ///
-/// The push-to-start token is registered only while Live Activities are
-/// allowed in iPhone Settings, with this phone's notification token: the
-/// server lets a start's alert stand in for the "your turn" push on this
-/// phone only, so turning Live Activities off must bring that push back.
+/// Each activity token goes with this phone's notification token: an
+/// activity that starts on your turn stands in for this phone's "your turn"
+/// push. The push-to-start token is registered only while Live Activities
+/// are allowed in iPhone Settings, so the server doesn't send starts that
+/// can't show.
 @MainActor
 final class LiveActivityCenter {
     private let repository: any LiveActivityRepository
@@ -30,8 +31,8 @@ final class LiveActivityCenter {
     private var startToken: String?
     private var activityTokens: [String: LeagueID] = [:]
     private var registered: Set<String> = []
-    /// The start token and notification token last registered together.
-    private var registeredStart: (token: String, device: String?)?
+    /// The start token last registered.
+    private var registeredStart: String?
     /// The start token taken back while Live Activities are off, once per launch.
     private var withdrawnStart: String?
     private var observers: [Task<Void, Never>] = []
@@ -149,29 +150,22 @@ final class LiveActivityCenter {
         await registerPending()
     }
 
-    /// PushCenter got this phone's notification token.
-    func deviceTokenDidChange() async {
-        await registerPending()
-    }
-
     private func registerPending() async {
         guard userID != nil else { return }
         let repository = repository, environment = environment, bundleID = bundleID
         // Off, including turned off while the app wasn't running: the server
         // may still hold this phone's start token from an earlier launch.
-        if !activitiesEnabled, let token = registeredStart?.token ?? startToken, withdrawnStart != token {
+        if !activitiesEnabled, let token = registeredStart ?? startToken, withdrawnStart != token {
             withdrawnStart = token
             registeredStart = nil
             // If this fails, the "your turn" push is still skipped on this
             // phone until the next launch tries again.
             try? await repository.unregister(tokens: [token])
         }
-        let device = deviceToken()
-        if activitiesEnabled, let startToken,
-           registeredStart?.token != startToken || registeredStart?.device != device {
+        if activitiesEnabled, let startToken, registeredStart != startToken {
             do {
-                try await repository.registerStartToken(startToken, deviceToken: device, environment: environment, bundleID: bundleID)
-                registeredStart = (startToken, device)
+                try await repository.registerStartToken(startToken, environment: environment, bundleID: bundleID)
+                registeredStart = startToken
                 withdrawnStart = nil
             } catch {
                 // Tried again at the next launch or sign-in.
@@ -179,7 +173,7 @@ final class LiveActivityCenter {
         }
         for (token, leagueID) in activityTokens where !registered.contains(token) {
             do {
-                try await repository.registerActivityToken(token, leagueID: leagueID, environment: environment, bundleID: bundleID)
+                try await repository.registerActivityToken(token, leagueID: leagueID, deviceToken: deviceToken(), environment: environment, bundleID: bundleID)
                 registered.insert(token)
             } catch {
                 // A league this account isn't in (another account's activity

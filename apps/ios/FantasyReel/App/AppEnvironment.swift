@@ -104,9 +104,6 @@ final class AppEnvironment {
             deviceToken: { [weak push] in push?.deviceToken }
         )
         self.liveActivities = liveActivities
-        push.deviceTokenDidChange = { [weak liveActivities] in
-            Task { await liveActivities?.deviceTokenDidChange() }
-        }
         session.beforeSignOut = {
             async let pushDone: Void = push.prepareForSignOut()
             async let activitiesDone: Void = liveActivities.prepareForSignOut()
