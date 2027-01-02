@@ -1,7 +1,6 @@
 import Link from 'next/link'
-import TMDbAttribution from '@/components/TMDbAttribution'
 import DiscordIcon from './icons/DiscordIcon'
-import LegalLinks from './LegalLinks'
+import FooterLinks from './FooterLinks'
 import SocialLinks from './SocialLinks'
 import { DISCORD_GUIDE_HREF } from '@/utils/discordBot'
 
@@ -14,19 +13,18 @@ interface Props {
 /**
  * The footer row shared by the marketing pages and the signed-in app shell, so
  * the two footers cannot drift apart. Each caller keeps its own `<footer>`.
- *
- * Deliberately NOT tagged `@design-system`, for the same reason as SiteFooter:
- * TMDbAttribution's logo is served from public/ and would preview as broken.
  */
 export default function SiteFooterContent({
   className = '',
   discordGuideHref = DISCORD_GUIDE_HREF,
 }: Props): React.ReactElement {
   return (
-    <div className={`max-w-7xl mx-auto flex flex-col items-center gap-4 md:flex-row md:justify-between ${className}`}>
-      <TMDbAttribution variant="footer" />
-      <div className="flex items-center gap-2">
-        <LegalLinks />
+    <div
+      className={`max-w-7xl mx-auto flex flex-col-reverse items-center gap-4 md:flex-row md:justify-between ${className}`}
+    >
+      <p className="type-meta text-foreground-secondary">© {new Date().getFullYear()} Fantasy Reel</p>
+      <div className="flex flex-col items-center gap-2 md:flex-row">
+        <FooterLinks />
         {/* Grouped with the GitHub icon, matching the social-links spacing. */}
         <div className="flex items-center gap-1">
           <Link

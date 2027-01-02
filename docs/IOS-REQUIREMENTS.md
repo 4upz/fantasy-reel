@@ -683,7 +683,7 @@ For backend changes, run affected Deno/SQL integration coverage; run SQL tests b
 
 | Web route / source area | Requirements to implement |
 | --- | --- |
-| `/`, `/how-to-play`, `/privacy`, `/terms`; authenticated `/help` | F-01, L-03, L-05 |
+| `/`, `/about`, `/how-to-play`, `/privacy`, `/terms`; authenticated `/help` | F-01, L-03, L-05 |
 | `/login`, `/signup`, `/forgot-password`, `/reset-password`; `/auth/*` | F-02, N-02–N-03, L-01–L-02 |
 | `/settings` | F-03, connected identities/passwords in F-02, email preferences, account deletion (L-02) |
 | `/dashboard`, `/join` | F-04–F-05, invitations, trophies, season entry |

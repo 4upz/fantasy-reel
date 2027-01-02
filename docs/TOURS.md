@@ -24,7 +24,7 @@ Short walkthroughs that start the first time someone opens a page, so players le
 
    export const tradingTour = defineTour<{ leagueStatus: LeagueStatus; isOwner: boolean }>({
      id: 'trading',                       // kebab-case, stored per user, never reused
-     version: 1,                          // bump to show it again to people who saw it
+     version: 1,                          // bump only when the page changes, not for new wording
      title: 'Trading',                    // shown in Settings → Tours
      description: 'Trading tab: proposing, answering, and how trades go through.',
      when: (ctx) => ctx.leagueStatus === 'active',
@@ -65,9 +65,13 @@ Short walkthroughs that start the first time someone opens a page, so players le
 - **`when(ctx)`:** on the tour, it decides whether the tour applies at all. On a step, it drops that step. Prefer `when` over hoping an anchor is missing: it says why.
 - **`autoStart(ctx)`:** on the tour only. It keeps a tour that applies from starting by itself, while "Show me around" and Settings can still play it. Use it for beginner tours, such as `autoStart: (ctx) => ctx.newPlayer === true`.
 - **`body` as a function:** `body: (ctx) => …` gets the page's ctx when the tour starts. Use it for wording that depends on the viewer or the league, instead of a pair of steps with opposite `when`s.
-- **`placement`:** optional. `auto` picks whichever side has room. Under 640px wide the card always docks to the top or bottom edge, away from the anchor, clear of the mobile header and bottom bar. It also stays clear of fixed chrome marked `data-tour-inset="top"`, `"bottom"` or `"left"` (the desktop side navigation); mark any new fixed bar the same way.
+- **`placement`:** optional. `auto` picks whichever side has room. Under 640px wide the card always docks to the top or bottom edge, away from the anchor and never over the top of a tall one, clear of the mobile header and bottom bar. If the card still covers the anchor once the page has stopped scrolling, the page scrolls once more so both fit, or so a phone shows the anchor's top. A section too tall to fit with the card on a desktop keeps the card pinned over its edge, so anchor the specific field instead. The card also stays clear of fixed chrome marked `data-tour-inset="top"`, `"bottom"` or `"left"` (the desktop side navigation). The desktop account capsule counts as a top bar too. Mark any new fixed bar the same way.
 
 **Writing.** Keep tours to 5 steps or fewer, and each step to one or two short paragraphs. Say what the thing is *for* and when it happens, not where it is. Use the UI's own terms ("Fantasy Budget", never "FAAB").
+
+**Teach each idea once.** The scoring rule lives in `draft-room` step 2, and what a counterpick is lives in `counterpick-round` step 1 and `bidding`. Elsewhere, refer to it in half a sentence.
+
+**Replay only.** A tour whose page already explains itself can set `autoStart: () => false`, so it plays only when asked. `league-settings` does: its fields have their own helper text, and the setup tour already says to check Settings. That makes it the one exception to the newcomers rule below.
 
 ## Context (`ctx`)
 
@@ -90,7 +94,8 @@ The provider starts a tour on its own only when all of these hold:
 - its `autoStart`, if it has one, passes;
 - the user hasn't finished or hidden it at this version, and it isn't snoozed;
 - automatic tours are on in Settings → Tours;
-- no other tour has started by itself on this page visit. A page that starts offering a new tour while it's open (the Draft tab moving from setup to drafting) counts as a new visit.
+- no other tour has started by itself on this page visit. A tour the page only starts offering while it's open (the Draft tab moving from setup to drafting) still gets its turn;
+- this visit didn't begin within 10 minutes of an automatic tour ending, so clicking through a league's tabs doesn't mean a tour on each. A reload counts as a new visit. A tour that misses its turn starts on a later visit, never on a page left open past the gap, and "Show me around" still plays it. Each browser tab keeps its own gap, per user; closing the tab or "Show again" in Settings ends it early. Tours marked `essential: true` skip the gap: the newcomer steps that come right after an action (`welcome`, `league-setup`, `league-waiting`, `draft-room`, `counterpick-round`). Leave feature tours unmarked.
 
 When several tours qualify, the one mounted first wins. If a page offers two tours, give them `when` rules that don't overlap.
 
@@ -104,9 +109,14 @@ A tour whose anchors never show up doesn't start at all, so a lone intro card is
 
 Tours always start for a user who asks: the account menu's **Tour this page**, `<TourButton>`, or Settings.
 
-### Onboarding tours start only for newcomers
+### Who a tour starts for
 
-`welcome`, `league-setup`, `league-waiting`, `league-settings`, `draft-room` and `counterpick-round` teach a first season. Each has `autoStart: (ctx) => ctx.newPlayer === true`. The page works out `newPlayer` with `isNewPlayer()` from `utils/onboarding.ts`, reading `getCachedMemberships()`. Someone who has had a team in an active or completed season isn't new. Pass `false` when the read fails, so nobody gets walked through by mistake. Use the same rule for a new beginner tour. Feature tours, such as `bidding`, start for everyone.
+- **Onboarding tours** teach a first season, so those that start by themselves have `autoStart: (ctx) => ctx.newPlayer === true`. The page works out `newPlayer` with `isNewPlayer()` from `utils/onboarding.ts`, reading `getCachedMemberships()`. Someone who has had a team in an active or completed season isn't new. Pass `false` when the read fails, so nobody gets walked through by mistake.
+- **Feature tours** start by themselves only for players new to the feature: a returning player already knows the tab and can still use "Show me around". `newPlayer` doesn't fit them, since it's false for anyone already in a season. Work out "new to this" from what the page knows, such as whether the player has finished a season. A tour for a feature that's new to everyone can leave `autoStart` out.
+
+### Season-tab tours start in a first season
+
+`league-overview`, `roster`, `bidding` and `trading` can't use `newPlayer`, because anyone on those tabs already has an active season. They use `autoStart: (ctx) => ctx.firstSeason`, worked out with `isFirstSeason()`: true until a season of the player's has finished. `standings` repeats Overview's point, so it has `autoStart: () => false`. `season-results` has no `autoStart`, so it starts for everyone the first time they open a finished season.
 
 ## How a tour ends
 
@@ -116,6 +126,8 @@ Tours always start for a user who asks: the account menu's **Tour this page**, `
 | chooses **Don't show again** | `dismissed` | Same. |
 | chooses **Not now** (the footer, or ✕), presses Escape, or leaves the page before the last step | `snoozed` | Starts again after 3 days. A second snooze of the same version counts as `dismissed`. |
 | chooses **Turn off all tours** (offered on the first step of a tour that started by itself) | `dismissed`, plus `prefs:tours = {enabled:false}` | Nothing starts by itself. Replay still works. A toast says where to turn them back on. |
+
+Raise a tour's `version` only when the page it explains has changed, so people who saw it need to see it again. Rewording a tour isn't a reason: everyone who finished it would get it again for nothing.
 
 `record_tour_outcome()` merges outcomes so that nothing can roll them back:
 

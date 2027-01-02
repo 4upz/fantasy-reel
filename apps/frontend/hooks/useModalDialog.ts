@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 
 /**
  * Native top-layer dialogs provide focus containment and make the page behind them inert.
@@ -28,7 +28,10 @@ export function useModalDialog(onClose: () => void, preventClose = false, closeO
     if (!preventCloseRef.current) closeRef.current()
   }, [])
 
-  useEffect(() => {
+  // A layout effect, so a dialog that replaces another (the trade composer
+  // replacing its loading state) opens in the same commit. Opening after paint
+  // left a moment with no modal, when Tab could reach the page behind.
+  useLayoutEffect(() => {
     const dialog = dialogRef.current
     if (!dialog) return
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
