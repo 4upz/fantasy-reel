@@ -54,7 +54,7 @@ public struct SupabasePushRepository: PushRepository {
         do {
             let rows: [PushPreferences] = try await client
                 .from("push_preferences")
-                .select("draft, bids, trades, my_movies, league_activity, season")
+                .select("draft, bids, trades, my_movies, league_activity, season, draft_live_activity")
                 .eq("user_id", value: userID.rawValue)
                 .limit(1)
                 .execute()

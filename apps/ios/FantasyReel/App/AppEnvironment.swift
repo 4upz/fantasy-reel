@@ -40,6 +40,8 @@ final class AppEnvironment {
     let draft: any DraftRepository
     /// Push permission, this phone's token, the badge and push taps (O-01).
     let push: PushCenter
+    /// Draft Live Activity tokens; the server starts and updates them.
+    let liveActivities: LiveActivityCenter
 
     /// Repositories default to the live Supabase ones; previews and tests pass
     /// in-memory fakes (see `AppEnvironment.preview`).
@@ -95,7 +97,18 @@ final class AppEnvironment {
             bundleID: Bundle.main.bundleIdentifier ?? "com.fantasyreel.ios"
         )
         self.push = push
-        session.beforeSignOut = { await push.prepareForSignOut() }
+        let liveActivities = LiveActivityCenter(
+            repository: SupabaseLiveActivityRepository(provider: supabase),
+            environment: Self.pushEnvironment,
+            bundleID: Bundle.main.bundleIdentifier ?? "com.fantasyreel.ios",
+            deviceToken: { [weak push] in push?.deviceToken }
+        )
+        self.liveActivities = liveActivities
+        session.beforeSignOut = {
+            async let pushDone: Void = push.prepareForSignOut()
+            async let activitiesDone: Void = liveActivities.prepareForSignOut()
+            _ = await (pushDone, activitiesDone)
+        }
     }
 
     #if DEBUG

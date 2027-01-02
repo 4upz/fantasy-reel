@@ -46,9 +46,14 @@ struct RootView: View {
             await session.checkAppleCredential()
             // The person may have changed notification access in iOS Settings.
             await environment.push.refreshAuthorization()
+            // A Live Activity swiped away while the app was in the background.
+            await environment.liveActivities.reportMissing()
         }
         // Registers this phone's push token to whoever is signed in now.
-        .task(id: session.account?.id) { await environment.push.accountDidChange(session.account?.id) }
+        .task(id: session.account?.id) {
+            await environment.push.accountDidChange(session.account?.id)
+            await environment.liveActivities.accountDidChange(session.account?.id)
+        }
         .onAppear { environment.push.openLink = { link in handle(link) } }
         .onOpenURL { url in
             if let link = environment.deepLink(from: url) { handle(link) }

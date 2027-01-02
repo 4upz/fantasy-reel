@@ -31,9 +31,18 @@ final class PushSettingsModel {
 
     /// Flips the switch at once and puts it back if the save fails.
     func set(_ category: PushCategory, to enabled: Bool) {
+        update { $0[category] = enabled }
+    }
+
+    /// The draft Live Activity switch; the server reads it before starting one.
+    func setDraftLiveActivity(_ enabled: Bool) {
+        update { $0.draftLiveActivity = enabled }
+    }
+
+    private func update(_ change: (inout PushPreferences) -> Void) {
         guard !save.isRunning, var updated = preferences.value else { return }
         let previous = updated
-        updated[category] = enabled
+        change(&updated)
         preferences = .loaded(updated)
         save.run { [self] in
             do {
@@ -72,6 +81,7 @@ private struct PushSettingsContent: View {
                 .padding(.bottom, 4)
             permission
             categories
+            liveActivity
         }
         .navigationTitle("Push Notifications")
         .navigationBarTitleDisplayMode(.inline)
@@ -174,12 +184,45 @@ private struct PushSettingsContent: View {
         }
     }
 
+    // MARK: Live Activity
+
+    /// Shown once the switches load; the loading and failed states above
+    /// already cover this group too.
+    @ViewBuilder
+    private var liveActivity: some View {
+        if let preferences = model.preferences.value {
+            VStack(alignment: .leading, spacing: 8) {
+                SectionHeader("On the Lock Screen")
+                FRRowGroup(separatorInset: FRMetrics.plainSeparatorInset) {
+                    Toggle(isOn: Binding(
+                        get: { preferences.draftLiveActivity },
+                        set: { model.setDraftLiveActivity($0) }
+                    )) {
+                        label(
+                            title: "Draft Live Activity",
+                            detail: "Follow the draft on your Lock Screen and in the Dynamic Island, with the picks left until yours"
+                        )
+                    }
+                    .disabled(model.save.isRunning)
+                    .padding(.vertical, 10)
+                    .padding(.horizontal, FRMetrics.rowPadding)
+                    .frame(minHeight: 50)
+                }
+                GroupFootnote("Starts when a draft you're in begins and ends when it's over. You can also turn off Live Activities for Fantasy Reel in iPhone Settings.")
+            }
+        }
+    }
+
     private func label(_ category: PushCategory) -> some View {
+        label(title: category.title, detail: category.detail)
+    }
+
+    private func label(title: String, detail: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(category.title)
+            Text(title)
                 .frFont(.rowLabel)
                 .foregroundStyle(Color.frText)
-            Text(category.detail)
+            Text(detail)
                 .frFont(.meta)
                 .foregroundStyle(Color.frTextSecondary)
         }

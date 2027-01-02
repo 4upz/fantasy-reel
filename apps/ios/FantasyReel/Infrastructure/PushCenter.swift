@@ -73,6 +73,8 @@ final class PushCenter {
         didSet { defaults.set(token, forKey: Self.tokenKey) }
     }
     @ObservationIgnored private var upload: Task<Void, Never>?
+    /// This phone's notification token, for Live Activities (LiveActivityCenter).
+    var deviceToken: String? { token }
     @ObservationIgnored private var userID: UserID?
     /// The account the current token was last registered to.
     @ObservationIgnored private var registeredFor: (token: String, user: UserID)?

@@ -9,7 +9,33 @@
 /* Begin PBXBuildFile section */
 		9D84DAB9B3DBF25159BDBF61 /* FantasyReelCore in Frameworks */ = {isa = PBXBuildFile; productRef = 4EAB4C81CE1779F61D489E15 /* FantasyReelCore */; };
 		EF01E8E80FFBBFDCF088F59F /* FantasyReelAPI in Frameworks */ = {isa = PBXBuildFile; productRef = 45C77F1F658FE1B95A41DE21 /* FantasyReelAPI */; };
+		A1D0C0DE0000000000000008 /* FantasyReelCore in Frameworks */ = {isa = PBXBuildFile; productRef = A1D0C0DE0000000000000009 /* FantasyReelCore */; };
+		A1D0C0DE0000000000000012 /* FantasyReelWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A1D0C0DE0000000000000001 /* FantasyReelWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		A1D0C0DE0000000000000014 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 6BAA8197641CE0FE1F09F37A /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A1D0C0DE0000000000000005;
+			remoteInfo = FantasyReelWidgets;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		A1D0C0DE0000000000000011 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				A1D0C0DE0000000000000012 /* FantasyReelWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		479F95D0299E34D8846C86E4 /* FantasyReel.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FantasyReel.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -18,6 +44,8 @@
 		02EE64152EA076AF96FC6B72 /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Release.xcconfig; sourceTree = "<group>"; };
 		F6CCAC5927A9770D4ABE71F9 /* Local.example.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Local.example.xcconfig; sourceTree = "<group>"; };
 		7DF7FF59C64E5DD8D3C45BC4 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A1D0C0DE0000000000000001 /* FantasyReelWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = FantasyReelWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		A1D0C0DE0000000000000002 /* Widgets-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Widgets-Info.plist"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -28,6 +56,16 @@
 			);
 			target = 21F67539A3A1D77D14772171 /* FantasyReel */;
 		};
+		A1D0C0DE0000000000000004 /* Exceptions for "FantasyReel" folder in "FantasyReelWidgets" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				DesignSystem/Tokens/FRColor.swift,
+				DesignSystem/Tokens/FRTypography.swift,
+				Resources/Fonts/bricolage.ttf,
+				"Resources/Fonts/dm-sans.ttf",
+			);
+			target = A1D0C0DE0000000000000005 /* FantasyReelWidgets */;
+		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -35,8 +73,14 @@
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				A0E60EFB6118C7BA47EE6D6C /* Exceptions for "FantasyReel" folder in "FantasyReel" target */,
+				A1D0C0DE0000000000000004 /* Exceptions for "FantasyReel" folder in "FantasyReelWidgets" target */,
 			);
 			path = FantasyReel;
+			sourceTree = "<group>";
+		};
+		A1D0C0DE0000000000000003 /* FantasyReelWidgets */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = FantasyReelWidgets;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -51,6 +95,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A1D0C0DE0000000000000007 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A1D0C0DE0000000000000008 /* FantasyReelCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -58,6 +110,7 @@
 			isa = PBXGroup;
 			children = (
 				FB526B3BAE7EB532C4E412BC /* FantasyReel */,
+				A1D0C0DE0000000000000003 /* FantasyReelWidgets */,
 				EC2E0A5F06E86851FF62BABB /* Config */,
 				6E3FE633E4610776EA696DF1 /* Products */,
 			);
@@ -71,6 +124,7 @@
 				02EE64152EA076AF96FC6B72 /* Release.xcconfig */,
 				F6CCAC5927A9770D4ABE71F9 /* Local.example.xcconfig */,
 				7DF7FF59C64E5DD8D3C45BC4 /* Info.plist */,
+				A1D0C0DE0000000000000002 /* Widgets-Info.plist */,
 			);
 			path = Config;
 			sourceTree = "<group>";
@@ -79,6 +133,7 @@
 			isa = PBXGroup;
 			children = (
 				479F95D0299E34D8846C86E4 /* FantasyReel.app */,
+				A1D0C0DE0000000000000001 /* FantasyReelWidgets.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -93,10 +148,12 @@
 				8B8DA8F97184C4F96E1E0918 /* Sources */,
 				41168835A26A8C7A33D43F27 /* Frameworks */,
 				2193CDB6EDB914508497A11B /* Resources */,
+				A1D0C0DE0000000000000011 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				A1D0C0DE0000000000000013 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				FB526B3BAE7EB532C4E412BC /* FantasyReel */,
@@ -110,6 +167,29 @@
 			productReference = 479F95D0299E34D8846C86E4 /* FantasyReel.app */;
 			productType = "com.apple.product-type.application";
 		};
+		A1D0C0DE0000000000000005 /* FantasyReelWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A1D0C0DE0000000000000017 /* Build configuration list for PBXNativeTarget "FantasyReelWidgets" */;
+			buildPhases = (
+				A1D0C0DE0000000000000006 /* Sources */,
+				A1D0C0DE0000000000000007 /* Frameworks */,
+				A1D0C0DE0000000000000010 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				A1D0C0DE0000000000000003 /* FantasyReelWidgets */,
+			);
+			name = FantasyReelWidgets;
+			packageProductDependencies = (
+				A1D0C0DE0000000000000009 /* FantasyReelCore */,
+			);
+			productName = FantasyReelWidgets;
+			productReference = A1D0C0DE0000000000000001 /* FantasyReelWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -121,6 +201,9 @@
 				LastUpgradeCheck = 2600;
 				TargetAttributes = {
 					21F67539A3A1D77D14772171 = {
+						CreatedOnToolsVersion = 26.0;
+					};
+					A1D0C0DE0000000000000005 = {
 						CreatedOnToolsVersion = 26.0;
 					};
 				};
@@ -143,12 +226,20 @@
 			projectRoot = "";
 			targets = (
 				21F67539A3A1D77D14772171 /* FantasyReel */,
+				A1D0C0DE0000000000000005 /* FantasyReelWidgets */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		2193CDB6EDB914508497A11B /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1D0C0DE0000000000000010 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -165,7 +256,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A1D0C0DE0000000000000006 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		A1D0C0DE0000000000000013 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A1D0C0DE0000000000000005 /* FantasyReelWidgets */;
+			targetProxy = A1D0C0DE0000000000000014 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		2C6EC6BDCB409FF786ECA77B /* Debug */ = {
@@ -294,6 +400,66 @@
 			};
 			name = Release;
 		};
+		A1D0C0DE0000000000000015 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = "";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/Widgets-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Fantasy Reel";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(FR_BUNDLE_IDENTIFIER).widgets";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = NO;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = nonisolated;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		A1D0C0DE0000000000000016 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = "";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/Widgets-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Fantasy Reel";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(FR_BUNDLE_IDENTIFIER).widgets";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = NO;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = nonisolated;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -311,6 +477,15 @@
 			buildConfigurations = (
 				F020CBEB3C1ED3ACDB06D086 /* Debug */,
 				9AAB30AAE7836FAF0944767F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A1D0C0DE0000000000000017 /* Build configuration list for PBXNativeTarget "FantasyReelWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A1D0C0DE0000000000000015 /* Debug */,
+				A1D0C0DE0000000000000016 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
@@ -334,6 +509,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = E365D82F882B0736CB1D00C1 /* XCLocalSwiftPackageReference "Packages/FantasyReelKit" */;
 			productName = FantasyReelAPI;
+		};
+		A1D0C0DE0000000000000009 /* FantasyReelCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = E365D82F882B0736CB1D00C1 /* XCLocalSwiftPackageReference "Packages/FantasyReelKit" */;
+			productName = FantasyReelCore;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
