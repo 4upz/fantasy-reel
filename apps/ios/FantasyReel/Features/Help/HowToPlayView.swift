@@ -123,7 +123,7 @@ struct HowToPlayView: View {
                     "Join or create a league with friends",
                     "Draft movies you think will be critically acclaimed",
                     "Wait for your movies to release and get reviewed",
-                    "Earn fantasy points based on the Rotten Tomatoes Tomatometer",
+                    "Earn fantasy points based on their critic scores",
                     "The manager with the most points at the end wins!",
                 ])
             }
@@ -184,7 +184,7 @@ struct HowToPlayView: View {
 
     private var scoring: some View {
         GuideSection("Scoring system", systemImage: Topic.scoring.systemImage) {
-            Paragraph("Fantasy points come from a single number: the Rotten Tomatoes Tomatometer. The baseline is 60%, RT's own “Fresh” line. Fresh movies earn points, rotten movies cost you points, and each league chooses whether points above 90% count double.")
+            Paragraph("Fantasy points come from a single number: the movie's Rotten Tomatoes critic score. The baseline is 60%, RT's own “Fresh” line. Fresh movies earn points, rotten movies cost you points, and each league chooses whether points above 90% count double.")
             GuideCard(title: "How points are calculated") {
                 VStack(alignment: .leading, spacing: 14) {
                     ScoringRule(tone: .success, systemImage: "chart.line.uptrend.xyaxis", title: "60%+ · Fresh", detail: "+1 point for each point above 60, all the way to 100%")
@@ -205,7 +205,7 @@ struct HowToPlayView: View {
                 ScoreExample(title: "Rotten", score: "RT 35%", lines: ["−15 at 40%, tapering below", "Losses cap out near −20"], total: "−16 pts", isPositive: false)
                 ScoreExample(title: "Counterpick on a hit", score: "RT 96%, counterpicked", lines: ["A counterpick loses whatever the movie earns", "−42 in a league with double points on"], total: "−36 pts", isPositive: false)
             }
-            Callout(title: "Score source", text: "Points come from one number, the Rotten Tomatoes Tomatometer. 60% is break-even: above it a movie earns points, below it a movie loses them. Scores update nightly, even before release if critics review early, but a movie's points only count toward your total once it releases; until then its score shows as Pre-release. A movie without a Tomatometer yet shows as Pending.")
+            Callout(title: "Score source", text: "Points come from one number, the movie's Rotten Tomatoes critic score. 60% is break-even: above it a movie earns points, below it a movie loses them. Scores update nightly, even before release if critics review early, but a movie's points only count toward your total once it releases; until then its score shows as Pre-release. A movie without a critic score yet shows as Pending.")
         }
     }
 
@@ -219,7 +219,7 @@ struct HowToPlayView: View {
                     "When bidding closes, the highest bid wins if that team has a roster slot and budget left. If not, the movie goes to the next eligible bidder at their own bid",
                     "Winning bid amount is deducted from your fantasy budget",
                     "Budget doesn't reset, so spend wisely!",
-                    "Movies that already have a Tomatometer score can't be bid on or traded",
+                    "Movies that already have a critic score can't be bid on or traded",
                 ])
             }
             GuideCard(title: "Dropping movies") {

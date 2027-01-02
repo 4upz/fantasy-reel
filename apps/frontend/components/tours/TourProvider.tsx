@@ -9,6 +9,7 @@ import { trackEvent } from '@/utils/analytics'
 import { getTour, TOUR_LIST, type TourId } from '@/tours/registry'
 import {
   applicableSteps,
+  inAutoStartGap,
   isTourSeen,
   pickAutoStart,
   tourKey,
@@ -37,6 +38,30 @@ const STABLE_POLLS = 3
 const PARTIAL_STABLE_POLLS = 12
 /** Give up waiting for an auto-started tour's anchors after this long. */
 const AUTO_START_TIMEOUT_MS = 8000
+
+/**
+ * When this browser tab's last automatic tour ended: the gap after it survives
+ * a reload and ends early if the tab is closed. Kept per user, so someone else
+ * signing in on the same tab isn't held back.
+ */
+const LAST_AUTO_END_PREFIX = 'fr:tours:last-auto-end:'
+
+function readLastAutoEnd(userId: string): number | null {
+  try {
+    const value = Number(window.sessionStorage.getItem(LAST_AUTO_END_PREFIX + userId))
+    return value > 0 ? value : null
+  } catch {
+    return null
+  }
+}
+
+function writeLastAutoEnd(userId: string, at: number) {
+  try {
+    window.sessionStorage.setItem(LAST_AUTO_END_PREFIX + userId, String(at))
+  } catch {
+    // Storage blocked: the gap still holds until the next full page load.
+  }
+}
 
 interface Registration {
   order: number
@@ -166,7 +191,12 @@ export function TourProvider({ userId, initialState, children }: Props): React.R
   // moving from setup to drafting) is new and gets its own chance. A tour
   // that couldn't start (its elements never showed) joins alone, so the
   // page's next tour gets a turn. Leaving the path starts a new visit.
-  const visit = useRef<{ pathname: string; tried: Set<string> }>({ pathname: '', tried: new Set() })
+  //
+  // A visit that begins within the gap after an automatic tour is `held`: only
+  // essential tours start by themselves on it. That's settled as it begins, so
+  // no tour pops up over a page left open until the gap runs out.
+  const visit = useRef({ pathname: '', held: false, tried: new Set<string>() })
+  const lastAutoEnd = useRef<number | null>(null)
 
   const tourState = useCallback(
     (id: string) => states.get(tourKey(id)) as TourState | undefined,
@@ -220,9 +250,13 @@ export function TourProvider({ userId, initialState, children }: Props): React.R
       if (!current) return
       activeRef.current = null
       setActive(null)
+      if (current.automatic) {
+        lastAutoEnd.current = Date.now()
+        writeLastAutoEnd(userId, lastAutoEnd.current)
+      }
       if (status) void record(current.tour, status)
     },
-    [record]
+    [record, userId]
   )
 
   const launch = useCallback(async (id: TourId, ctx: TourContext, automatic: boolean, cancelled: () => boolean) => {
@@ -283,12 +317,16 @@ export function TourProvider({ userId, initialState, children }: Props): React.R
   useEffect(() => {
     void registrationsVersion
     if (!ready || !enabled || active || automationOptedOut()) return
-    if (visit.current.pathname !== pathname) visit.current = { pathname, tried: new Set() }
-    const tried = visit.current.tried
+    if (visit.current.pathname !== pathname) {
+      lastAutoEnd.current ??= readLastAutoEnd(userId)
+      visit.current = { pathname, held: inAutoStartGap(lastAutoEnd.current, Date.now()), tried: new Set() }
+    }
+    const { held, tried } = visit.current
     const offered = [...registrations.current.values()]
     const candidates = offered
       .filter((registration) => !tried.has(registration.id))
       .map((registration) => ({ tour: getTour(registration.id)!, ctx: registration.ctx, order: registration.order }))
+      .filter((candidate) => !held || candidate.tour.essential)
     const outcomes = new Map(
       TOUR_LIST.map((tour) => [tour.id, tourState(tour.id)] as const).filter((entry): entry is [string, TourState] => entry[1] !== undefined)
     )
@@ -310,7 +348,7 @@ export function TourProvider({ userId, initialState, children }: Props): React.R
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [ready, enabled, active, pathname, registrationsVersion, tourState, launch])
+  }, [ready, enabled, active, pathname, registrationsVersion, tourState, launch, userId])
 
   const reset = useCallback(
     async (id?: TourId) => {
@@ -322,6 +360,10 @@ export function TourProvider({ userId, initialState, children }: Props): React.R
       for (const key of keys) applyState(key, null)
       if (id) visit.current.tried.delete(id)
       else visit.current.tried.clear()
+      // Asked to see it again: don't make them wait out the gap.
+      visit.current.held = false
+      lastAutoEnd.current = null
+      writeLastAutoEnd(userId, 0)
     },
     [supabase, userId, states, applyState]
   )

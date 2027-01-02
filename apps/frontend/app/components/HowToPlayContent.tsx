@@ -166,7 +166,7 @@ export default function HowToPlayContent({ publicView = false }: { publicView?: 
                   <span className="type-number flex items-center justify-center w-6 h-6 rounded-full bg-gold text-foreground-inverse flex-shrink-0">
                     4
                   </span>
-                  <span>Earn fantasy points based on the Rotten Tomatoes Tomatometer</span>
+                  <span>Earn fantasy points based on their critic scores</span>
                 </li>
                 <li className="flex items-start gap-3">
                   <span className="type-number flex items-center justify-center w-6 h-6 rounded-full bg-gold text-foreground-inverse flex-shrink-0">
@@ -314,7 +314,7 @@ export default function HowToPlayContent({ publicView = false }: { publicView?: 
           {/* Scoring */}
           <Section id="scoring" icon={<Trophy className="w-5 h-5" />} title="Scoring system">
             <p>
-              Fantasy points come from a single number: the <strong>Rotten Tomatoes Tomatometer</strong>.
+              Fantasy points come from a single number: the movie&apos;s <strong>Rotten Tomatoes critic score</strong>.
               The baseline is <strong>60%</strong> - RT&apos;s own &ldquo;Fresh&rdquo; line. Fresh movies earn
               points, rotten movies cost you points, and each league chooses whether points above 90% count double.
             </p>
@@ -409,11 +409,11 @@ export default function HowToPlayContent({ publicView = false }: { publicView?: 
 
             <div className="alert alert-warning mt-6">
               <p>
-                <strong>Score Source:</strong> Points come from one number, the Rotten Tomatoes
-                Tomatometer. 60% is break-even: above it a movie earns points, below it a movie
+                <strong>Score Source:</strong> Points come from one number, the movie&apos;s Rotten
+                Tomatoes critic score. 60% is break-even: above it a movie earns points, below it a movie
                 loses them. Scores update nightly, even before release if critics review early, but
                 a movie&apos;s points only count toward your total once it releases - until then its
-                score shows as Pre-release. A movie without a Tomatometer yet shows as Pending.
+                score shows as Pre-release. A movie without a critic score yet shows as Pending.
               </p>
             </div>
           </Section>
@@ -450,7 +450,7 @@ export default function HowToPlayContent({ publicView = false }: { publicView?: 
                 </li>
                 <li className="flex items-start gap-2">
                   <ArrowRight className="w-4 h-4 text-gold flex-shrink-0 mt-0.5" />
-                  <span>Movies that already have a Tomatometer score can&apos;t be bid on or traded</span>
+                  <span>Movies that already have a critic score can&apos;t be bid on or traded</span>
                 </li>
               </ul>
             </div>
