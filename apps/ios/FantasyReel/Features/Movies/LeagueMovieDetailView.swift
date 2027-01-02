@@ -140,12 +140,19 @@ private struct MovieDetailScreen: View {
         }
         // Our row's date is what the server's release gate uses.
         let releaseDate = model.holding?.releaseDate ?? model.movie?.releaseDate ?? details.releaseDate
+        // A movie released before the season can't score in it: show its
+        // plain points, not "Points this season" under this season's rules.
+        let scoringSeason = selection.map(\.season).flatMap { season in
+            model.holding == nil
+                && LeagueMovieStatus.unheld(releaseDate: releaseDate, in: season) == .outOfPlay(.releasedBeforeSeason)
+                ? nil : season
+        }
         MovieScoreCard(
             tmdbID: model.tmdbID,
             releaseDate: releaseDate,
             movie: model.movie,
             holding: model.holding,
-            season: selection?.season
+            season: scoringSeason
         )
         if let selection {
             OwnershipSection(
