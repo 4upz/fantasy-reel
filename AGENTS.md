@@ -55,6 +55,8 @@ The Vercel frontend project is `fantasy-reel-frontend`.
 6. Before committing, inspect `git status`, `git diff --stat`, and the staged diff.
    Stage all task-related files by explicit path; leave unrelated changes alone.
    Push, merge, and deployment require authorization for those actions.
+7. Open changes that build on each other as a GitHub stack, not separate PRs
+   against `main`. Follow "Stacked pull requests" in `CLAUDE.md`.
 
 ## Verification
 

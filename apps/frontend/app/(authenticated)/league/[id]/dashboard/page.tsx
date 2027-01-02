@@ -7,7 +7,7 @@ import DashboardClient from './DashboardClient'
 import { buildTeamInfoByTeamId, getMovieStatus, getParticipantDisplayName } from '@/utils/league'
 import { holdingSourceName } from '@/utils/holdings'
 import { fetchSeriesSeasons, fetchStandings } from '@/utils/seasonQueries'
-import { championPoints, resolveChampions, seasonStandings } from '@/utils/seasons'
+import { championPoints, resolveChampions, seasonAfter, seasonStandings } from '@/utils/seasons'
 import type {
   League,
   DashboardTeam,
@@ -209,7 +209,7 @@ export default async function DashboardPage({ params }: PageProps) {
       todayIso={todayIso}
       isOwner={typedLeague.owner_id === user.id}
       firstSeason={isFirstSeason(memberships)}
-      nextSeasonId={seasons.find((season) => season.season_year === typedLeague.season_year + 1)?.id}
+      nextSeason={seasonAfter(seasons, typedLeague.season_year)}
       champions={champions}
       championPoints={championPoints(champions, rows)}
       participantNames={participantsData.map((p) => getParticipantDisplayName(p, 'Unnamed player'))}

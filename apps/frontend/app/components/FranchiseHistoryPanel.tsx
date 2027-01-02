@@ -198,7 +198,7 @@ export default function FranchiseHistoryPanel({
               .
             </>
           ) : (
-            'None of the prior films have a Tomatometer yet.'
+            'No prior scores yet.'
           )}
         </span>
       </p>

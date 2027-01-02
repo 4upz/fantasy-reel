@@ -215,7 +215,7 @@ struct ProjectionCard: View {
         FRCard {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 8) {
-                    Text("Projected Tomatometer")
+                    Text("Projected critic score")
                         .frFont(.cardTitle)
                         .foregroundStyle(Color.frText)
                         .accessibilityAddTraits(.isHeader)

@@ -54,15 +54,19 @@ private struct MovieDetailScreen: View {
                 if let error = model.leagueError {
                     InlineBanner(tone: .warning, title: "Some details are missing", message: error, actionTitle: "Retry", action: reload)
                 }
+                // Our row's date is what the server's release gate uses.
+                let releaseDate = model.holding?.releaseDate ?? model.movie?.releaseDate ?? details.releaseDate
                 ScoreCard(
-                    // Our row's date is what the server's release gate uses.
-                    releaseDate: model.holding?.releaseDate ?? model.movie?.releaseDate ?? details.releaseDate,
+                    releaseDate: releaseDate,
                     movie: model.movie,
                     holding: model.holding,
                     season: selection?.season
                 )
                 if let selection {
-                    OwnershipSection(selection: selection, holding: model.holding, isUnknown: model.holdingUnknown, myTeamID: myTeamID)
+                    OwnershipSection(
+                        selection: selection, holding: model.holding, releaseDate: releaseDate,
+                        isUnknown: model.holdingUnknown, myTeamID: myTeamID
+                    )
                     LeagueMovieActions(context: LeagueMovieContext(
                         selection: selection,
                         details: details,
@@ -224,7 +228,7 @@ private struct ScoreCard: View {
                     Text(rtScore.map { FranchiseText.tomatometer($0) } ?? "--")
                         .frFont(.numberHero)
                         .foregroundStyle(preRelease ? Color.frTextSecondary : Color.frText)
-                        .accessibilityLabel(rtScore.map { "Tomatometer \(FranchiseText.tomatometer($0))" } ?? "No Tomatometer yet")
+                        .accessibilityLabel(rtScore.map { "Critic score \(FranchiseText.tomatometer($0))" } ?? "No critic score yet")
                     Spacer()
                     PointsTrail(points: points, preRelease: preRelease, caption: preRelease ? "at release" : "points", valueRole: .numberLarge, columnWidth: nil)
                 }
@@ -250,7 +254,7 @@ private struct ScoreCard: View {
             return "This season pays double for every point above 90%, included here. Scored movies can't be bid on or traded."
         }
         return season == nil
-            ? "Points are the Tomatometer minus 60, with smaller penalties further below 60%."
+            ? "Points are the critic score minus 60, with smaller penalties further below 60%."
             : "Scored movies can't be bid on or traded."
     }
 }
@@ -260,6 +264,7 @@ private struct ScoreCard: View {
 private struct OwnershipSection: View {
     let selection: LeagueSelection
     let holding: TeamHolding?
+    let releaseDate: DateOnly?
     let isUnknown: Bool
     let myTeamID: TeamID?
 
@@ -287,8 +292,10 @@ private struct OwnershipSection: View {
                     EmptyView()
                 }
             } else {
-                ListRow(title: "Available", meta: availableMeta) {
-                    IconTile(systemImage: "checkmark.circle", tint: .frSuccess)
+                let status = LeagueMovieStatus.unheld(releaseDate: releaseDate, in: selection.season)
+                let isAvailable = status == .available
+                ListRow(title: status.label, meta: unheldMeta(status)) {
+                    IconTile(systemImage: isAvailable ? "checkmark.circle" : "minus.circle", tint: isAvailable ? .frSuccess : .frTextSecondary)
                 } trailing: {
                     EmptyView()
                 }
@@ -316,11 +323,21 @@ private struct OwnershipSection: View {
         holding.isCounterpicked ? "They score the inverse of this movie's points" : "Nobody has counterpicked it"
     }
 
-    private var availableMeta: String {
-        switch selection.season.status {
-        case .setup, .drafting, .counterpicking: "Not drafted yet"
-        case .completed: "Nobody held it at season's end"
-        default: "No team holds it this season"
+    private func unheldMeta(_ status: LeagueMovieStatus) -> String {
+        let season = selection.season
+        switch status {
+        case .outOfPlay(.releasedBeforeSeason):
+            let year = releaseDate.map { "in \(String($0.year))" } ?? "earlier"
+            return "Released \(year), before the \(String(season.seasonYear)) season"
+        case .outOfPlay(.released):
+            return season.status == .active ? "Released movies can't be picked up" : "Released movies can't be drafted"
+        case .outOfPlay(.seasonOver):
+            return "Nobody held it at season's end"
+        default:
+            switch season.status {
+            case .setup, .drafting, .counterpicking: return "Not drafted yet"
+            default: return "No team holds it this season"
+            }
         }
     }
 }
@@ -374,7 +391,7 @@ private struct FranchiseSection: View {
                             title: film.title,
                             meta: [MovieFacts.year(film.releaseDate), "Earlier film in the series"].compactMap { $0 }.joined(separator: " · "),
                             posterURL: film.posterURL,
-                            accessibilityLabel: "\(film.title), \(MovieFacts.year(film.releaseDate) ?? "earlier film"), Tomatometer \(FranchiseText.tomatometer(film.rtScore))"
+                            accessibilityLabel: "\(film.title), \(MovieFacts.year(film.releaseDate) ?? "earlier film"), critic score \(FranchiseText.tomatometer(film.rtScore))"
                         ) {
                             Text("RT \(FranchiseText.tomatometer(film.rtScore))")
                                 .frFont(.numberSmall)
@@ -411,9 +428,9 @@ private struct FranchiseChart: View {
                         .foregroundStyle(Color.frTextSecondary)
                 }
             ForEach(Array(films.enumerated()), id: \.element.id) { index, film in
-                LineMark(x: .value("Film", index + 1), y: .value("Tomatometer", film.rtScore ?? 0))
+                LineMark(x: .value("Film", index + 1), y: .value("Critic score", film.rtScore ?? 0))
                     .foregroundStyle(Color.frGold)
-                PointMark(x: .value("Film", index + 1), y: .value("Tomatometer", film.rtScore ?? 0))
+                PointMark(x: .value("Film", index + 1), y: .value("Critic score", film.rtScore ?? 0))
                     .foregroundStyle((film.rtScore ?? 0) >= FranchiseText.breakEven ? Color.frGold : Color.frCrimson)
             }
         }

@@ -35,6 +35,7 @@ enum ScreenshotScene: String, CaseIterable {
     case movieSearch
     case movieSearchIdle
     case movieDetail
+    case movieDetailPastSeason
     case wishlist
     case wishlistEmpty
     case sharedWishlists
@@ -122,7 +123,7 @@ struct ScreenshotSceneView: View {
     }
 
     private static let movieResearchScenes: Set<ScreenshotScene> = [
-        .movieSearch, .movieSearchIdle, .movieDetail, .wishlist, .wishlistEmpty, .sharedWishlists,
+        .movieSearch, .movieSearchIdle, .movieDetail, .movieDetailPastSeason, .wishlist, .wishlistEmpty, .sharedWishlists,
     ]
 
     private static let teamMarketScenes: Set<ScreenshotScene> = [

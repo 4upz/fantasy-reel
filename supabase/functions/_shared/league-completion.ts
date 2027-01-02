@@ -189,8 +189,11 @@ export async function reigningChampionUserIds(
       .from('leagues')
       .select('winner_team_ids')
       .eq('series_id', seriesId)
-      .eq('season_year', seasonYear - 1)
+      // Not always last year: a season nobody drafted moves on to a later one.
+      .lt('season_year', seasonYear)
       .eq('status', COMPLETED_STATUS)
+      .order('season_year', { ascending: false })
+      .limit(1)
       .maybeSingle()
 
     if (error || !previous?.winner_team_ids?.length) return empty

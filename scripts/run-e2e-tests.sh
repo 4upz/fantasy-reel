@@ -29,9 +29,15 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
 cd "$PROJECT_ROOT"
 
+# Ask the CLI that started the stack: versions print different service role keys,
+# and cron functions accept only the running one (docs/CLOUD-SESSIONS.md).
+SUPABASE="npx supabase"
+# By full path: under `npm run`, a bare `supabase` is the lockfile's.
+[ "$CLAUDE_CODE_REMOTE" = "true" ] && [ -x /usr/local/bin/supabase ] && SUPABASE=/usr/local/bin/supabase
+
 # Check if Supabase is running
 echo -e "${YELLOW}Checking Supabase status...${NC}"
-if ! npx supabase status > /dev/null 2>&1; then
+if ! $SUPABASE status > /dev/null 2>&1; then
     echo -e "${RED}❌ Supabase is not running.${NC}"
     echo ""
     echo "Please start Supabase first:"
@@ -45,7 +51,7 @@ echo ""
 
 # Extract Supabase keys
 echo -e "${YELLOW}Extracting Supabase keys...${NC}"
-SUPABASE_STATUS=$(npx supabase status --output json 2>/dev/null)
+SUPABASE_STATUS=$($SUPABASE status --output json 2>/dev/null)
 
 export SUPABASE_SERVICE_ROLE_KEY=$(echo "$SUPABASE_STATUS" | jq -r '.SERVICE_ROLE_KEY')
 export NEXT_PUBLIC_SUPABASE_ANON_KEY=$(echo "$SUPABASE_STATUS" | jq -r '.ANON_KEY')

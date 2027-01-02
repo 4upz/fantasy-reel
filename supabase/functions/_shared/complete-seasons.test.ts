@@ -279,4 +279,83 @@ Deno.test('runCompleteSeasons', async (t) => {
       fetchStub.restore()
     }
   })
+
+  const unplayedDb = (...leagues: Row[]): MockDb => ({
+    leagues,
+    league_participants: [
+      { id: PARTICIPANT_A, league_id: OVERDUE_ID, user_id: USER_A, status: 'active' },
+      { id: 'left', league_id: OVERDUE_ID, user_id: 'someone-who-left', status: 'left' },
+    ],
+    discord_channels: [channel(OVERDUE_ID)],
+    notifications: [],
+    discord_notification_log: [],
+  })
+
+  for (const [status, outcome, expected] of [
+    ['setup', 'setup', 'now set up for 2027'],
+    ['drafting', 'draft_continued', 'every pick so far stays'],
+    ['counterpicking', 'draft_restarted', 'its picks were cleared'],
+  ]) {
+    await t.step(`moves an overdue ${status} season and tells its players (${outcome})`, async () => {
+      const db = unplayedDb(
+        league(OVERDUE_ID, dateOnly(-1), { status }),
+        league(FUTURE_ID, dateOnly(30), { status })
+      )
+      const moved: unknown[] = []
+      const client = createMockDbClient(db, {
+        rpc: {
+          advance_unplayed_season: (args?: Row) => {
+            moved.push(args?.p_league_id)
+            return { ok: true, outcome, previous_season_year: 2026, season_year: 2027 }
+          },
+        },
+      })
+      const fetchStub = stubFetch()
+      try {
+        const result = await runCompleteSeasons(client)
+        assertEquals(moved, [OVERDUE_ID])
+        assertEquals([result.seasons_moved, result.seasons_completed, result.seasons_failed], [1, 0, 0])
+        assertEquals(db.notifications.map((n) => [n.user_id, n.type]), [[USER_A, 'season_started']])
+        assertStringIncludes(db.notifications[0].title as string, 'moved to the 2027 season')
+        assertStringIncludes(db.notifications[0].body as string, expected)
+        assertEquals(fetchStub.calls.length, 1)
+      } finally {
+        fetchStub.restore()
+      }
+    })
+  }
+
+  await t.step('says nothing when the season only got a later end date, or no longer needs moving', async () => {
+    for (const answer of [
+      { ok: true, outcome: 'setup', previous_season_year: 2027, season_year: 2027 },
+      { ok: false, reason: 'already_played' },
+    ]) {
+      const db = unplayedDb(league(OVERDUE_ID, dateOnly(-1), { status: 'setup' }))
+      const client = createMockDbClient(db, { rpc: { advance_unplayed_season: answer } })
+      const fetchStub = stubFetch()
+      try {
+        const result = await runCompleteSeasons(client)
+        assertEquals([result.seasons_moved, result.seasons_skipped], answer.ok ? [1, 0] : [0, 1])
+        assertEquals(db.notifications, [])
+        assertEquals(fetchStub.calls.length, 0)
+      } finally {
+        fetchStub.restore()
+      }
+    }
+  })
+
+  await t.step('a season that cannot be moved is reported as failed', async () => {
+    const db = unplayedDb(league(OVERDUE_ID, dateOnly(-1), { status: 'setup' }))
+    const client = createMockDbClient(db, {
+      rpc: { advance_unplayed_season: () => { throw new Error('boom') } },
+    })
+    const fetchStub = stubFetch()
+    try {
+      const result = await runCompleteSeasons(client)
+      assertEquals([result.seasons_moved, result.seasons_failed, result.errors.length], [0, 1, 1])
+      assertEquals(db.notifications, [])
+    } finally {
+      fetchStub.restore()
+    }
+  })
 })
