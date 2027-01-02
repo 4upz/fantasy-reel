@@ -130,18 +130,20 @@ export default function NotificationBell() {
   }
 
   return (
-    <div className="relative" ref={dropdownRef}>
+    // Below lg the panel is placed against the account cluster rather than the
+    // bell, so it keeps the page gutter on both sides of a narrow screen.
+    <div className="lg:relative" ref={dropdownRef}>
       <button
         ref={triggerRef}
         onClick={handleToggle}
-        className="relative p-2 rounded-lg hover:bg-surface-hover transition-colors cursor-pointer"
+        className="relative block p-3 lg:p-2 rounded-lg hover:bg-surface-hover transition-colors cursor-pointer"
         aria-label={`Notifications${unreadCount > 0 ? ` (${unreadCount} unread)` : ''}`}
         aria-expanded={isOpen}
         aria-controls={panelId}
       >
         <Bell className="w-5 h-5 text-foreground-secondary" />
         {unreadCount > 0 && (
-          <span className="type-numeric absolute -top-1 -right-1 w-5 h-5 bg-crimson rounded-full flex items-center justify-center text-xs font-bold text-white">
+          <span className="type-numeric absolute top-0 right-0 lg:-top-1 lg:-right-1 w-5 h-5 bg-crimson rounded-full flex items-center justify-center text-xs font-bold text-white">
             {unreadCount > 9 ? '9+' : unreadCount}
           </span>
         )}
@@ -150,7 +152,7 @@ export default function NotificationBell() {
       {isOpen && (
         <div
           id={panelId}
-          className="absolute right-0 mt-2 flex max-h-[70vh] w-[min(20rem,calc(100vw-2rem))] flex-col overflow-hidden bg-surface border border-border rounded-lg shadow-heavy animate-fade-in z-50"
+          className="absolute right-1.5 lg:right-0 mt-2 flex max-h-[70vh] w-[min(20rem,calc(100vw-2rem))] flex-col overflow-hidden bg-surface border border-border rounded-lg shadow-heavy animate-fade-in z-50"
         >
           {/* Header */}
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 p-3 border-b border-border">
