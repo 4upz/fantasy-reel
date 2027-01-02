@@ -1,0 +1,137 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="../../ios-duo/mockups/kit.css"><link rel="stylesheet" href="../../ios-delight/mockups/delight.css"><style>
+.shot{gap:34px}
+.rowx{display:flex;gap:26px;align-items:flex-start;flex-wrap:wrap}
+.h{font:700 22px/1.2 "Bricolage";color:#e8e8e8;letter-spacing:-.01em}
+.h small{display:block;font:500 14px/1.4 "DM Sans";color:#b8b0a4;margin-top:4px;max-width:1100px}
+/* Lock Screen backdrop + activity. Sizes in pt. */
+.lock{width:402px;padding:18px 19px;border-radius:30px;background:radial-gradient(120% 90% at 20% 0%,#3a3550 0%,#1b1a24 55%,#0c0c10 100%);display:flex;flex-direction:column;gap:10px}
+.lock .clk{font:700 64px/1 "Bricolage";text-align:center;color:rgba(255,255,255,.85);letter-spacing:-.02em;margin:6px 0 10px}
+.la{position:relative;overflow:hidden;width:364px;min-height:150px;border-radius:24px;background:rgba(18,17,16,.92);padding:14px 16px 14px;display:flex;flex-direction:column;gap:8px}
+.la .top{display:flex;align-items:center;gap:8px;font:600 12px/1 "DM Sans";color:#b8b0a4}
+.la .top .mk{width:18px;height:18px;border-radius:5px;background:#c9a227;display:flex;align-items:center;justify-content:center}
+.la .top .mk svg{width:12px;height:12px}
+.la .top .sp{flex:1}
+.la .head{font:700 24px/1.1 "Bricolage";letter-spacing:-.015em;color:#e8e8e8}
+.la .head.gold{color:#c9a227}
+.la .sub{font:500 14px/1.3 "DM Sans";color:#b8b0a4}
+.la .sub b{color:#e8e8e8;font-weight:600}
+.timer{font:700 24px/1 "Bricolage";font-variant-numeric:tabular-nums lining-nums;color:#e8e8e8}
+.timer.gold{color:#c9a227}
+.hr{display:flex;align-items:flex-end;justify-content:space-between;gap:10px}
+.burst{position:absolute;right:-64px;bottom:-128px;width:210px;height:210px;opacity:.13;pointer-events:none}.la>*:not(.burst){position:relative}
+.burst.on{opacity:.3}
+/* Direction A: bulb track (one bulb per pick until yours; yours is the gold ticket) */
+.track{display:flex;align-items:center;gap:7px;margin-top:2px}
+.bulb{width:12px;height:12px;border-radius:50%;background:#3a3530;flex:none}
+.bulb.done{background:#5b5240}
+.bulb.now{background:#e8e8e8;box-shadow:0 0 0 3px rgba(232,232,232,.16)}
+.tix{height:20px;padding:0 8px;border-radius:5px;background:#c9a227;color:#0f0f0f;font:800 11px/20px "DM Sans";letter-spacing:.06em;flex:none}
+.tix.dim{background:#3a3530;color:#b8b0a4}
+.lastpick{display:flex;align-items:center;gap:8px;font:500 13px/1.25 "DM Sans";color:#b8b0a4}
+.lastpick .poster{width:20px;height:30px;border-radius:3px;padding:0}
+/* Direction B: board strip of team monograms in snake order */
+.strip{display:flex;align-items:center;gap:6px}
+.strip .av{width:32px;height:32px;border-radius:9px;font-size:12px}
+.strip .av.me{box-shadow:0 0 0 2px #0f0f0f,0 0 0 4px #c9a227}
+.strip .av.cur{box-shadow:0 0 0 2px #0f0f0f,0 0 0 4px #e8e8e8}
+.strip .arrow{color:#6a625a;font:600 12px "DM Sans"}
+.strip .lbl{font:600 11px/1 "DM Sans";color:#8a8078;text-align:center;margin-top:4px}
+.strip .cell{display:flex;flex-direction:column;align-items:center}
+.btn-la{height:34px;border-radius:17px;background:#c9a227;color:#0f0f0f;font:700 14px/34px "DM Sans";padding:0 16px;display:inline-block}
+.btn-la.ghost{background:rgba(255,255,255,.1);color:#e8e8e8}
+/* Dynamic Island */
+.isl-wrap{width:402px;border-radius:30px;background:#1a1a1f;padding:14px 0 18px;display:flex;flex-direction:column;align-items:center;gap:8px}
+.isl{background:#000;border-radius:22px;height:37px;display:flex;align-items:center;justify-content:space-between;padding:0 12px;color:#e8e8e8}
+.isl .cam{width:126px}
+.isl .l,.isl .r{display:flex;align-items:center;gap:5px;font:700 15px/1 "Bricolage";font-variant-numeric:tabular-nums}
+.isl .mk,.min .mk,.exp .mk{width:22px;height:22px;border-radius:6px;background:#c9a227;display:flex;align-items:center;justify-content:center}.mk svg{width:14px;height:14px}
+.min{width:37px;height:37px;border-radius:50%;background:#000;display:flex;align-items:center;justify-content:center}
+.exp{width:372px;border-radius:44px;background:#000;padding:18px 22px 18px;color:#e8e8e8;display:flex;flex-direction:column;gap:10px}
+.exp .r1{display:flex;align-items:center;gap:10px}
+.exp .r1 .grow{flex:1}
+.lbl2{font:600 12px/1.3 "DM Sans";color:#8a8078}
+.watch{width:196px;height:100px;border-radius:22px;background:#1a1816;padding:10px 12px;display:flex;flex-direction:column;gap:4px}
+.ring{width:22px;height:22px;border-radius:50%;border:3px solid #3a3530;border-top-color:#c9a227;border-right-color:#c9a227;flex:none}
+</style></head><body><div class="shot col" id="s"></div>
+<script>
+const MARK=`<svg viewBox="0 0 24 24" fill="#0f0f0f"><path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3a2 2 0 0 0 0 4v3a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-3a2 2 0 0 0 0-4z"/></svg>`;
+const BURST=`<svg class="burst {c}" viewBox="-100 -100 200 200">${Array.from({length:18},(_,i)=>{const a=i*20*Math.PI/180,b=(i*20+9)*Math.PI/180;return `<path d="M0 0L${100*Math.cos(a)} ${100*Math.sin(a)}L${100*Math.cos(b)} ${100*Math.sin(b)}Z" fill="#c9a227"/>`}).join('')}<circle r="22" fill="#121110"/><circle r="16" fill="#c9a227"/></svg>`;
+const burst=(on)=>BURST.replace('{c}',on?'on':'');
+const hdr=(right)=>`<div class="top"><span class="mk">${MARK}</span><span>Office Movie Club · Draft</span><span class="sp"></span><span>${right}</span></div>`;
+const track=(done,now,left)=>{let s='';for(let i=0;i<done;i++)s+='<span class="bulb done"></span>';s+= now?'<span class="bulb now"></span>':'';for(let i=0;i<left;i++)s+='<span class="bulb"></span>';return `<div class="track">${s}<span class="tix">YOU</span></div>`};
+const last=(p,t)=>`<div class="lastpick"><span class="poster ${p}"></span><span class="one">${t}</span></div>`;
+const lock=(inner,cap)=>`<div class="frame"><div class="lock">${inner}</div><div class="cap">${cap}</div></div>`;
+
+// ---------- Direction A: Marquee ticket ----------
+const A={
+ waiting:`<div class="la">${burst(0)}${hdr('Starts 8:00 PM')}
+   <div class="hr"><div><div class="head">Draft starts soon</div><div class="sub">You pick <b>4th</b> of 8 · 6 rounds</div></div><div class="timer">12:04</div></div>
+   <div class="track">${'<span class="bulb"></span>'.repeat(3)}<span class="tix">YOU</span></div></div>`,
+ picking:`<div class="la">${burst(0)}${hdr('Pick 14 of 48')}
+   <div class="hr"><div><div class="head">Bob is picking</div><div class="sub">You're up in <b>4 picks</b></div></div><div class="timer">2:31</div></div>
+   ${track(0,1,3)}${last('p2','Carol took <b style="color:#e8e8e8">The Lighthouse Keeper</b>')}</div>`,
+ next:`<div class="la">${burst(1)}${hdr('Pick 17 of 48')}
+   <div class="hr"><div><div class="head gold">You're up next</div><div class="sub">Dave is picking · round 3</div></div><div class="timer">0:48</div></div>
+   ${track(3,1,0)}${last('p5','Bob took <b style="color:#e8e8e8">Night Train to Lisbon</b>')}</div>`,
+ clock:`<div class="la" style="box-shadow:inset 0 0 0 1.5px rgba(201,162,39,.55)">${burst(1)}${hdr('Pick 18 of 48')}
+   <div class="hr"><div><div class="head gold">You're on the clock</div><div class="sub">Round 3 · Dave took <b>Paper Moons</b></div></div><div class="timer gold">1:12</div></div>
+   <div style="display:flex;gap:8px;margin-top:2px"><span class="btn-la">Make your pick</span></div></div>`,
+ auto:`<div class="la">${burst(0)}${hdr('Pick 18 of 48')}
+   <div class="hr"><div><div class="head">Auto-draft is picking</div><div class="sub">for you, in a few seconds · round 3</div></div><div class="timer">0:05</div></div>
+   <div style="display:flex;gap:8px;margin-top:2px"><span class="btn-la ghost">Pick myself</span></div></div>`,
+ counter:`<div class="la">${burst(0)}${hdr('Counterpick 3 of 8')}
+   <div class="hr"><div><div class="head">Counterpick round</div><div class="sub">Carol is choosing · you're up in <b>2</b></div></div><div class="timer">0:40</div></div>
+   ${track(1,1,1)}</div>`,
+ done:`<div class="la">${burst(1)}${hdr('Done')}
+   <div><div class="head">The draft is done</div><div class="sub">You drafted <b>6 movies</b> · first up: <b>Paper Moons</b>, May 14</div></div>
+   <div style="display:flex;gap:6px;margin-top:2px">${['p1','p5','p3','p6','p2','p7'].map(p=>`<span class="poster ${p}" style="width:26px;height:39px;border-radius:4px;padding:0"></span>`).join('')}</div></div>`
+};
+// ---------- Direction B: Board strip ----------
+const strip=(cur,me)=>{const t=[['a2','BN','Bob'],['a3','CC','Carol'],['a4','DK','Dave'],['a1','AS','You'],['a0','EW','Eli']];return `<div class="strip">${t.map((x,i)=>`<div class="cell"><span class="av ${x[0]} ${i==cur?'cur':''} ${i==me?'me':''}">${x[1]}</span><div class="lbl">${x[2]}</div></div>${i<t.length-1?'<span class="arrow">›</span>':''}`).join('')}</div>`};
+const B={
+ picking:`<div class="la">${hdr('Pick 14 of 48')}
+   <div class="hr"><div class="head" style="font-size:20px">You're up in 3 picks</div><div class="timer" style="font-size:20px">2:31</div></div>
+   ${strip(0,3)}</div>`,
+ clock:`<div class="la" style="box-shadow:inset 0 0 0 1.5px rgba(201,162,39,.55)">${hdr('Pick 18 of 48')}
+   <div class="hr"><div class="head gold" style="font-size:20px">You're on the clock</div><div class="timer gold" style="font-size:20px">1:12</div></div>
+   ${strip(3,3)}</div>`
+};
+
+// ---------- Dynamic Island (direction A) ----------
+const compact=(l,r,cap)=>`<div class="frame"><div class="isl-wrap"><div class="isl"><span class="l">${l}</span><span class="cam"></span><span class="r">${r}</span></div></div><div class="cap">${cap}</div></div>`;
+const mk=`<span class="mk">${MARK}</span>`;
+const expanded=(inner,cap)=>`<div class="frame"><div class="isl-wrap"><div class="exp">${inner}</div></div><div class="cap">${cap}</div></div>`;
+
+document.getElementById('s').innerHTML=`
+<div class="h">Draft Live Activity · two directions<small>Both use the Marquee tokens (gold on charcoal, Bricolage numbers). A puts one headline and a row of bulbs counting down to your ticket, with a sunburst that brightens as your turn gets close. B shows the next five teams in snake order. Timers count up from the last pick (we have no pick clock), so they tick on the phone without a push each second.</small></div>
+<div class="rowx">
+ ${lock(A.picking,'<b>A · Marquee ticket</b>Someone else is picking. One bulb per pick before yours; the white one is the pick in progress.')}
+ ${lock(A.clock,'<b>A · Marquee ticket</b>You\'re on the clock: gold headline, gold rim, brighter sunburst, one button into the draft room.')}
+ ${lock(B.picking,'<b>B · Board strip</b>The next five teams, current one ringed in white, you ringed in gold.')}
+ ${lock(B.clock,'<b>B · Board strip</b>On the clock. Denser, reads like the draft board; names truncate fast in 8-team leagues.')}
+</div>
+<div class="h">Every state, direction A (recommended)<small>Starts when the draft starts (or from the draft room), updates on every pick, ends when the draft is activated.</small></div>
+<div class="rowx">
+ ${lock(A.waiting,'<b>Draft waiting</b>Only when the commissioner set a start time: counts down to it, shows your draft slot.')}
+ ${lock(A.picking,'<b>Someone else picking</b>Quiet update (no sound). Last pick on the bottom line.')}
+ ${lock(A.next,'<b>You\'re up next</b>Headline turns gold, sunburst brightens. Updated at high priority so it lands right away.')}
+ ${lock(A.clock,'<b>On the clock</b>Timer counts up from when your turn began. Tapping anywhere opens the draft room.')}
+</div>
+<div class="rowx">
+ ${lock(A.auto,'<b>Auto-draft on</b>Never says "your turn"; counts down the 5-second pause, with a way into the room to pick yourself.')}
+ ${lock(A.counter,'<b>Counterpick round</b>Same layout, reverse snake order.')}
+ ${lock(A.done,'<b>Draft finished</b>Your haul as poster chips (from the app\'s cache), then it leaves the Lock Screen after an hour.')}
+</div>
+<div class="h">Dynamic Island, direction A</div>
+<div class="rowx">
+ ${compact(mk,'<span class="c2" style="font:600 13px DM Sans">in</span> 4','<b>Compact · someone picking</b>Picks until your turn.')}
+ ${compact(mk,'<span class="cg">Next</span>','<b>Compact · up next</b>')}
+ ${compact(`<span class="mk" style="background:#c9a227">${MARK}</span>`,'<span class="cg">1:12</span>','<b>Compact · on the clock</b>Gold timer, counting up.')}
+ <div class="frame"><div class="isl-wrap" style="flex-direction:row;justify-content:center;gap:10px"><div class="isl" style="width:160px"></div><div class="min">${mk}</div></div><div class="cap"><b>Minimal</b>When another app\'s activity shares the Island: the mark, gold ring when it\'s your turn.</div></div>
+</div>
+<div class="rowx">
+ ${expanded(`<div class="r1">${mk}<div class="grow"><div class="lbl2">Office Movie Club · Pick 14 of 48</div><div class="head" style="font:700 22px/1.1 Bricolage">Bob is picking</div></div><div class="timer">2:31</div></div>${track(0,1,3)}${last('p2','Carol took <b style="color:#e8e8e8">The Lighthouse Keeper</b>')}`,'<b>Expanded · someone picking</b>Long-press, or shown briefly when an update arrives.')}
+ ${expanded(`<div class="r1">${mk}<div class="grow"><div class="lbl2">Office Movie Club · Pick 18 of 48</div><div class="head gold" style="font:700 22px/1.1 Bricolage">You're on the clock</div></div><div class="timer gold">1:12</div></div><div style="display:flex;justify-content:space-between;align-items:center"><span class="sub" style="font:500 13px DM Sans;color:#b8b0a4">Dave took Paper Moons</span><span class="btn-la">Make your pick</span></div>`,'<b>Expanded · on the clock</b>')}
+ <div class="frame"><div class="watch"><div style="display:flex;align-items:center;gap:6px"><span class="ring"></span><span class="lbl2" style="font-size:11px">Pick 17 of 48</span></div><div class="head gold" style="font:700 18px/1.1 Bricolage">Up next</div><div class="timer" style="font-size:18px">0:48</div></div><div class="cap" style="max-width:220px"><b>Apple Watch / CarPlay</b>The small family iOS 27 forwards from iPhone.</div></div>
+</div>`;
+</script></body></html>

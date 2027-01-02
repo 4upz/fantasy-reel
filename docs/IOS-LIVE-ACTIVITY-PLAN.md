@@ -1,0 +1,135 @@
+# Draft Live Activity (iOS)
+
+Status: design, waiting on Arik's pick of a direction (A or B). Mockups:
+`docs/ios-live-activity/mockups/draft-live-activity.png` (`node render.js` in that
+folder rebuilds it from the HTML).
+
+## What it does
+
+A Live Activity on the Lock Screen, in the Dynamic Island, and (iOS 27) on Apple
+Watch, CarPlay and StandBy, that follows one league's draft: who is picking, the
+last pick, how many picks until yours, and a timer. It turns gold when you are up
+next and when you are on the clock, and ends with a summary of what you drafted.
+
+States: draft waiting (only when `draft_start_date` is set), someone else
+picking, you're up next, you're on the clock, auto-draft picking for you,
+counterpick round, draft finished.
+
+## Directions (Arik picks one)
+
+- **A. Marquee ticket (recommended).** One headline, a row of bulbs counting the
+  picks until your gold "YOU" ticket, the last pick on the bottom line, and a
+  Marquee sunburst that brightens as your turn gets close. Reads at a glance and
+  holds up in 8 to 12 team leagues.
+- **B. Board strip.** The next five teams in snake order as monograms, the
+  current team ringed in white and you in gold. Closer to the draft board, but
+  names get cut off fast and it is busier on the Lock Screen and Watch.
+
+## How it works
+
+**No pick clock.** The app has no per-pick timer, so the timer counts *up* from
+when the current turn began (`turnStartedAt` in the content state). SwiftUI's
+`Text(timerInterval:countsDown: false)` ticks on the phone; no push per second.
+The waiting state counts down to `draft_start_date`; the auto-draft state counts
+down its 5-second pause.
+
+**Starting.**
+1. *Push-to-start at draft start.* The app registers its ActivityKit
+   push-to-start token with the server (`pushToStartTokenUpdates`). When
+   `start_draft` runs, each member with a token and the switch on gets a `start`
+   push (with the required alert, "The draft has started"). iOS 26 is our
+   minimum, so every device supports push-to-start (17.2+) and `input-push-token`
+   (18+).
+2. *From the app.* Opening the live draft room starts one locally if none is
+   running for that league (`Activity.request(..., pushType: .token)`).
+3. *Waiting state.* If the commissioner set a start time, a `start` push 30
+   minutes before it (the every-minute cron checks). A member who opened the app
+  since the time was set also gets it scheduled locally
+  (`Activity.request(..., startDate:)`, with its required alert).
+
+Every activity sends its own update token to the server (`pushTokenUpdates`),
+keyed to device + league, replacing the old one.
+
+**Updating.** Draft mutations already enqueue `draft_notification_outbox` rows in
+their transaction. Each event (pick, counterpick, phase change, activation) also
+enqueues a `live_activity_outbox` row. Delivery starts right after the commit
+(`EdgeRuntime.waitUntil`, like `startAutoDraft`), with the every-minute
+`send-push-notifications` cron as the backstop. Each token gets content computed
+for *its* person (picks until you, your state).
+- Ordinary picks go at `apns-priority: 5` (outside Apple's budget, no sound).
+- "Up next" and "on the clock" go at priority 10, so they land at once. That is
+  about two high-priority pushes per person per round, far under the budget; we
+  don't need `NSSupportsLiveActivitiesFrequentUpdates`.
+- The existing "your turn" notification stays as it is; the activity itself
+  never alerts except on start.
+- With several leagues drafting at once, `relevance-score` puts the one closest
+  to your turn in the Dynamic Island.
+
+**Slow drafts and Apple's 8-hour limit.** iOS ends a Live Activity after about 8
+hours and keeps it on the Lock Screen for up to 4 more. The server records when
+each activity started. For an activity older than 7.5 hours, it stops sending
+updates and, the next time that person is up next or on the clock, sends a fresh
+push-to-start ("You're up next in Office Movie Club"). So a draft that runs over
+days shows up when it matters instead of sitting stale.
+
+**Ending.** On activation (the draft is done) an `end` push with the final state
+and `dismissal-date` one hour later. Leaving or being removed from the league,
+or the switch going off, ends it at once (`dismissal-date` in the past).
+
+**Switches.** A new `draft_live_activity` feature flag (off by default, gated in
+the Edge Functions, like `auto_draft`) for rollout, and a per-person switch,
+"Draft Live Activities", under Account → Push Notifications (a new
+`push_preferences` column). iOS's own per-app Live Activities switch also
+applies; the app reports `areActivitiesEnabled` with its token.
+
+## Building it
+
+- **Widget extension** `FantasyReelWidgets` (bundle id
+  `com.fantasyreel.ios.widgets`), the first non-app target, so this PR edits
+  `project.pbxproj` with a note. App Info.plist gets `NSSupportsLiveActivities`.
+  Automatic signing with `-allowProvisioningUpdates` registers the new App ID;
+  nothing to do by hand in the developer portal.
+- **Shared type.** `DraftActivityAttributes` (the push's `attributes-type` must
+  match this name) and its `ContentState` live in one file compiled into both
+  targets. The state is built by a pure function in FantasyReelCore from a
+  `DraftSnapshot`, and the server builds the same JSON in
+  `_shared/live-activity.ts`; a test pins both to the same fixture so they can't
+  drift. Plain `Codable`, no custom date strategy (APNs decodes with defaults, so
+  dates are seconds since 2001 as Double; we encode them that way on the server).
+- **Images.** The widget can't download. The finished-draft poster chips come
+  from an App Group cache the app fills (`group.com.fantasyreel.ios`); pushed
+  while the app is closed, the card shows the count without posters. Team marks
+  are monograms, not avatars.
+- **Server.** Migration: `live_activity_tokens` (push-to-start per device;
+  update token per device + league, with `started_at`), `live_activity_outbox`,
+  the `push_preferences` column, the flag row, and purge windows in
+  `purge_expired_data()` (like device tokens). Registration RPCs
+  `register_live_activity_token` / `unregister_live_activity_token`. APNs sending
+  reuses the provider JWT in `_shared/push-notifications.ts` with
+  `apns-push-type: liveactivity` and topic `com.fantasyreel.ios.push-type.liveactivity`.
+  A dead token is deleted.
+- **Privacy policy.** The "iPhone notifications" paragraph gets a sentence that
+  Live Activity tokens are stored and used the same way (wording in the PR for
+  Arik to approve). Live Activities show league, team and movie names on the Lock
+  Screen, which the existing sentence about notification content covers.
+- **Duo and ordinary iPhones.** Checked in the simulator on both, closed and
+  open, plus landscape. Apple says the Dynamic Island is limited in width on
+  iPhone Duo and in landscape, so the compact trailing view drops to "in 4" / the gold mark when
+  `isDynamicIslandLimitedInWidth`).
+
+## Pull requests (one stack)
+
+1. This plan and mockups (docs only).
+2. Backend: migration, RPCs, outbox, sending, flag. Nothing visible while the
+   flag is off.
+3. iOS: widget extension, app-side start and token registration, Account switch,
+   screenshots.
+
+Production steps (migration push, function deploys, turning the flag on) wait for
+Arik's yes.
+
+## Sources
+
+- Apple, [Starting and updating Live Activities with ActivityKit push notifications](https://developer.apple.com/documentation/activitykit/starting-and-updating-live-activities-with-activitykit-push-notifications)
+- Apple, [Displaying live data with Live Activities](https://developer.apple.com/documentation/activitykit/displaying-live-data-with-live-activities)
+- WWDC26, [Live Activities essentials](https://developer.apple.com/videos/play/wwdc2026/223/) (landscape Dynamic Island, StandBy, `.small` family)
