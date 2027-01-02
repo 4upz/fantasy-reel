@@ -271,6 +271,9 @@ struct DraftCompactTrailing: View {
         switch state.status {
         case .onClock:
             DraftTimer(state: state, size: 15, compact: true)
+        // Before the draft, the time to the start is the useful glance.
+        case .waiting where state.startsAt.map { $0 > .now } ?? false:
+            DraftTimer(state: state, size: 15, compact: true)
         case .upNext:
             Text("Next")
                 .font(FRFonts.fixedFont(.bricolage, weight: 700, size: 15))

@@ -200,7 +200,7 @@ private struct PushSettingsContent: View {
                     )) {
                         label(
                             title: "Draft Live Activity",
-                            detail: "Follow the draft on your Lock Screen and in the Dynamic Island, with a countdown to your pick"
+                            detail: "Follow the draft on your Lock Screen and in the Dynamic Island, with the picks left until yours"
                         )
                     }
                     .disabled(model.save.isRunning)
