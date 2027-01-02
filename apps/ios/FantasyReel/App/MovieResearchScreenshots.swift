@@ -17,7 +17,10 @@ struct MovieResearchScreenshotView: View {
         // The 1994 film: nobody holds it, and it's out of this season's play.
         let movie = scene == .movieDetailPastSeason ? MovieResearchFixture.streetFighter1994 : MovieResearchFixture.streetFighter
         _detailPath = State(initialValue: [.movie(movie)])
-        _fixture = State(initialValue: MovieResearchFixture(emptyWishlist: scene == .wishlistEmpty))
+        _fixture = State(initialValue: MovieResearchFixture(
+            emptyWishlist: scene == .wishlistEmpty,
+            projectedOnView: scene == .movieDetail
+        ))
     }
 
     var body: some View {
@@ -91,7 +94,9 @@ final class MovieResearchFixture {
 
     /// - Parameter emptyWishlist: Alice has saved nothing (the empty
     ///   wishlist's illustration); league-mates keep theirs.
-    init(emptyWishlist: Bool = false) {
+    /// - Parameter projectedOnView: the server has no projection cached for
+    ///   Street Fighter, so the detail screen has one made when it opens.
+    init(emptyWishlist: Bool = false, projectedOnView: Bool = false) {
         let now = Date()
         let leagueID: LeagueID = "l-popcorn"
         let season = League(
@@ -203,7 +208,8 @@ final class MovieResearchFixture {
                 catalog: catalog,
                 details: [Self.streetFighter: details, Self.streetFighter1994: original],
                 histories: [Self.streetFighter: franchise],
-                projections: .enabled(modelVersion: 3, projections: [Self.streetFighter: projection])
+                projections: .enabled(modelVersion: 3, projections: projectedOnView ? [:] : [Self.streetFighter: projection]),
+                viewedProjections: .enabled(modelVersion: 3, projections: [Self.streetFighter: projection])
             ),
             wishlists: InMemoryWishlistRepository(rows: emptyWishlist ? wishlists.filter { $0.userID != Self.alice } : wishlists, sharing: [Self.alice, "u-bob", "u-carol"]),
             leagueMovies: InMemoryLeagueMovieRepository(

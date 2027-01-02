@@ -9,16 +9,21 @@ public actor InMemoryMovieRepository: MovieRepository {
     public var details: [TMDbID: MovieDetails]
     public var histories: [TMDbID: FranchiseHistory]
     public var projectionsResponse: MovieProjectionsResponse
+    /// What `projectViewed` answers; nil answers `projectionsResponse`.
+    public var viewedProjectionsResponse: MovieProjectionsResponse?
     public var pageSize: Int
     public var failure: APIError?
     /// Requests seen, newest last (tests check what was sent).
     public private(set) var searches: [MovieSearchRequest] = []
+    /// Movies `projectViewed` was asked to project, newest last.
+    public private(set) var viewedProjectionRequests: [TMDbID] = []
 
     public init(
         catalog: [MovieSearchResult] = [],
         details: [TMDbID: MovieDetails] = [:],
         histories: [TMDbID: FranchiseHistory] = [:],
         projections: MovieProjectionsResponse = .disabled,
+        viewedProjections: MovieProjectionsResponse? = nil,
         pageSize: Int = 20,
         failure: APIError? = nil
     ) {
@@ -26,6 +31,7 @@ public actor InMemoryMovieRepository: MovieRepository {
         self.details = details
         self.histories = histories
         self.projectionsResponse = projections
+        self.viewedProjectionsResponse = viewedProjections
         self.pageSize = pageSize
         self.failure = failure
     }
@@ -69,6 +75,12 @@ public actor InMemoryMovieRepository: MovieRepository {
     public func projections(league: LeagueID, tmdbIDs: [TMDbID]) async throws(APIError) -> MovieProjectionsResponse {
         if let failure { throw failure }
         return projectionsResponse
+    }
+
+    public func projectViewed(league: LeagueID, tmdbID: TMDbID) async throws(APIError) -> MovieProjectionsResponse {
+        viewedProjectionRequests.append(tmdbID)
+        if let failure { throw failure }
+        return viewedProjectionsResponse ?? projectionsResponse
     }
 
     private func page(_ items: [MovieSearchResult], number: Int) -> DiscoveryPage<MovieSearchResult> {

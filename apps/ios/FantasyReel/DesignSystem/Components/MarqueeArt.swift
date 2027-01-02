@@ -36,7 +36,7 @@ nonisolated enum MarqueeIllustration: String, CaseIterable, Sendable {
         case .wishlist: ["Back", "Front", "Heart"]
         case .bids: ["Card", "Slip", "Coin"]
         case .notifications: ["Crest", "Board", "Bulbs"]
-        case .draft: ["Seats", "Ticket"]
+        case .draft: ["Spot", "Poster", "Curtains"]
         case .entrance: ["Building", "Canopy", "Doors"]
         case .champion: ["Sunburst", "Card", "Stars"]
         }
