@@ -156,11 +156,11 @@ final class LiveActivityCenter {
         // Off, including turned off while the app wasn't running: the server
         // may still hold this phone's start token from an earlier launch.
         if !activitiesEnabled, let token = registeredStart ?? startToken, withdrawnStart != token {
-            withdrawnStart = token
             registeredStart = nil
-            // If this fails, the "your turn" push is still skipped on this
-            // phone until the next launch tries again.
-            try? await repository.unregister(tokens: [token])
+            // If this fails, the next token or setting change tries again.
+            // Until then the server may send starts that can't show; the
+            // "your turn" push still arrives, as no activity registers.
+            if (try? await repository.unregister(tokens: [token])) != nil { withdrawnStart = token }
         }
         if activitiesEnabled, let startToken, registeredStart != startToken {
             do {
