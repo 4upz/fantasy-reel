@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createClient } from '@/utils/supabase/client'
 import type { BidHistoryRound, CounterpickBid, PickupBid } from '@/types'
-import { groupBidHistory } from '../components/bidHistory'
+import { groupBidHistory, VOIDED_REASONS } from '../components/bidHistory'
 
 /**
  * Newest settled bids to pull per table. Well past a full season for a normal
@@ -12,8 +12,9 @@ import { groupBidHistory } from '../components/bidHistory'
  */
 const MAX_SETTLED_BIDS = 500
 
-/** Bids that reached a result. Cancelled bids never competed, so they're out. */
-const SETTLED_STATUSES = ['won', 'lost']
+/** Bids a run settled: won, lost, or voided at processing. Withdrawn bids never competed. */
+const SETTLED_FILTER =
+  `status.in.(won,lost),and(status.eq.cancelled,resolution_reason.in.(${VOIDED_REASONS.join(',')}))`
 
 interface UseBidHistoryOptions {
   leagueId: string
@@ -50,14 +51,14 @@ export function useBidHistory({ leagueId }: UseBidHistoryOptions): UseBidHistory
         .from('pickup_bids')
         .select('*')
         .eq('league_id', leagueId)
-        .in('status', SETTLED_STATUSES)
+        .or(SETTLED_FILTER)
         .order('processing_deadline', { ascending: false })
         .limit(MAX_SETTLED_BIDS),
       supabase
         .from('counterpick_bids')
         .select('*, movies(title, poster_url, release_date, fantasy_points)')
         .eq('league_id', leagueId)
-        .in('status', SETTLED_STATUSES)
+        .or(SETTLED_FILTER)
         .order('processing_deadline', { ascending: false })
         .limit(MAX_SETTLED_BIDS),
     ])

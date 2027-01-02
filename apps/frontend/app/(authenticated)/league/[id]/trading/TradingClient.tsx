@@ -10,6 +10,7 @@ import { resolveExpiryBounds, type ResolvedExpiry } from '@/utils/tradeExpiry'
 import { useAsyncAction } from '@/hooks/useAsyncAction'
 import { announce } from '@/utils/announce'
 import { FeatureTour } from '@/components/tours'
+import { formatReleaseDateFull } from '@/utils/date'
 import { hasCounterpicks, tradesOpen } from '@/utils/league'
 
 // Start the dialog chunk alongside its data; Suspense keeps preparation cancellable.
@@ -127,6 +128,9 @@ export default function TradingClient({ league, team, currentTeam, otherTeams, i
         composerState={composerState}
         isOwner={isOwner}
         expiryBounds={expiryBounds}
+        proposeClosedReason={tradesOpen(league)
+          ? null
+          : `Trading closed at the deadline, ${formatReleaseDateFull(league.trade_deadline)}.`}
         onProposeTrade={() => {
           // A failed preload is surfaced by the lazy import's error boundary.
           void loadProposeTradeModal().catch(() => {})

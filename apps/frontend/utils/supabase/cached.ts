@@ -84,13 +84,14 @@ export const getCachedParticipant = cache(
 /**
  * Cache active participant check - verifies user is an active member.
  * More specific than getCachedParticipant, filters by status='active'.
+ * Carries the team id the league navigation watches bids for.
  */
 export const getCachedActiveParticipant = cache(
   async (leagueId: string, userId: string) => {
     const supabase = await createClient()
     return supabase
       .from('league_participants')
-      .select('id')
+      .select('id, teams (id)')
       .eq('league_id', leagueId)
       .eq('user_id', userId)
       .eq('status', 'active')

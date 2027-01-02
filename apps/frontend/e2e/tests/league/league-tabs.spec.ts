@@ -1,4 +1,6 @@
 import { test, expect } from '../../fixtures/league.fixture'
+import { createPickupBid, getAdminClient } from '../../helpers/supabase.helper'
+import { daysFromNow } from '../../fixtures/test-data'
 import { waitForPageSettle } from '../../helpers/ui.helper'
 
 /**
@@ -313,5 +315,54 @@ test.describe('League Bottom Nav (mobile)', () => {
     await expect(bottomNav).toBeVisible({ timeout: 10000 })
 
     await expect(bottomNav.getByRole('link', { name: 'Draft' })).toBeVisible()
+  })
+})
+
+test.describe('League tabs follow bidding and trading', () => {
+  test('the Bidding tab counts outbid bids and updates live', async ({ authedPage, biddingLeague }) => {
+    const bid = await createPickupBid(biddingLeague.id, biddingLeague.teamId, 990021, 5, { title: 'Outbid Movie' }, { status: 'outbid' })
+    await authedPage.goto(`/league/${biddingLeague.id}/standings`)
+    const bidding = authedPage.getByTestId('league-tabs').getByRole('link', { name: /Bidding/ })
+    await expect(bidding).toContainText('1 outbid bid')
+
+    await expect(async () => {
+      // Repeat the write until the page's Realtime subscription is listening.
+      await getAdminClient().from('pickup_bids').update({ status: 'outbid' }).eq('id', bid.id).throwOnError()
+      await getAdminClient().from('pickup_bids').update({ status: 'active' }).eq('id', bid.id).throwOnError()
+      await expect(bidding).not.toContainText('outbid', { timeout: 2000 })
+    }).toPass({ timeout: 20000 })
+  })
+
+  test('the Trading tab is hidden while trading is off', async ({ authedPage, biddingLeague }) => {
+    await getAdminClient().from('leagues').update({ trades_enabled: false }).eq('id', biddingLeague.id).throwOnError()
+    await authedPage.goto(`/league/${biddingLeague.id}/standings`)
+    const tabs = authedPage.getByTestId('league-tabs')
+    await expect(tabs.getByRole('link', { name: /Bidding/ })).toBeVisible()
+    await expect(tabs.getByRole('link', { name: 'Trading' })).toHaveCount(0)
+  })
+
+  test('trades cannot be proposed after the deadline', async ({ authedPage, biddingLeague }) => {
+    await getAdminClient().from('leagues')
+      .update({ trades_enabled: true, trade_deadline: daysFromNow(-1) }).eq('id', biddingLeague.id).throwOnError()
+    await authedPage.goto(`/league/${biddingLeague.id}/trading`)
+    await expect(authedPage.getByTestId('trading-closed')).toContainText('Trading closed at the deadline')
+    await expect(authedPage.getByTestId('propose-trade-button')).toHaveCount(0)
+  })
+
+  test('bid history says why a bid did not win', async ({ authedPage, biddingLeague }) => {
+    const bids = [
+      { title: 'No Room Movie', tmdbId: 990022, status: 'lost', reason: 'no_slots' },
+      { title: 'Released Movie', tmdbId: 990023, status: 'cancelled', reason: 'movie_released' },
+      { title: 'Withdrawn Movie', tmdbId: 990024, status: 'cancelled', reason: 'user_cancelled' },
+    ] as const
+    for (const { title, tmdbId, status, reason } of bids) {
+      const bid = await createPickupBid(biddingLeague.id, biddingLeague.teamId, tmdbId, 5, { title }, { status })
+      await getAdminClient().from('pickup_bids').update({ resolution_reason: reason }).eq('id', bid.id).throwOnError()
+    }
+    await authedPage.goto(`/league/${biddingLeague.id}/bidding/history`)
+    const history = authedPage.getByTestId('bid-history-panel')
+    await expect(history.getByRole('article', { name: /No Room Movie/ })).toContainText('No roster room')
+    await expect(history.getByRole('article', { name: /Released Movie/ })).toContainText('Cancelled: The movie released before processing')
+    await expect(history.getByText('Withdrawn Movie')).toHaveCount(0)
   })
 })

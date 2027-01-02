@@ -139,11 +139,15 @@ test('a newer tab selection wins while the previous response is delayed', async 
 })
 
 test('a redirected tab restores the final route without leaving a loading state', async ({ authedPage: page, activeLeague }) => {
-  const { error } = await getAdminClient().from('leagues').update({ trades_enabled: false }).eq('id', activeLeague.id)
-  if (error) throw error
+  const setTradesEnabled = (enabled: boolean) =>
+    getAdminClient().from('leagues').update({ trades_enabled: enabled }).eq('id', activeLeague.id).throwOnError()
+  await setTradesEnabled(true)
   await page.goto(`/league/${activeLeague.id}/dashboard`)
   await expect(page.getByTestId('team-header')).toBeVisible()
   const nav = page.getByTestId('league-tabs')
+  await expect(nav.getByRole('link', { name: 'Trading' })).toBeVisible()
+  // The commissioner turns trading off while this page, and its tab, stay open.
+  await setTradesEnabled(false)
   await nav.getByRole('link', { name: 'Trading' }).click()
   await expect(page).toHaveURL(new RegExp(`/league/${activeLeague.id}/dashboard$`))
   await expect(nav.getByRole('link', { name: 'Overview' })).toHaveAttribute('aria-current', 'page')

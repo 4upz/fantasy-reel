@@ -2,6 +2,7 @@ import type {
   BidHistoryEntry,
   BidHistoryResult,
   BidHistoryRound,
+  BidResolutionReason,
   CounterpickBid,
   PickupBid,
 } from '@/types'
@@ -22,6 +23,35 @@ import { groupBy } from './utils'
  */
 const CONTEST_WINDOW_MS = 7 * 24 * 60 * 60 * 1000
 
+/** Why processing voids a bid, uncharged, instead of letting it compete. */
+export const VOIDED_REASONS = [
+  'movie_released',
+  'movie_scored',
+  'movie_dropped',
+  'target_owned',
+  'target_missing',
+] as const satisfies readonly BidResolutionReason[]
+
+/**
+ * Why a settled bid didn't win, worded like the Discord results post and the iOS
+ * history. Null when being outbid says it all, or the reason was never recorded.
+ */
+export function explainBidLoss(
+  reason: BidResolutionReason | null,
+  kind: 'pickup' | 'counterpick',
+): string | null {
+  switch (reason) {
+    case 'no_slots': return kind === 'counterpick' ? 'No counterpick slots left' : 'No roster room'
+    case 'insufficient_budget': return 'Budget committed to higher-priority bids'
+    case 'movie_released': return 'The movie released before processing'
+    case 'movie_scored': return 'The movie got its score before processing'
+    case 'movie_dropped': return 'The movie was dropped by its holder'
+    case 'target_owned': return 'The movie was traded to the bidder'
+    case 'target_missing': return 'The targeted holding no longer exists'
+    default: return null
+  }
+}
+
 /** A settled bid from either table, flattened so one routine can group both. */
 interface ResolvedBid {
   kind: 'pickup' | 'counterpick'
@@ -30,6 +60,8 @@ interface ResolvedBid {
   teamId: string
   amount: number
   won: boolean
+  cancelled: boolean
+  reason: BidResolutionReason | null
   processingDeadline: string
   title: string
   posterUrl: string | null
@@ -45,6 +77,8 @@ function fromPickupBid(bid: PickupBid): ResolvedBid {
     teamId: bid.team_id,
     amount: bid.amount,
     won: bid.status === 'won',
+    cancelled: bid.status === 'cancelled',
+    reason: bid.resolution_reason,
     processingDeadline: bid.processing_deadline,
     title: bid.movie_data?.title ?? 'Unknown movie',
     posterUrl: bid.movie_data?.poster_url ?? null,
@@ -60,6 +94,8 @@ function fromCounterpickBid(bid: CounterpickBid): ResolvedBid {
     teamId: bid.team_id,
     amount: bid.amount,
     won: bid.status === 'won',
+    cancelled: bid.status === 'cancelled',
+    reason: bid.resolution_reason,
     processingDeadline: bid.processing_deadline,
     title: bid.movies?.title ?? 'Unknown movie',
     posterUrl: bid.movies?.poster_url ?? null,
@@ -108,7 +144,7 @@ function splitIntoContests(bids: ResolvedBid[]): Contest[] {
 }
 
 function toEntry(bid: ResolvedBid): BidHistoryEntry {
-  return { bidId: bid.bidId, teamId: bid.teamId, amount: bid.amount }
+  return { bidId: bid.bidId, teamId: bid.teamId, amount: bid.amount, cancelled: bid.cancelled, reason: bid.reason }
 }
 
 function toResult(contest: Contest): BidHistoryResult {
@@ -140,8 +176,9 @@ function headlineAmount(result: BidHistoryResult): number {
  * Turns settled bids into rounds for the history board: newest round first, and
  * within a round the priciest contest first so the headline deals lead.
  *
- * Callers pass only bids that reached 'won' or 'lost' - anything still live, or
- * cancelled before processing, has no result to report.
+ * Callers pass only bids a run settled: won, lost, or voided at processing (see
+ * VOIDED_REASONS). Anything still live, or withdrawn by its team, has no result
+ * to report.
  */
 export function groupBidHistory(
   pickupBids: PickupBid[],

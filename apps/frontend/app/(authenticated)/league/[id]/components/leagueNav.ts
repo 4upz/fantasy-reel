@@ -81,6 +81,8 @@ export function getVisibleTabs(
 
   const visible = allTabs
     .filter((tab) => TAB_VISIBILITY[tab.name]?.has(league.status))
+    // The page sends everyone away while the commissioner has trading off.
+    .filter((tab) => tab.name !== 'Trading' || league.trades_enabled)
     .map((tab) => (TAB_DEMOTED_IN[tab.name]?.has(league.status) ? { ...tab, secondary: true } : tab))
 
   return orderDemotedLast(visible)

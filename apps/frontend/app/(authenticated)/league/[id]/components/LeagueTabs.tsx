@@ -8,7 +8,6 @@ import type { League } from '@/types'
 
 interface Props {
   league: League
-  outbidCount?: number
   isOwner?: boolean
   /** Seasons in this league's series; more than one reveals the History tab. */
   seasonCount?: number
@@ -17,16 +16,16 @@ interface Props {
 /** Desktop navigation. Below `lg` the bottom bar takes over - see LeagueBottomNav. */
 export default function LeagueTabs({
   league,
-  outbidCount = 0,
   isOwner = false,
   seasonCount = 1,
 }: Props): React.ReactElement {
-  const { pathname, pendingHref, navigate } = useLeagueNavigation()
+  const { pathname, pendingHref, outbidCount, navigate } = useLeagueNavigation()
   const tabs = getVisibleTabs(league, isOwner, outbidCount, seasonCount)
   const navRef = useRef<HTMLElement>(null)
   const activeTabRef = useRef<HTMLAnchorElement>(null)
   const [indicator, setIndicator] = useState<{ left: number; width: number } | null>(null)
-  const tabSignature = tabs.map((tab) => tab.href).join('|')
+  // A badge arriving shifts every tab after it, so it has to re-place the indicator too.
+  const tabSignature = tabs.map((tab) => `${tab.href}:${tab.badge ?? 0}`).join('|')
 
   useLayoutEffect(() => {
     const nav = navRef.current
@@ -90,7 +89,7 @@ export default function LeagueTabs({
             {tab.name}
             {tab.badge && (
               <>
-                <span aria-hidden="true" className="type-meta rounded-full bg-crimson px-1.5 py-0.5 text-foreground">
+                <span aria-hidden="true" className="type-meta rounded-full bg-crimson px-1.5 py-0.5 text-white">
                   {tab.badge}
                 </span>
                 <span className="sr-only">{outbidBadgeLabel(tab.badge)}</span>

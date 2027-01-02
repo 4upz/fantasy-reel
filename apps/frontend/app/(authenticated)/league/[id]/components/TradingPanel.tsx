@@ -32,6 +32,8 @@ interface Props {
   composerState: TradeComposerState
   /** The league's offer-window rules, on their way to each card's modals. */
   expiryBounds: ExpiryBounds
+  /** Why offers can't be proposed right now, or null while they can. */
+  proposeClosedReason: string | null
   onProposeTrade: () => void
   onRespondTrade: (
     tradeOfferId: string,
@@ -81,6 +83,7 @@ export default function TradingPanel({
   budgetError,
   composerState,
   expiryBounds,
+  proposeClosedReason,
   onProposeTrade,
   onRespondTrade,
   onCounterTrade,
@@ -184,15 +187,21 @@ export default function TradingPanel({
                 {actionNeededCount} {actionNeededCount === 1 ? 'trade needs' : 'trades need'} your response
               </span>
             )}
-            <button
-              type="button"
-              onClick={onProposeTrade}
-              className="btn btn-primary"
-              data-testid="propose-trade-button"
-              data-tour="propose-trade"
-            >
-              Propose trade
-            </button>
+            {proposeClosedReason ? (
+              <p className="type-body-sm text-foreground-secondary" data-testid="trading-closed">
+                {proposeClosedReason}
+              </p>
+            ) : (
+              <button
+                type="button"
+                onClick={onProposeTrade}
+                className="btn btn-primary"
+                data-testid="propose-trade-button"
+                data-tour="propose-trade"
+              >
+                Propose trade
+              </button>
+            )}
           </div>
         </div>
 
