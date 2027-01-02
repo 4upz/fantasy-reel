@@ -154,7 +154,8 @@ struct DraftBoardList: View {
                         posterURL: movie.posterURL,
                         showsChevron: true,
                         // Only the live room's board takes part in the moment.
-                        posterTravel: moment == nil ? nil : (phase?.slotEnd ?? FRTravelEnd())
+                        posterTravel: moment == nil ? nil : (phase?.slotEnd ?? FRTravelEnd()),
+                        zoomSource: movie.tmdbID
                     )
                 }
             }

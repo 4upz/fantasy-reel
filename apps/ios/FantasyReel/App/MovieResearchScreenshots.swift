@@ -59,6 +59,7 @@ struct MovieResearchScreenshotView: View {
                 MovieSearchView(isSearchTabRoot: true)
                     .navigationDestination(for: LeagueRoute.self) { LeagueDestinationView(route: $0) }
             }
+            .frZoomNamespace()
         case .wishlist, .wishlistEmpty:
             stack { WishlistView() }
         case .sharedWishlists:
@@ -73,6 +74,7 @@ struct MovieResearchScreenshotView: View {
             root()
                 .navigationDestination(for: LeagueRoute.self) { LeagueDestinationView(route: $0) }
         }
+        .frZoomNamespace()
     }
 }
 

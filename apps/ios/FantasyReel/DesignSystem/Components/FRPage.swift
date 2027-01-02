@@ -78,10 +78,15 @@ extension FRMetrics {
 /// }
 /// ```
 ///
+/// A page can also open with a full-bleed `header` (the movie page's
+/// backdrop): edge to edge, outside the margins and the reading width, and
+/// free to draw up under the navigation bar. It lays out its own content.
+///
 /// Modifiers like `.refreshable`, `.toolbar` and `.bottomActionBar` go on the
 /// `FRPage` itself, as they went on the `ScrollView` before.
-struct FRPage<Leading: View, Trailing: View>: View {
+struct FRPage<Header: View, Leading: View, Trailing: View>: View {
     private let spacing: CGFloat
+    private let header: Header
     private let leading: Leading
     private let trailing: Trailing?
 
@@ -90,8 +95,22 @@ struct FRPage<Leading: View, Trailing: View>: View {
     @State private var columnsSplit = false
 
     /// A single-column page.
-    init(spacing: CGFloat = FRMetrics.sectionSpacing, @ViewBuilder content: () -> Leading) where Trailing == EmptyView {
+    init(spacing: CGFloat = FRMetrics.sectionSpacing, @ViewBuilder content: () -> Leading)
+    where Header == EmptyView, Trailing == EmptyView {
         self.spacing = spacing
+        self.header = EmptyView()
+        self.leading = content()
+        self.trailing = nil
+    }
+
+    /// A single-column page under a full-bleed header.
+    init(
+        spacing: CGFloat = FRMetrics.sectionSpacing,
+        @ViewBuilder header: () -> Header,
+        @ViewBuilder content: () -> Leading
+    ) where Trailing == EmptyView {
+        self.spacing = spacing
+        self.header = header()
         self.leading = content()
         self.trailing = nil
     }
@@ -101,8 +120,9 @@ struct FRPage<Leading: View, Trailing: View>: View {
         spacing: CGFloat = FRMetrics.sectionSpacing,
         @ViewBuilder leading: () -> Leading,
         @ViewBuilder trailing: () -> Trailing
-    ) {
+    ) where Header == EmptyView {
         self.spacing = spacing
+        self.header = EmptyView()
         self.leading = leading()
         self.trailing = trailing()
     }
@@ -111,24 +131,27 @@ struct FRPage<Leading: View, Trailing: View>: View {
         let width = FRLayoutWidth(sizeClass)
         let canSplit = trailing != nil && width == .regular
         ScrollView {
-            // One layout for every width, so opening or closing an iPhone Duo
-            // moves the columns without rebuilding them: scroll position and
-            // the sections' @State survive the change.
-            FRPageLayout(
-                spacing: spacing,
-                splits: width == .regular,
-                // Capped in every size class: no phone reaches it, and a
-                // compact reading mid-rotation on the Duo stays capped.
-                maxSingleColumnWidth: FRMetrics.readableWidth
-            ) {
-                column { leading }
-                if let trailing { column { trailing } }
+            VStack(spacing: 0) {
+                header
+                // One layout for every width, so opening or closing an iPhone Duo
+                // moves the columns without rebuilding them: scroll position and
+                // the sections' @State survive the change.
+                FRPageLayout(
+                    spacing: spacing,
+                    splits: width == .regular,
+                    // Capped in every size class: no phone reaches it, and a
+                    // compact reading mid-rotation on the Duo stays capped.
+                    maxSingleColumnWidth: FRMetrics.readableWidth
+                ) {
+                    column { leading }
+                    if let trailing { column { trailing } }
+                }
+                .onGeometryChange(for: Bool.self) { proxy in
+                    canSplit && FRMetrics.splitColumnWidth(for: proxy.size.width) != nil
+                } action: { columnsSplit = $0 }
+                .padding(.horizontal, pageMargin)
+                .padding(.bottom, 24)
             }
-            .onGeometryChange(for: Bool.self) { proxy in
-                canSplit && FRMetrics.splitColumnWidth(for: proxy.size.width) != nil
-            } action: { columnsSplit = $0 }
-            .padding(.horizontal, pageMargin)
-            .padding(.bottom, 24)
         }
         .background(Color.frBackground)
         .environment(\.frLayoutWidth, width)

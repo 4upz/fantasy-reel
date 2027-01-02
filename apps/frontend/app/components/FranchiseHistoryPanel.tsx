@@ -102,6 +102,10 @@ export default function FranchiseHistoryPanel({
             the marks. */}
         <svg width="100%" height={CHART_HEIGHT} className="block" style={{ minWidth: chartMinWidth }} aria-hidden="true">
           <line x1="0" x2="100%" y1={yFor(BREAK_EVEN)} y2={yFor(BREAK_EVEN)} stroke="var(--color-border-hover)" strokeWidth="1" strokeDasharray="3 4" />
+          {/* Names the dashed line, so the summary under the chart can stay one short line. */}
+          <text x="0" y={yFor(BREAK_EVEN) - 4} fill="var(--color-foreground-muted)" fontSize="12">
+            {BREAK_EVEN}% break-even
+          </text>
           {scored.slice(1).map((point, i) => (
             <line
               key={point.index}
@@ -182,20 +186,19 @@ export default function FranchiseHistoryPanel({
       <p className="type-meta mt-3 pt-3 border-t border-border flex items-center gap-2 text-foreground-secondary">
         <TrendingUp className="w-3.5 h-3.5 shrink-0 text-foreground-muted" />
         <span>
-          Dashed line is the {BREAK_EVEN}% break-even.{' '}
           {scored.length > 0 ? (
             <>
-              {aboveBreakEven} of {scored.length} prior {scored.length === 1 ? 'film' : 'films'} landed
-              above it
+              {aboveBreakEven} of {scored.length} cleared {BREAK_EVEN}%
               {history.average_rt != null && (
                 <>
-                  ; at the series average this pick would score{' '}
+                  <span aria-hidden="true"> · </span>
+                  <span className="sr-only">, </span>
+                  Series avg{' '}
                   <strong className="text-gold">
                     {formatSignedPoints(fantasyPointsForTomatometer(history.average_rt, doublePointsOver90))} pts
                   </strong>
                 </>
               )}
-              .
             </>
           ) : (
             'No prior scores yet.'

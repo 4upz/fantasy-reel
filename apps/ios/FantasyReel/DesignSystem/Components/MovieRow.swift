@@ -24,6 +24,7 @@ struct MovieRow<Trailing: View>: View {
     private let accessibilityLabelOverride: String?
     private let accessory: AnyView?
     private let posterTravel: FRTravelEnd?
+    private let zoomSource: TMDbID?
     private let trailing: Trailing
 
     /// A movie row with any trailing view (a price, a Bid button, an RT score).
@@ -37,8 +38,10 @@ struct MovieRow<Trailing: View>: View {
         accessibilityLabel: String? = nil,
         accessory: AnyView? = nil,
         posterTravel: FRTravelEnd? = nil,
+        zoomSource: TMDbID? = nil,
         @ViewBuilder trailing: () -> Trailing
     ) {
+        self.zoomSource = zoomSource
         self.title = title
         self.meta = meta
         self.posterURL = posterURL
@@ -62,10 +65,10 @@ struct MovieRow<Trailing: View>: View {
             accessory: accessory
         ) {
             if let posterTravel {
-                PosterImage(posterURL: posterURL, title: title)
+                PosterImage(posterURL: posterURL, title: title, zoomSource: zoomSource)
                     .frTravelEnd(posterTravel)
             } else {
-                PosterImage(posterURL: posterURL, title: title)
+                PosterImage(posterURL: posterURL, title: title, zoomSource: zoomSource)
             }
         } trailing: {
             trailing
@@ -85,7 +88,8 @@ extension MovieRow where Trailing == PointsTrail {
         showsChevron: Bool = false,
         isHero: Bool = false,
         accessory: AnyView? = nil,
-        accessoryLabel: String? = nil
+        accessoryLabel: String? = nil,
+        zoomSource: TMDbID? = nil
     ) {
         let spoken = FantasyPoints.spokenLabel(points, preRelease: preRelease)
         let label = [title, meta, accessoryLabel, spoken]
@@ -94,7 +98,7 @@ extension MovieRow where Trailing == PointsTrail {
             .joined(separator: ", ")
         self.init(
             title: title, meta: meta, posterURL: posterURL, showsChevron: showsChevron,
-            isHero: isHero, accessibilityLabel: label, accessory: accessory
+            isHero: isHero, accessibilityLabel: label, accessory: accessory, zoomSource: zoomSource
         ) {
             PointsTrail(points: points, preRelease: preRelease, caption: pointsCaption)
         }
@@ -106,11 +110,11 @@ extension MovieRow where Trailing == EmptyView {
     /// `posterTravel` makes the poster one end of a travel moment (`FRTravel`).
     init(
         title: String, meta: String?, posterURL: String?, showsChevron: Bool = false,
-        accessory: AnyView? = nil, posterTravel: FRTravelEnd? = nil
+        accessory: AnyView? = nil, posterTravel: FRTravelEnd? = nil, zoomSource: TMDbID? = nil
     ) {
         self.init(
             title: title, meta: meta, posterURL: posterURL, showsChevron: showsChevron,
-            accessory: accessory, posterTravel: posterTravel
+            accessory: accessory, posterTravel: posterTravel, zoomSource: zoomSource
         ) {
             EmptyView()
         }

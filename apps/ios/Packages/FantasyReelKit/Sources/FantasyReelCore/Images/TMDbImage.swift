@@ -3,7 +3,10 @@ import Foundation
 /// TMDb poster widths. Pick roughly 2–3× the point size for Retina
 /// (a 36×54 row poster → `w154`; a detail hero → `w500`).
 public enum TMDbImageSize: String, CaseIterable, Sendable, Hashable {
-    case w92, w154, w185, w342, w500, w780, original
+    case w92, w154, w185, w342, w500, w780
+    /// Backdrops only; TMDb has no poster at this width.
+    case w1280
+    case original
 }
 
 /// Poster URLs, ported from the web's `getTmdbPosterUrl`
