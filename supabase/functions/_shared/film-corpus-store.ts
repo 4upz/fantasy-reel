@@ -3,7 +3,7 @@
  * on-view projection (`projection-on-demand.ts`), plus the priority tiers
  * that decide how each row is looked after. Service role only.
  */
-import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.90.1'
 import type { CorpusMetadata, CorpusStub } from './tmdb-corpus.ts'
 
 /** Rows on a roster or an active wishlist: first in every queue. */

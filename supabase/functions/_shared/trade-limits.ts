@@ -1,4 +1,4 @@
-import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.90.1'
 
 /**
  * Limits on trade offers, mirrored by the enforce_trade_offer_limits trigger

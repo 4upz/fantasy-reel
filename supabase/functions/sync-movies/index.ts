@@ -1,4 +1,4 @@
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { createClient } from 'npm:@supabase/supabase-js@2.90.1'
 import { jsonResponse, errorResponse, handleCorsPreflightRequest, internalErrorResponse, isAuthorizedCronRequest } from '../_shared/utils.ts'
 import { fetchWithRetry } from '../_shared/http.ts'
 import { createLogger, serializeError } from '../_shared/logger.ts'

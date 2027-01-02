@@ -19,7 +19,7 @@
  * delivery path here logs its own failure and returns.
  */
 
-import { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { SupabaseClient } from 'npm:@supabase/supabase-js@2.90.1'
 import {
   sendDiscordNotification,
   DISCORD_COLORS,

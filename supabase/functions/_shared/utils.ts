@@ -1,4 +1,4 @@
-import { createClient, isAuthRetryableFetchError, SupabaseClient, User } from 'https://esm.sh/@supabase/supabase-js@2'
+import { createClient, isAuthRetryableFetchError, SupabaseClient, User } from 'npm:@supabase/supabase-js@2.90.1'
 import { corsHeaders, getCorsHeaders } from './cors.ts'
 import { getCurrentRequest, getRequestId, setRequestContext } from './request-context.ts'
 import { createLogger, serializeError, type Logger } from './logger.ts'
@@ -10,12 +10,21 @@ export { setRequestContext }
  * Create a service role Supabase client for admin operations.
  * Bypasses RLS — use only in Edge Functions for operations requiring elevated access.
  */
+/**
+ * Auth options for every client these helpers make. An Edge Function never
+ * holds a session to refresh (it authenticates with the service role key or
+ * the caller's bearer token), so supabase-js's refresh ticker would only be an
+ * idle timer per client. The npm build runs it on Node timers, which Deno's
+ * test sanitizer reports as leaks.
+ */
+const SERVER_AUTH_OPTIONS = { autoRefreshToken: false, persistSession: false } as const
+
 export function createServiceClient(): SupabaseClient {
   const url = Deno.env.get('SUPABASE_URL')
   const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
   if (!url) throw new Error('Missing SUPABASE_URL environment variable')
   if (!key) throw new Error('Missing SUPABASE_SERVICE_ROLE_KEY environment variable')
-  return createClient(url, key)
+  return createClient(url, key, { auth: SERVER_AUTH_OPTIONS })
 }
 
 function getCurrentCorsHeaders(): Record<string, string> {
@@ -46,6 +55,7 @@ export async function authenticateRequest(req: Request): Promise<AuthResult | Re
     Deno.env.get('SUPABASE_URL') ?? '',
     Deno.env.get('SUPABASE_ANON_KEY') ?? '',
     {
+      auth: SERVER_AUTH_OPTIONS,
       global: {
         headers: { Authorization: authorization },
       },

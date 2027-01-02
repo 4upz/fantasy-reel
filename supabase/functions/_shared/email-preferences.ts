@@ -9,7 +9,7 @@
  * Function) and the footer link (the site's /unsubscribe page, which asks
  * before calling the same function, so link scanners can't unsubscribe anyone).
  */
-import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.90.1'
 import { buildSiteUrl } from './discord.ts'
 
 export interface UnsubscribeLinks {

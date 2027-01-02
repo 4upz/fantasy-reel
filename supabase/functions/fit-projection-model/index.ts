@@ -15,7 +15,7 @@
  * `projections_display` is not consulted -- fitting while display is off is
  * how the model gets ready to be judged.
  */
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { createClient } from 'npm:@supabase/supabase-js@2.90.1'
 import {
   errorResponse,
   handleCorsPreflightRequest,

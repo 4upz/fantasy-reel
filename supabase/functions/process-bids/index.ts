@@ -20,7 +20,7 @@
  * 8. Send notifications to winner and losers
  */
 // Trigger deploy
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { createClient } from 'npm:@supabase/supabase-js@2.90.1'
 import { jsonResponse, errorResponse, handleCorsPreflightRequest, bidLock, internalErrorResponse, isAuthorizedCronRequest } from '../_shared/utils.ts'
 import { sendEmail } from '../_shared/email.ts'
 import { getBidWonEmailHtml, getBidWonEmailText } from '../_shared/email-templates/bid-won.ts'

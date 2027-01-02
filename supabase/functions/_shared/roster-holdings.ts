@@ -5,7 +5,7 @@
  * Each of those jobs needs the same question answered: which leagues
  * currently hold these movies, and under whose team name.
  */
-import { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { SupabaseClient } from 'npm:@supabase/supabase-js@2.90.1'
 import { createLogger, serializeError } from './logger.ts'
 
 const log = createLogger('shared/roster-holdings')

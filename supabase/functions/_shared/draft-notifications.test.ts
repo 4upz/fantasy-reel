@@ -1,5 +1,5 @@
 import { assertEquals, assertRejects } from '@std/assert'
-import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.90.1'
 import { deliverDraftNotification, processDraftNotifications, type DraftNotification } from './draft-notifications.ts'
 
 const item: DraftNotification = {

@@ -100,7 +100,7 @@ function createMockSupabase(
     _rpcTracker: rpcTracker,
   }
 
-  return client as unknown as ReturnType<typeof import('https://esm.sh/@supabase/supabase-js@2').createClient>
+  return client as unknown as ReturnType<typeof import('npm:@supabase/supabase-js@2.90.1').createClient>
 }
 
 // ============================================================================

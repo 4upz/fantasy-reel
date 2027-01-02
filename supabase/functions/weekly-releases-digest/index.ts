@@ -5,7 +5,7 @@
  * handler.ts (see that file for the full description and unit tests in
  * ../_shared/weekly-releases-digest.test.ts).
  */
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { createClient } from 'npm:@supabase/supabase-js@2.90.1'
 import { jsonResponse, errorResponse, handleCorsPreflightRequest, isAuthorizedCronRequest, internalErrorResponse } from '../_shared/utils.ts'
 import { runWeeklyReleasesDigest } from './handler.ts'
 import { createLogger } from '../_shared/logger.ts'

@@ -18,7 +18,7 @@
  * `movie_id IS NULL` -- the partial unique index added with the season schema
  * is what makes a same-day rerun a no-op rather than a second ping.
  */
-import { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { SupabaseClient } from 'npm:@supabase/supabase-js@2.90.1'
 import {
   sendDiscordNotification,
   DISCORD_COLORS,

@@ -8,7 +8,7 @@
  * That is what lets a run start straight after a pick and the once-a-minute
  * cron act as the safety net, with no lease between them.
  */
-import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.90.1'
 import {
   type AutoDraftMode, type Choice, type CounterpickOption, counterpickOrder, draftChoices, type DraftSources,
 } from './auto-draft-choice.ts'

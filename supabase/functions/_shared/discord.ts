@@ -3,7 +3,7 @@
  * Follows email.ts pattern: never throws, catches internally.
  */
 
-import { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { SupabaseClient } from 'npm:@supabase/supabase-js@2.90.1'
 import { fetchWithTimeout } from './http.ts'
 import { createLogger, serializeError } from './logger.ts'
 import { alertOps } from './ops-alerts.ts'
