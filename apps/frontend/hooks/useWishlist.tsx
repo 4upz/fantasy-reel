@@ -12,7 +12,7 @@ interface WishlistContextValue {
   isLoading: boolean
   error: string | null
   retry: () => void
-  toggleWishlist: (movie: TMDbSearchResult) => void
+  toggleWishlist: (movie: TMDbSearchResult) => Promise<void>
   isWishlisted: (tmdbId: number) => boolean
 }
 
@@ -58,9 +58,14 @@ export function WishlistProvider({ children }: { children: React.ReactNode }) {
   const [error, setError] = useState<string | null>(null)
   const [requestVersion, setRequestVersion] = useState(0)
   const retry = useCallback(() => setRequestVersion(version => version + 1), [])
+  // Once a list is on screen, a refresh replaces it quietly instead of showing
+  // the loading state again.
+  const hasLoadedRef = useRef(false)
   const inFlightRef = useRef<Set<number>>(new Set())
   const wishlistedIdsRef = useRef(wishlistedIds)
   wishlistedIdsRef.current = wishlistedIds
+  const wishlistMoviesRef = useRef(wishlistMovies)
+  wishlistMoviesRef.current = wishlistMovies
 
   const supabase = useMemo(() => createClient(), [])
 
@@ -68,7 +73,7 @@ export function WishlistProvider({ children }: { children: React.ReactNode }) {
     let cancelled = false
 
     async function fetchWishlist() {
-      setIsLoading(true)
+      setIsLoading(!hasLoadedRef.current)
       setError(null)
       try {
         const { data: { user }, error: authError } = await supabase.auth.getUser()
@@ -86,6 +91,7 @@ export function WishlistProvider({ children }: { children: React.ReactNode }) {
         const rows = data ?? []
         setWishlistedIds(new Set(rows.map((row) => row.tmdb_id)))
         setWishlistMovies(rows)
+        hasLoadedRef.current = true
         clearLegacyLocalStorageFavorites()
       } catch {
         if (!cancelled) setError('Could not load your wishlist. Please try again.')
@@ -115,6 +121,9 @@ export function WishlistProvider({ children }: { children: React.ReactNode }) {
 
       const wasWishlisted = wishlistedIdsRef.current.has(tmdbId)
 
+      // A failed removal puts this row back, with the date it was really added.
+      const removedRow = wishlistMoviesRef.current.find((row) => row.tmdb_id === tmdbId)
+
       function toggleIdSet(prev: Set<number>, adding: boolean): Set<number> {
         const next = new Set(prev)
         if (adding) {
@@ -126,7 +135,7 @@ export function WishlistProvider({ children }: { children: React.ReactNode }) {
       }
 
       function buildWishlistMovie(): WishlistedMovie {
-        return {
+        return removedRow ?? {
           id: crypto.randomUUID(),
           user_id: user!.id,
           tmdb_id: tmdbId,

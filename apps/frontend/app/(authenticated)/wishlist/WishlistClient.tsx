@@ -1,17 +1,22 @@
 'use client'
 
 import { useState, useEffect, useMemo, useCallback, useRef, useId } from 'react'
+import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { toast } from 'sonner'
 import MoviePoster from '@/app/components/MoviePoster'
 import { Settings, X, Heart, Film, ChevronDown, Users } from 'lucide-react'
 import { createClient } from '@/utils/supabase/client'
 import { announce } from '@/utils/announce'
-
+import { useMovieDetails } from '@/hooks/useMovieDetails'
+import { useWishlist } from '@/hooks/useWishlist'
 import { useRankingAvailable } from '@/hooks/useWishlistRanking'
 import DraftRanking from './DraftRanking'
 import Avatar from '@/app/components/Avatar'
-import type { TeamHolding, WishlistedMovie } from '@/types'
+import { WishlistToggle } from '@/components/WishlistToggle'
+import type { TeamHolding, TMDbSearchResult, WishlistedMovie } from '@/types'
+
+const MovieDetailModal = dynamic(() => import('../movies/components/MovieDetailModal'))
 
 type SortOption = 'added_at' | 'title'
 type DraftStatus = 'available' | 'yours' | 'drafted'
@@ -46,6 +51,9 @@ const SORT_LABELS: Record<SortOption, string> = {
 
 const SESSION_KEY_LEAGUE = 'wishlist-selected-league'
 
+/** Matches `animate-slide-out-down`. */
+const REMOVE_ANIMATION_MS = 250
+
 /** The league picker's "All leagues" option value. */
 const ALL_LEAGUES = ''
 
@@ -62,29 +70,57 @@ function unwrapRelation<T>(raw: unknown): T | null {
   return null
 }
 
-interface Props {
-  userId: string
-  /** `?view=ranking` is where the draft page's "Edit ranking" leads. */
-  initialView: 'my' | 'ranking'
+/** A wishlist row as the shared movie components expect it; the details request fills in the rest. */
+function toSearchResult(movie: WishlistedMovie): TMDbSearchResult {
+  return {
+    tmdb_id: movie.tmdb_id,
+    title: movie.title,
+    overview: null,
+    release_date: null,
+    poster_url: movie.poster_url,
+    vote_average: 0,
+    popularity: 0,
+    genre_ids: [],
+  }
 }
 
-export default function WishlistClient({ userId, initialView }: Props) {
-  const [movies, setMovies] = useState<WishlistedMovie[]>([])
-  const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState(false)
-  const [reloadKey, setReloadKey] = useState(0)
+interface Props {
+  userId: string
+  /**
+   * `?view=ranking` is where the draft page's "Edit ranking" leads;
+   * `?view=league&league=<id>` is the league overview's "View shared wishlists".
+   */
+  initialView: TabOption
+  initialLeagueId: string | null
+}
+
+export default function WishlistClient({ userId, initialView, initialLeagueId }: Props) {
+  const {
+    wishlistMovies: movies,
+    wishlistedIds: myWishlistedIds,
+    isLoading: loading,
+    error,
+    retry,
+    toggleWishlist,
+  } = useWishlist()
+  // A failed refresh keeps the list already on screen.
+  const loadError = error !== null && movies.length === 0
+  const [openMovie, setOpenMovie] = useState<WishlistedMovie | null>(null)
+  const { details: openDetails, isLoading: openDetailsLoading } = useMovieDetails(openMovie?.tmdb_id ?? null)
   const [sortBy, setSortBy] = useState<SortOption>('added_at')
-  const [removingId, setRemovingId] = useState<string | null>(null)
+  const [removingId, setRemovingId] = useState<number | null>(null)
 
   // League context
   const [leagues, setLeagues] = useState<LeagueOption[]>([])
-  const [selectedLeagueId, setSelectedLeagueId] = useState<string | null>(null)
+  const [selectedLeagueId, setSelectedLeagueId] = useState<string | null>(initialLeagueId)
   const [draftMap, setDraftMap] = useState<Map<number, DraftInfo>>(new Map())
   const [userTeamId, setUserTeamId] = useState<string | null>(null)
 
   // Tab state
   const [activeTab, setActiveTab] = useState<TabOption>(initialView)
   const rankingAvailable = useRankingAvailable()
+  // A link to the ranking still lands somewhere once auto-draft is switched off.
+  const view: TabOption = activeTab === 'ranking' && rankingAvailable === false ? 'my' : activeTab
 
   // League-mate wishlists
   const [leagueMates, setLeagueMates] = useState<LeagueMate[]>([])
@@ -108,8 +144,8 @@ export default function WishlistClient({ userId, initialView }: Props) {
   const headingRef = useRef<HTMLHeadingElement>(null)
   const myGridRef = useRef<HTMLUListElement>(null)
   // Removing a card unmounts its focused remove button; this names the card
-  // whose remove button takes focus next ('' means the page heading).
-  const focusAfterRemoveRef = useRef<string | null>(null)
+  // whose remove button takes focus next.
+  const focusAfterRemoveRef = useRef<number | 'heading' | null>(null)
   // "Try again" is replaced by the loading view; the heading holds focus.
   const focusHeadingAfterLoadRef = useRef(false)
   const leagueTabRef = useRef<HTMLButtonElement>(null)
@@ -119,27 +155,25 @@ export default function WishlistClient({ userId, initialView }: Props) {
 
   const supabase = useMemo(() => createClient(), [])
 
-  // Fetch wishlist
+  // The app-wide wishlist may have loaded long ago; another device can have
+  // changed it since. Ignored while the first load is still running.
+  const refreshOnOpen = useRef(() => { if (!loading) retry() })
+  useEffect(() => { refreshOnOpen.current() }, [])
+
+  // Clearing the heart inside the dialog removes the card behind it, before or
+  // just after the dialog closes and hands focus back to that card. The heading
+  // takes focus instead, as it does when the last card goes.
+  const lastOpenedRef = useRef<number | null>(null)
   useEffect(() => {
-    async function fetchWishlist() {
-      const { data, error } = await supabase
-        .from('wishlisted_movies')
-        .select('*')
-        .eq('user_id', userId)
-        .order('added_at', { ascending: false })
-
-      if (error) {
-        console.error('Failed to fetch wishlist:', error.message)
-        setLoadError(true)
-      } else {
-        setLoadError(false)
-        setMovies(data ?? [])
-      }
-      setLoading(false)
+    if (openMovie) {
+      lastOpenedRef.current = view === 'my' ? openMovie.tmdb_id : null
+      return
     }
-
-    fetchWishlist()
-  }, [supabase, userId, reloadKey])
+    const openedId = lastOpenedRef.current
+    if (openedId === null || movies.some((movie) => movie.tmdb_id === openedId)) return
+    lastOpenedRef.current = null
+    if (document.activeElement === document.body) headingRef.current?.focus()
+  }, [openMovie, movies, view])
 
   // The loading and loaded views render different headings; keep focus on
   // whichever is showing while a retry runs.
@@ -174,23 +208,23 @@ export default function WishlistClient({ userId, initialView }: Props) {
           }
         }
         setLeagues(leagueOptions)
+
+        // A linked league wins over the one picked earlier this session. Either
+        // may be a league the user is no longer in.
+        const wanted = initialLeagueId ?? sessionStorage.getItem(SESSION_KEY_LEAGUE)
+        setSelectedLeagueId((current) => {
+          const id = current ?? wanted
+          return leagueOptions.some((league) => league.id === id) ? id : null
+        })
       }
 
       if (profileResult.data) {
         setWishlistPublic(profileResult.data.wishlist_public ?? false)
       }
-
-      // Restore league selection from sessionStorage
-      if (typeof window !== 'undefined') {
-        const saved = sessionStorage.getItem(SESSION_KEY_LEAGUE)
-        if (saved) {
-          setSelectedLeagueId(saved)
-        }
-      }
     }
 
     fetchLeaguesAndProfile()
-  }, [supabase, userId])
+  }, [supabase, userId, initialLeagueId])
 
   // Fetch draft data when league is selected
   useEffect(() => {
@@ -269,9 +303,8 @@ export default function WishlistClient({ userId, initialView }: Props) {
     }
   }, [settingsOpen])
 
-  // Reset tab and league-mate selection when league changes
+  // Reset the league-mate selection when the league changes
   useEffect(() => {
-    setActiveTab((tab) => (tab === 'ranking' ? tab : 'my'))
     setSelectedMateId(null)
     setLeagueMates([])
     setMateMovies([])
@@ -384,12 +417,6 @@ export default function WishlistClient({ userId, initialView }: Props) {
     return () => { cancelled = true }
   }, [supabase, selectedMateId, mateMoviesReloadKey])
 
-  // Set of user's own wishlisted tmdb_ids for overlap detection
-  const myWishlistedIds = useMemo(
-    () => new Set(movies.map((m) => m.tmdb_id)),
-    [movies]
-  )
-
   const handleLeagueSelect = useCallback(
     (leagueId: string | null) => {
       setSelectedLeagueId(leagueId)
@@ -405,32 +432,16 @@ export default function WishlistClient({ userId, initialView }: Props) {
   )
 
   const handleRemove = useCallback(
-    async (movie: WishlistedMovie, nextFocusId: string | null) => {
-      setRemovingId(movie.id)
-
-      // Optimistic removal after animation
-      await new Promise((resolve) => setTimeout(resolve, 250))
-      focusAfterRemoveRef.current = nextFocusId ?? ''
-      setMovies((prev) => prev.filter((m) => m.id !== movie.id))
-
-      const { error } = await supabase
-        .from('wishlisted_movies')
-        .delete()
-        .eq('id', movie.id)
-
-      if (error) {
-        setMovies((prev) => [...prev, movie].sort((a, b) =>
-          new Date(b.added_at).getTime() - new Date(a.added_at).getTime()
-        ))
-        console.error('Failed to remove from wishlist:', error.message)
-        toast.error(`Could not remove ${movie.title} from your wishlist`)
-      } else {
-        announce(`Removed ${movie.title} from your wishlist`)
-      }
-
-      setRemovingId(null)
+    async (movie: WishlistedMovie, nextFocusId: number | null) => {
+      setRemovingId(movie.tmdb_id)
+      await new Promise((resolve) => setTimeout(resolve, REMOVE_ANIMATION_MS))
+      focusAfterRemoveRef.current = nextFocusId ?? 'heading'
+      announce(`Removed ${movie.title} from your wishlist`)
+      // Drops the card at once; a failure puts it back and says so.
+      await toggleWishlist(toSearchResult(movie))
+      setRemovingId((id) => (id === movie.tmdb_id ? null : id))
     },
-    [supabase]
+    [toggleWishlist]
   )
 
   // After a removal, move focus to the neighbouring card's remove button, or
@@ -439,7 +450,7 @@ export default function WishlistClient({ userId, initialView }: Props) {
     const target = focusAfterRemoveRef.current
     if (target === null) return
     focusAfterRemoveRef.current = null
-    const next = target
+    const next = target !== 'heading'
       ? myGridRef.current?.querySelector<HTMLElement>(`[data-remove-id="${target}"]`)
       : null
     ;(next ?? headingRef.current)?.focus()
@@ -493,10 +504,8 @@ export default function WishlistClient({ userId, initialView }: Props) {
   const views = [
     { id: 'my' as const, label: 'My wishlist', shown: true },
     { id: 'ranking' as const, label: 'Draft ranking', shown: rankingAvailable },
-    { id: 'league' as const, label: 'League wishlists', shown: selectedLeagueId !== null },
+    { id: 'league' as const, label: 'League wishlists', shown: leagues.length > 0 },
   ].filter((option) => option.shown)
-  // A link to the ranking still lands somewhere once auto-draft is switched off.
-  const view: TabOption = activeTab === 'ranking' && rankingAvailable === false ? 'my' : activeTab
 
   // ------- Render -------
 
@@ -518,8 +527,9 @@ export default function WishlistClient({ userId, initialView }: Props) {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 animate-fade-in">
-      {/* Page header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between mb-8">
+      {/* Page header. On desktop the padding keeps its controls clear of the
+          fixed notification and profile capsule, until the margins do. */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between mb-8 lg:pr-24 min-[1760px]:pr-0">
         <h1 ref={headingRef} tabIndex={-1} className="type-page text-foreground focus:outline-none">
           Wishlist
           {!loadError && (
@@ -622,7 +632,11 @@ export default function WishlistClient({ userId, initialView }: Props) {
               key={id}
               ref={id === 'league' ? leagueTabRef : undefined}
               type="button"
-              onClick={() => setActiveTab(id)}
+              onClick={() => {
+                // With a single league there is nothing to choose.
+                if (id === 'league' && !selectedLeagueId && leagues.length === 1) handleLeagueSelect(leagues[0].id)
+                setActiveTab(id)
+              }}
               aria-pressed={view === id}
               className={`px-3 sm:px-4 py-2 rounded-md type-control transition-colors ${
                 view === id
@@ -649,8 +663,7 @@ export default function WishlistClient({ userId, initialView }: Props) {
               message="Could not load your wishlist."
               onRetry={() => {
                 focusHeadingAfterLoadRef.current = true
-                setLoading(true)
-                setReloadKey((key) => key + 1)
+                retry()
               }}
             />
           )}
@@ -678,14 +691,15 @@ export default function WishlistClient({ userId, initialView }: Props) {
               <h2 className="sr-only">Your wishlisted movies</h2>
               <ul ref={myGridRef} role="list" className={MOVIE_GRID_CLASSES}>
                 {sortedMovies.map((movie, index) => {
-                  const isRemoving = removingId === movie.id
+                  const isRemoving = removingId === movie.tmdb_id
                   const neighbour = sortedMovies[index + 1] ?? sortedMovies[index - 1]
 
                   return (
                     <WishlistMovieCard
-                      key={movie.id}
+                      key={movie.tmdb_id}
                       movie={movie}
                       index={index}
+                      onOpen={() => setOpenMovie(movie)}
                       draftStatus={getDraftStatus(movie.tmdb_id)}
                       className={isRemoving ? 'animate-slide-out-down' : ''}
                       animationDelay={isRemoving ? '0ms' : `${index * 50}ms`}
@@ -693,10 +707,10 @@ export default function WishlistClient({ userId, initialView }: Props) {
                       <button
                         type="button"
                         onClick={() => {
-                          if (!isRemoving) handleRemove(movie, neighbour?.id ?? null)
+                          if (!isRemoving) handleRemove(movie, neighbour?.tmdb_id ?? null)
                         }}
-                        data-remove-id={movie.id}
-                        className="absolute top-2 right-2 z-10 p-1.5 rounded-full bg-background/70 backdrop-blur-sm border border-border text-foreground-muted hover:text-crimson-text hover:border-crimson/50 transition-all opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+                        data-remove-id={movie.tmdb_id}
+                        className="absolute top-2 right-2 z-10 flex size-10 cursor-pointer items-center justify-center rounded-full border border-border bg-background/85 text-foreground backdrop-blur-sm transition-colors hover:border-crimson/50 hover:text-crimson-text sm:size-8"
                         aria-label={`Remove ${movie.title} from wishlist`}
                       >
                         <X className="w-4 h-4" />
@@ -711,6 +725,11 @@ export default function WishlistClient({ userId, initialView }: Props) {
       )}
 
       {/* League wishlists tab content */}
+      {view === 'league' && !selectedLeagueId && (
+        <p role="status" className="py-12 text-center text-foreground-secondary">
+          Choose a league above to see the wishlists its players share.
+        </p>
+      )}
       {view === 'league' && selectedLeagueId && (
         <LeagueMateWishlists
           leagueMates={leagueMates}
@@ -729,6 +748,16 @@ export default function WishlistClient({ userId, initialView }: Props) {
           onRetryMateMovies={() => setMateMoviesReloadKey((key) => key + 1)}
           myWishlistedIds={myWishlistedIds}
           getDraftStatus={getDraftStatus}
+          onOpenMovie={setOpenMovie}
+        />
+      )}
+
+      {openMovie && (
+        <MovieDetailModal
+          movie={toSearchResult(openMovie)}
+          details={openDetails}
+          loading={openDetailsLoading}
+          onClose={() => setOpenMovie(null)}
         />
       )}
     </div>
@@ -765,6 +794,7 @@ interface WishlistMovieCardProps {
   index: number
   draftStatus: { status: DraftStatus; label: string } | null
   isOverlap?: boolean
+  onOpen: () => void
   className?: string
   animationDelay?: string
   children?: React.ReactNode
@@ -775,6 +805,7 @@ function WishlistMovieCard({
   index,
   draftStatus,
   isOverlap,
+  onOpen,
   className,
   animationDelay,
   children,
@@ -792,16 +823,6 @@ function WishlistMovieCard({
       }}
     >
       {children}
-
-      {/* Overlap indicator */}
-      {isOverlap && (
-        <div className="absolute top-2 right-2 z-10">
-          <span className="type-meta flex items-center gap-1 px-2 py-0.5 rounded-full bg-gold/20 text-gold border border-gold/30 backdrop-blur-sm">
-            <Heart className="w-3 h-3 fill-current" />
-            <span aria-hidden="true">Both</span>
-          </span>
-        </div>
-      )}
 
       {/* Poster -- the title below names the card, so the image stays silent */}
       <div className="relative aspect-[2/3] bg-elevated overflow-hidden">
@@ -828,7 +849,15 @@ function WishlistMovieCard({
           className="type-row-title text-foreground truncate group-hover:text-gold transition-colors"
           title={movie.title}
         >
-          {movie.title}
+          {/* The whole card opens the movie; controls laid over it sit above this. */}
+          <button
+            type="button"
+            onClick={onOpen}
+            aria-haspopup="dialog"
+            className="max-w-full cursor-pointer truncate text-left align-bottom after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-gold"
+          >
+            {movie.title}
+          </button>
         </h3>
         {isOverlap && <p className="sr-only">Also on your wishlist</p>}
         <p className="type-meta text-foreground-secondary mt-1">
@@ -840,15 +869,16 @@ function WishlistMovieCard({
 }
 
 function DraftStatusBadge({ status, label }: { status: DraftStatus; label: string }): React.ReactElement {
+  // Solid, not tinted: these sit on posters of any colour.
   const colorClasses: Record<DraftStatus, string> = {
-    available: 'bg-success-bg text-success border-success',
-    yours: 'bg-gold-muted text-gold border-gold',
-    drafted: 'bg-elevated text-foreground-secondary border-border',
+    available: 'text-success border-success',
+    yours: 'text-gold border-gold',
+    drafted: 'text-foreground-secondary border-border',
   }
 
   return (
     <span
-      className={`inline-block px-2 py-0.5 rounded-full type-meta border ${colorClasses[status]}`}
+      className={`inline-block px-2 py-0.5 rounded-full type-meta border bg-surface ${colorClasses[status]}`}
     >
       {label}
     </span>
@@ -870,6 +900,7 @@ function LeagueMateWishlists({
   onRetryMateMovies,
   myWishlistedIds,
   getDraftStatus,
+  onOpenMovie,
 }: {
   leagueMates: LeagueMate[]
   leagueMatesLoading: boolean
@@ -883,6 +914,7 @@ function LeagueMateWishlists({
   onRetryMateMovies: () => void
   myWishlistedIds: Set<number>
   getDraftStatus: (tmdbId: number) => { status: DraftStatus; label: string } | null
+  onOpenMovie: (movie: WishlistedMovie) => void
 }): React.ReactElement {
   const selectedMate = leagueMates.find((m) => m.userId === selectedMateId)
   const mateWishlistId = useId()
@@ -1015,7 +1047,10 @@ function LeagueMateWishlists({
                   index={index}
                   draftStatus={getDraftStatus(movie.tmdb_id)}
                   isOverlap={myWishlistedIds.has(movie.tmdb_id)}
-                />
+                  onOpen={() => onOpenMovie(movie)}
+                >
+                  <WishlistToggle movie={toSearchResult(movie)} size="md" className="absolute top-2 right-2 z-10" />
+                </WishlistMovieCard>
               ))}
             </ul>
           )}
