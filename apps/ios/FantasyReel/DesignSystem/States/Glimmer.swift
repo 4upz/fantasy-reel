@@ -41,6 +41,9 @@ nonisolated enum FRGlimmer {
     static let sweepShare: Double = 0.7
     /// The band's width, in points.
     static let bandWidth: CGFloat = 160
+    /// How long a skeleton waits before fading in, in seconds: most warm
+    /// loads finish first, so nothing flickers.
+    static let showDelay: TimeInterval = 0.15
 
     /// Where the band's leading edge is, in global points, `time` seconds
     /// since the reference date: off the leading edge, across `span`, then
@@ -440,6 +443,9 @@ struct LoadingPlaceholder<Content: View>: View {
     /// band is placed in global x, so this (not the placeholder's own width)
     /// is how far it has to travel.
     @State private var trailingEdge: CGFloat = 440
+    /// Fades in after `FRGlimmer.showDelay`, so a load that finishes at once
+    /// never flashes a skeleton for a frame or two.
+    @State private var isShown = false
 
     init(label: String?, spacing: CGFloat = FRMetrics.sectionSpacing, @ViewBuilder content: () -> Content) {
         self.label = label
@@ -452,6 +458,10 @@ struct LoadingPlaceholder<Content: View>: View {
             content
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .opacity(isShown ? 1 : 0)
+        .onAppear {
+            withAnimation(FRMotion.fade.delay(FRGlimmer.showDelay)) { isShown = true }
+        }
         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxX } action: { trailingEdge = $0 }
         .environment(\.frGlimmerSpan, trailingEdge)
         .allowsHitTesting(false)
