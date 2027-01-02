@@ -407,8 +407,9 @@ private struct ScoreRing: View {
     var showsCaption = true
 
     @ScaledMetric(relativeTo: .largeTitle) private var diameter: CGFloat = 112
-    /// The "60" label's distance outside the ring, growing with its text.
-    @ScaledMetric(relativeTo: .caption) private var labelGap: CGFloat = 8
+    /// How far outside the ring the "60" label's center sits, growing with
+    /// its text: past the tick's outer end plus half the label's height.
+    @ScaledMetric(relativeTo: .caption) private var labelGap: CGFloat = 14
     private let lineWidth: CGFloat = 9
 
     private var fraction: Double { min(max((score ?? 0) / 100, 0), 1) }
@@ -441,6 +442,9 @@ private struct ScoreRing: View {
                     .rotationEffect(tickAngle)
                 Text("60")
                     .frFont(.caption)
+                    // It labels a thin tick that doesn't grow: past the
+                    // largest standard size it would float away from it.
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     .foregroundStyle(Color.frTextSecondary)
                     .fixedSize()
                     .offset(tickLabelOffset)
@@ -466,7 +470,7 @@ private struct ScoreRing: View {
             .frame(width: diameter, height: diameter)
         }
         // Room for the "60", which hangs just below the ring's lower left.
-        .padding(.bottom, labelGap)
+        .padding(.bottom, min(labelGap, 20))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
             (score.map { "Critic score \(FranchiseText.tomatometer($0))" } ?? "No critic score yet")
@@ -475,7 +479,8 @@ private struct ScoreRing: View {
     }
 
     private var tickLabelOffset: CGSize {
-        let radius = diameter / 2 + lineWidth / 2 + labelGap
+        // Capped with the label's text size (about xxxLarge's gap).
+        let radius = diameter / 2 + lineWidth / 2 + min(labelGap, 20)
         let radians = tickAngle.radians
         return CGSize(width: radius * sin(radians), height: -radius * cos(radians))
     }

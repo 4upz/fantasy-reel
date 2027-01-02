@@ -100,6 +100,8 @@ struct TradesView: View {
             content: { _ in list(section, showsArt: showsArt) },
             empty: { EmptyView() },
             placeholder: {
+                // Pending lists open with a group header ("Needs your answer").
+                if section == .pending { SkeletonSectionHeader(width: 140) }
                 TradeOfferCardSkeleton()
                 TradeOfferCardSkeleton(index: 1)
             }
@@ -192,6 +194,16 @@ private struct BudgetLine: View {
                     .foregroundStyle(Color.frGold)
             }
             .accessibilityElement(children: .combine)
+        } else if season.showsBudget, season.state.isLoading {
+            // The team (and its budget) arrives with the season; hold its row.
+            LoadingPlaceholder(label: nil) {
+                HStack {
+                    SkeletonText(.meta, width: 110)
+                    Spacer()
+                    SkeletonText(.number, width: 40)
+                }
+                .frGlimmer()
+            }
         }
     }
 }
