@@ -192,6 +192,10 @@ GRANT EXECUTE ON FUNCTION public.claim_live_activity_start(UUID, UUID, TEXT) TO 
 -- A push-to-start on the player's turn carries its own alert, which says the
 -- same as the draft_turn notification queued in the pick's transaction. Skip
 -- that notification's pushes still waiting to go, so the phone alerts once.
+-- The app registers a start token only while Live Activities are allowed on
+-- the phone, so a sent start means the activity can show. A second device
+-- without Live Activities loses this alert too: the player was told on the
+-- phone that showed the start.
 -- Leased rows are already on their way and are left alone. The in-app
 -- notification itself stays.
 CREATE FUNCTION public.skip_draft_turn_pushes(p_user_id UUID, p_league_id UUID)
@@ -202,7 +206,8 @@ DECLARE
   v_count INTEGER;
 BEGIN
   UPDATE public.push_outbox o
-  SET status = 'skipped', finished_at = now(), last_error = 'sent as a Live Activity start'
+  SET status = 'skipped', finished_at = now(), last_error = 'sent as a Live Activity start',
+      lease_token = NULL, leased_until = NULL
   FROM public.notifications n
   WHERE o.notification_id = n.id
     AND o.user_id = p_user_id AND o.status = 'pending'

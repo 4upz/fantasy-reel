@@ -13,7 +13,8 @@
  * The app never starts an activity itself. The server starts one with a
  * push-to-start: shortly before a planned start, when the draft begins, and
  * when a player is on the clock with no live activity (iOS ends one after 8
- * hours, and drafts can run for days), never after the player swiped it away. Each start is recorded once per key in
+ * hours, and drafts can run for days), and not after a swipe-away the app
+ * reports (it can only see one while it runs; otherwise the next turn restarts it). Each start is recorded once per key in
  * `live_activity_starts`, so nobody is started twice for the same moment.
  *
  * Gated by the `draft_live_activity` flag (series-scoped) and the player's
