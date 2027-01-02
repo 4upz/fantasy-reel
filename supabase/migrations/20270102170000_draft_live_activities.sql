@@ -144,6 +144,9 @@ GRANT EXECUTE ON FUNCTION public.unregister_live_activity_tokens(TEXT[]) TO auth
 -- The player swiped a running draft activity away: forget its token and start
 -- no new one for this league's draft (the 'dismissed' key is checked before
 -- every push-to-start). It lasts for this league's draft and its counterpick round.
+-- Only a token the server still holds counts: an activity the server ended
+-- (switch or flag off, the draft reset) has already lost its row, so its
+-- removal from the screen isn't mistaken for the player's swipe.
 CREATE FUNCTION public.dismiss_live_activity(p_league_id UUID, p_token TEXT)
 RETURNS VOID
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
@@ -154,8 +157,9 @@ BEGIN
   IF v_user IS NULL THEN
     RAISE EXCEPTION 'Sign in to use Live Activities' USING ERRCODE = 'PT401';
   END IF;
-  DELETE FROM public.live_activity_tokens WHERE user_id = v_user AND token = lower(p_token);
-  IF EXISTS (
+  DELETE FROM public.live_activity_tokens
+  WHERE user_id = v_user AND league_id = p_league_id AND token = lower(p_token);
+  IF FOUND AND EXISTS (
     SELECT 1 FROM public.league_participants
     WHERE league_id = p_league_id AND user_id = v_user AND status = 'active'
   ) THEN

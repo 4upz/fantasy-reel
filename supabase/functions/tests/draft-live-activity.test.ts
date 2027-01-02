@@ -174,6 +174,16 @@ Deno.test({
       })
 
       await t.step('a player who swiped it away gets no new one for this draft', async () => {
+        // An activity the server no longer holds (it ended it) doesn't count as a swipe.
+        assertEquals((await secondClient.rpc('dismiss_live_activity', { p_league_id: leagueId, p_token: hex('f7') })).error, null)
+        const { count: ignored } = await service.from('live_activity_starts').select('key', { count: 'exact', head: true })
+          .eq('league_id', leagueId).eq('key', 'dismissed')
+        assertEquals(ignored, 0)
+
+        await secondClient.rpc('register_live_activity_token', {
+          p_league_id: leagueId, p_token: hex('f6'), p_environment: 'sandbox', p_bundle_id: 'com.fantasyreel.ios',
+          p_started_at: new Date(Date.now() - 9 * 3600_000).toISOString(),
+        })
         assertEquals((await secondClient.rpc('dismiss_live_activity', { p_league_id: leagueId, p_token: hex('f6') })).error, null)
         const { sent, fetchImpl } = apns()
         assertEquals((await sync(leagueId, fetchImpl)).started, 0)
