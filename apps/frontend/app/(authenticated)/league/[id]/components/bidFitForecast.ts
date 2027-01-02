@@ -32,6 +32,33 @@ export function getDroppableBidHoldingIds(
   }).map((holding) => holding.holding_id))
 }
 
+interface PendingPickupBid {
+  team_id: string
+  tmdb_id: number
+  status: string
+  conditional_drop_draft_pick_id: string | null
+  conditional_drop_pickup_id: string | null
+}
+
+/**
+ * The holding a team's pending bid on a movie already names as its conditional
+ * drop, or '' when there is none or it can no longer be dropped. place-bid
+ * replaces the saved drop with whatever a raise sends, so a raise has to start
+ * from this one.
+ */
+export function savedDropHoldingId(
+  bids: readonly PendingPickupBid[],
+  teamId: string,
+  tmdbId: number | undefined,
+  droppableHoldings: readonly { holding_id: string }[],
+): string {
+  const bid = bids.find((candidate) =>
+    candidate.team_id === teamId && candidate.tmdb_id === tmdbId &&
+    (candidate.status === 'active' || candidate.status === 'outbid'))
+  const saved = bid?.conditional_drop_draft_pick_id ?? bid?.conditional_drop_pickup_id
+  return droppableHoldings.some((holding) => holding.holding_id === saved) ? saved! : ''
+}
+
 /**
  * Which of a team's pending pickup bids would find roster room if every one of
  * them won, walking them in priority order.

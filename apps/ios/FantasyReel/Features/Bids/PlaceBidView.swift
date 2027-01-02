@@ -465,12 +465,15 @@ private struct BidAmountForm: View {
         .onAppear {
             guard !didSetAmount else { return }
             amount = BidAmountRule.initialAmount(highBid: highBid)
+            dropID = savedDropID
             didSetAmount = true
         }
         .onChange(of: amount) { _, newValue in
             if newValue != BidAmountRule.initialAmount(highBid: highBid) { router.sheetHasUnsavedInput = true }
         }
-        .onChange(of: dropID) { router.sheetHasUnsavedInput = true }
+        .onChange(of: dropID) { _, newValue in
+            if newValue != savedDropID { router.sheetHasUnsavedInput = true }
+        }
         .announcesFailure(submit.errorMessage)
         .frHaptic(trigger: amountStep) { _, step in step.atLimit ? .limitReached : .amountStepped }
         .frHaptic(.bidSubmitted, trigger: placedCount)
@@ -609,6 +612,15 @@ private struct BidAmountForm: View {
             contestedMovieIDs: season.snapshot?.contestedMovieIDs ?? []
         ))
         return holdings.filter { ids.contains($0.holdingID) }
+    }
+
+    /// The drop already saved on my bid for this movie, if it can still be
+    /// dropped. Raising a bid replaces the saved drop with the one sent, so the
+    /// form starts from it.
+    private var savedDropID: HoldingID? {
+        guard case .pickup(let movie) = subject else { return nil }
+        let saved = bids.myPickupBids.first { $0.tmdbID == movie.tmdbID }?.conditionalDropHoldingID
+        return droppableHoldings.first { $0.holdingID == saved }?.holdingID
     }
 
     @ViewBuilder

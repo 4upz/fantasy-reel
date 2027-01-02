@@ -7,6 +7,7 @@ import MoviePoster from '@/app/components/MoviePoster'
 import type { TMDbSearchResult, TeamBudget, PickupBid, DroppableHolding } from '@/types'
 import { useDraftMovies } from '../hooks/useDraftMovies'
 import { getReleaseYear, formatReleaseDateFull, isMovieBiddable, formatDeadlineShort } from './utils'
+import { savedDropHoldingId } from './bidFitForecast'
 import { useAsyncAction } from '@/hooks/useAsyncAction'
 import { WishlistToggle } from '@/components/WishlistToggle'
 import FranchiseSummary from '@/app/components/FranchiseSummary'
@@ -233,8 +234,12 @@ export default function PlaceBidModal({
   const [bidAmount, setBidAmount] = useState(() =>
     counterBidTarget?.movie_data ? (activeBidsByTmdbId.get(counterBidTarget.tmdb_id)?.high ?? 0) + 1 : 0
   )
-  /** holding_id of the movie to release if this bid wins, or '' for none. */
-  const [dropHoldingId, setDropHoldingId] = useState('')
+  /** The drop picked in this dialog ('' for none), or null while it is untouched. */
+  const [dropChoice, setDropChoice] = useState<string | null>(null)
+  // holding_id of the movie to release if this bid wins, or '' for none. Until
+  // the player picks, it follows the drop already saved on their bid, which can
+  // load after the dialog opens.
+  const dropHoldingId = dropChoice ?? savedDropHoldingId(existingBids, teamId, selectedMovie?.tmdb_id, myHoldings)
   const [searchQuery, setSearchQuery] = useState('')
   const [showWishlistedOnly, setShowWishlistedOnly] = useState(false)
   const [overviewExpanded, setOverviewExpanded] = useState(false)
@@ -346,7 +351,7 @@ export default function PlaceBidModal({
     setSelectedMovie(movie)
     setBidAmount(movie ? (activeBidsRef.current.get(movie.tmdb_id)?.high ?? 0) + 1 : 0)
     // A drop chosen for a previous bid must never carry over to the next one.
-    setDropHoldingId('')
+    setDropChoice(null)
     setSearchQuery('')
     clearSearchRef.current()
     resetSubmitError()
@@ -386,6 +391,7 @@ export default function PlaceBidModal({
     pendingFocus.current = { step: 'amount' }
     resetSubmitError()
     setSelectedMovie(movie)
+    setDropChoice(null)
     setOverviewExpanded(false)
     const bidInfo = activeBidsByTmdbId.get(movie.tmdb_id)
     setBidAmount(bidInfo ? bidInfo.high + 1 : 0)
@@ -419,7 +425,7 @@ export default function PlaceBidModal({
 
   const changeDropHolding = (holdingId: string) => {
     resetSubmitError()
-    setDropHoldingId(holdingId)
+    setDropChoice(holdingId)
   }
 
   // The movies still in play, rebuilt from the bids themselves. 'outbid' rows

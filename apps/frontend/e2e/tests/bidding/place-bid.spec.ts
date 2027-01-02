@@ -1,5 +1,6 @@
 import { test, expect } from '../../fixtures/league.fixture'
-import { createPickupBid, getTeamId } from '../../helpers/supabase.helper'
+import { createDraftPick, createPickupBid, createTestMovie, getAdminClient, getTeamId } from '../../helpers/supabase.helper'
+import { daysFromNow } from '../../fixtures/test-data'
 import { setupAllMocks, MOCK_MOVIES } from '../../helpers/mock-api.helper'
 import { waitForModalOpen, waitForModalClose, waitForPageSettle } from '../../helpers/ui.helper'
 
@@ -197,6 +198,29 @@ test.describe('Place Bid Flow @bidding', () => {
       }
     })
   }
+
+  test('raising a bid keeps the movie chosen to drop for it', async ({ authedPage, biddingLeague }) => {
+    const movie = MOCK_MOVIES[0]
+    const dropMovie = await createTestMovie(990017, 'Drop Me', daysFromNow(60))
+    const pick = await createDraftPick(biddingLeague.id, biddingLeague.teamId, dropMovie.id, 1, 1)
+    const bid = await createPickupBid(biddingLeague.id, biddingLeague.teamId, movie.tmdb_id, 5, {
+      title: movie.title,
+      releaseDate: movie.release_date,
+    })
+    const bids = getAdminClient().from('pickup_bids')
+    await bids.update({ conditional_drop_draft_pick_id: pick.id }).eq('id', bid.id).throwOnError()
+
+    await authedPage.goto(`/league/${biddingLeague.id}/bidding`)
+    await authedPage.getByTestId(`raise-bid-${movie.tmdb_id}`).click()
+    await waitForModalOpen(authedPage)
+    await expect(authedPage.getByTestId('conditional-drop-select')).toHaveValue(pick.id)
+    await authedPage.getByTestId('submit-bid-button').click()
+    await waitForModalClose(authedPage)
+
+    const { data } = await getAdminClient().from('pickup_bids')
+      .select('amount, conditional_drop_draft_pick_id').eq('id', bid.id).single().throwOnError()
+    expect(data).toEqual({ amount: 6, conditional_drop_draft_pick_id: pick.id })
+  })
 
   test('can submit a valid bid @critical', async ({ authedPage, biddingLeague }) => {
     await authedPage.goto(`/league/${biddingLeague.id}/bidding`)
