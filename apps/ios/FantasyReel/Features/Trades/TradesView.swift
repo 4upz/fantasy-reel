@@ -194,6 +194,16 @@ private struct BudgetLine: View {
                     .foregroundStyle(Color.frGold)
             }
             .accessibilityElement(children: .combine)
+        } else if season.showsBudget, season.state.isLoading {
+            // The team (and its budget) arrives with the season; hold its row.
+            LoadingPlaceholder(label: nil) {
+                HStack {
+                    SkeletonText(.meta, width: 110)
+                    Spacer()
+                    SkeletonText(.number, width: 40)
+                }
+                .frGlimmer()
+            }
         }
     }
 }
