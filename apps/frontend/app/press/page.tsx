@@ -196,9 +196,9 @@ export default function PressPage(): React.ReactElement {
 
           <Section id="history" title="History">
             <p className="type-body text-foreground">
-              Arik Smith plays in a league on Fantasy Critic, the fantasy league for video games. The group kept asking
-              why a movie version didn’t exist, and trash-talking about who would dominate it. So Arik built one. The
-              league has run on Fantasy Reel for about a year.
+              I play in a Fantasy Critic league — fantasy football, but for video games. We kept asking why a movie
+              version didn’t exist, and trash-talking about who would dominate it. So I built one. Our league has run on
+              Fantasy Reel for about a year.
             </p>
           </Section>
 
