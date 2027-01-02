@@ -49,6 +49,7 @@ struct NoLeagueShellView: View {
                     LeagueDestinationView(route: route)
                 }
         }
+        .frZoomNamespace()
     }
 
     private var displayName: String {

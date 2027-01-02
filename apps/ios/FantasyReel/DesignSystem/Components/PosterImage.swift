@@ -12,6 +12,8 @@ struct PosterImage: View {
     private let size: CGSize
     private let tmdbSize: TMDbImageSize?
     private let cornerRadius: CGFloat?
+    private let zoomSource: TMDbID?
+    private let standIn: CGSize?
 
     @Environment(\.displayScale) private var displayScale
 
@@ -20,13 +22,22 @@ struct PosterImage: View {
     ///   - size: display size in points; defaults to the 36×54 row thumbnail.
     ///   - tmdbSize: override the TMDb rendition; by default the smallest one at
     ///     least as wide as `size.width × displayScale` (w154 for a 3x row thumb).
+    ///   - zoomSource: the movie this poster opens, when tapping it pushes the
+    ///     movie's page: the page then grows out of it (`frZoomSource`).
+    ///   - standIn: a smaller size this poster is likely already cached at (a
+    ///     row thumbnail); that rendition, scaled up, shows while this one
+    ///     loads instead of the lettered placeholder.
     init(
         posterURL: String?,
         title: String,
         size: CGSize = FRMetrics.posterThumb,
         tmdbSize: TMDbImageSize? = nil,
-        cornerRadius: CGFloat? = nil
+        cornerRadius: CGFloat? = nil,
+        zoomSource: TMDbID? = nil,
+        standIn: CGSize? = nil
     ) {
+        self.zoomSource = zoomSource
+        self.standIn = standIn
         self.posterURL = posterURL
         self.title = title
         self.size = size
@@ -36,12 +47,22 @@ struct PosterImage: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: resolvedCornerRadius, style: .continuous)
-        RemoteImage(url: TMDbImage.posterURL(posterURL, size: resolvedTMDbSize), pointSize: size) {
-            PosterPlaceholder(title: title, size: size)
+        RemoteImage(url: TMDbImage.posterURL(posterURL, size: rendition(for: size)), pointSize: size) {
+            if let standIn {
+                // Same URL and pixel size as that thumbnail, so it's a cache hit.
+                RemoteImage(url: TMDbImage.posterURL(posterURL, size: rendition(for: standIn)), pointSize: standIn) {
+                    PosterPlaceholder(title: title, size: standIn)
+                }
+                .scaleEffect(size.width / standIn.width)
+                .frame(width: size.width, height: size.height)
+            } else {
+                PosterPlaceholder(title: title, size: size)
+            }
         }
         .clipShape(shape)
         .overlay(shape.strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5))
         .accessibilityHidden(true)
+        .frZoomSource(zoomSource, cornerRadius: resolvedCornerRadius, preview: FRZoomPreview(title: title, posterURL: posterURL))
     }
 
     private var resolvedCornerRadius: CGFloat {
@@ -53,8 +74,8 @@ struct PosterImage: View {
         }
     }
 
-    private var resolvedTMDbSize: TMDbImageSize {
-        if let tmdbSize { return tmdbSize }
+    private func rendition(for size: CGSize) -> TMDbImageSize {
+        if let tmdbSize, size == self.size { return tmdbSize }
         let pixels = size.width * max(displayScale, 1)
         switch pixels {
         case ...92: return .w92

@@ -53,7 +53,9 @@ struct WishlistToggleButton: View {
     var body: some View {
         // The toolbar keeps the system style so the bar's glass applies.
         if style == .toolbar {
-            button
+            // The bar tints its items with the app's gold accent, over the
+            // label's own style: gold only once the movie is saved.
+            button.tint(wishlist.contains(candidate.tmdbID) ? Color.frGold : Color.frText)
         } else {
             button.buttonStyle(.plain)
         }
@@ -117,7 +119,7 @@ extension LeagueMovieStatus {
         switch self {
         case .available: .frSuccess
         case .yours: .frGold
-        case .heldBy: .frTextSecondary
+        case .heldBy, .outOfPlay: .frTextSecondary
         }
     }
 }
@@ -205,7 +207,7 @@ struct ResearchMovieRow: View {
         HStack(spacing: 0) {
             LeagueLink(route: .movie(candidate.tmdbID)) {
                 HStack(spacing: FRMetrics.rowGap) {
-                    PosterImage(posterURL: posterURL, title: title)
+                    PosterImage(posterURL: posterURL, title: title, zoomSource: candidate.tmdbID)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(title)
                             .frFont(.rowTitle)

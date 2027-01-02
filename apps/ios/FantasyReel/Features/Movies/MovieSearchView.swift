@@ -77,8 +77,8 @@ private struct MovieSearchScreen: View {
 
     private var holdings: LeagueHoldingsIndex { research.holdings(in: selection?.season.id) }
 
-    private func status(of tmdbID: TMDbID) -> LeagueMovieStatus? {
-        selection == nil ? nil : holdings.status(of: tmdbID)
+    private func status(of movie: MovieSearchResult) -> LeagueMovieStatus? {
+        selection.map { holdings.status(of: movie.tmdbID, releaseDate: movie.releaseDate, in: $0.season) }
     }
 
     @ViewBuilder
@@ -126,7 +126,7 @@ private struct MovieSearchScreen: View {
                     title: movie.title,
                     posterURL: movie.posterURL,
                     detail: MovieMetaText.release(movie.releaseDate),
-                    status: status(of: movie.tmdbID),
+                    status: status(of: movie),
                     candidate: WishlistCandidate(movie)
                 )
                 .onAppear {
@@ -385,7 +385,7 @@ struct PosterCard: View {
     var body: some View {
         LeagueLink(route: .movie(candidate.tmdbID)) {
             VStack(alignment: .leading, spacing: 6) {
-                PosterImage(posterURL: posterURL, title: title, size: CGSize(width: width, height: width * 1.5), cornerRadius: 14)
+                PosterImage(posterURL: posterURL, title: title, size: CGSize(width: width, height: width * 1.5), cornerRadius: 14, zoomSource: candidate.tmdbID)
                 Text(title)
                     .frFont(.label)
                     .foregroundStyle(Color.frText)

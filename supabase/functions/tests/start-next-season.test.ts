@@ -274,6 +274,21 @@ Deno.test({
         again.error,
         `The ${before!.season_year + 1} season has already been started`
       )
+
+      // Nor must one appear behind a next season that was never drafted and
+      // so moved on to a later year.
+      await serviceClient
+        .from('leagues')
+        .update({ season_year: before!.season_year + 2 })
+        .eq('id', newLeagueId)
+      const afterMove = await invokeFunction(client, 'start-next-season', {
+        league_id: leagueId,
+      })
+      assertEquals(afterMove.status, 409)
+      assertEquals(
+        afterMove.error,
+        `The ${before!.season_year + 2} season has already been started`
+      )
     })
 
     await t.step('concurrent rollover requests return one season and a readable conflict', async () => {

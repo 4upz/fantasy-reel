@@ -35,6 +35,10 @@ private struct MovieDetailScreen: View {
 
     /// The header's title has scrolled under the bar, so the bar shows it.
     @State private var showsBarTitle = false
+    @State private var heroGeometry = MovieHeroGeometry()
+    @State private var pull = MovieHeroPull()
+    /// The row this page zoomed open from, if it did.
+    @Environment(\.frZoomPreview) private var zoomPreview
 
     @Environment(\.leagueSelection) private var tabSelection
     @Environment(LeagueDirectoryStore.self) private var directory
@@ -45,59 +49,41 @@ private struct MovieDetailScreen: View {
     /// season the app is showing.
     private var selection: LeagueSelection? { tabSelection ?? directory.selection }
 
+    /// The movie to draw: its details once loaded, or, zoomed open from a
+    /// poster and still loading, the title and poster the row already showed,
+    /// so the page lands on them rather than on a spinner.
+    private var shown: (details: MovieDetails, isPreview: Bool)? {
+        if let details = model.state.value { return (details, false) }
+        guard model.state.isLoading, let zoomPreview else { return nil }
+        return (MovieDetails(tmdbID: model.tmdbID, title: zoomPreview.title, posterURL: zoomPreview.posterURL), true)
+    }
+
     var body: some View {
-        LoadStateView(model.state, loadingLabel: "Loading movie…", emptyTitle: "Movie not found", retry: reload) { details in
-            // A detail page reads top to bottom: one reading-width column.
-            FRPage {
-                MovieHeader(details: details)
-                WishlistFailureBanner(tmdbIDs: [model.tmdbID])
-                if let error = model.leagueError {
-                    InlineBanner(tone: .warning, title: "Some details are missing", message: error, actionTitle: "Retry", action: reload)
-                }
-                ScoreCard(
-                    // Our row's date is what the server's release gate uses.
-                    releaseDate: model.holding?.releaseDate ?? model.movie?.releaseDate ?? details.releaseDate,
-                    movie: model.movie,
-                    holding: model.holding,
-                    season: selection?.season
-                )
-                if let selection {
-                    OwnershipSection(selection: selection, holding: model.holding, isUnknown: model.holdingUnknown, myTeamID: myTeamID)
-                    LeagueMovieActions(context: LeagueMovieContext(
-                        selection: selection,
-                        details: details,
-                        holding: model.holding,
-                        movie: model.movie,
-                        myTeamID: myTeamID,
-                        reload: { await model.load(league: selection.season) }
-                    ))
-                }
-                // The server serves none once a released movie is scored.
-                if let projection = model.projection {
-                    ProjectionCard(projection: projection)
-                }
-                FranchiseSection(
-                    history: model.franchise,
-                    error: model.franchiseError,
-                    doublePointsOver90: selection?.season.doublePointsOver90 ?? false
-                )
-                AboutSection(details: details)
-            }
-            .frAnimation(.change, value: wishlist.failure)
-            .onScrollGeometryChange(for: Bool.self) { geometry in
-                geometry.contentOffset.y + geometry.contentInsets.top > Self.headerHeight
-            } action: { _, scrolledPast in
-                withAnimation(.easeInOut(duration: 0.2)) { showsBarTitle = scrolledPast }
-            }
-            .refreshable { await refresh() }
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    WishlistToggleButton(candidate: WishlistCandidate(details), style: .toolbar)
+        Group {
+            // One branch for the preview and the loaded movie, so the page
+            // keeps its identity as the details arrive: the header stays put,
+            // the backdrop fades in over the poster and the sections fade in
+            // below, with no cut between.
+            if let shown {
+                page(shown.details, isPreview: shown.isPreview)
+            } else {
+                LoadStateView(model.state, loadingLabel: "Loading movie…", emptyTitle: "Movie not found", retry: reload) { details in
+                    page(details, isPreview: false)
+                } placeholder: {
+                    // Opened without a poster to zoom from: no header to show
+                    // yet, so the title is a skeleton too.
+                    FRPage {
+                        SkeletonText(.pageTitle, width: 220).frGlimmer()
+                        SkeletonText(.meta, width: 140).frGlimmer()
+                        MovieSectionsSkeleton()
+                    }
+                    .scrollDisabled(true)
                 }
             }
         }
+        .onGeometryChange(for: MovieHeroGeometry.self) { MovieHeroGeometry($0) } action: { heroGeometry = $0 }
         .background(Color.frBackground)
-        .navigationTitle(model.state.value?.title ?? "Movie")
+        .navigationTitle(model.state.value?.title ?? zoomPreview?.title ?? "Movie")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             // The header draws the title; the bar fades it in once the
@@ -112,10 +98,96 @@ private struct MovieDetailScreen: View {
             }
         }
         .task(id: selection?.season.id) { await refresh(force: false) }
+        // The score ring fills again each time the page is opened.
+        .frVisitScope()
     }
 
-    /// Roughly where the header's title passes under the bar.
-    private static let headerHeight: CGFloat = 120
+    private func page(_ details: MovieDetails, isPreview: Bool) -> some View {
+        FRPage {
+            MovieHero(details: details, geometry: heroGeometry, pull: pull, isPreview: isPreview, titleUnderBar: showsBarTitle)
+        } content: {
+            if isPreview {
+                LoadingPlaceholder(label: "Loading movie…") { MovieSectionsSkeleton() }
+            } else {
+                sections(details)
+            }
+        }
+        .frAnimation(.change, value: isPreview)
+        .frAnimation(.change, value: wishlist.failure)
+        // A soft edge under the bar: over the artwork a hard one draws a
+        // seam across the picture.
+        .scrollEdgeEffectStyle(.soft, for: .top)
+        // Over the artwork the status bar and bar buttons are light in both
+        // appearances (the art is darkened under them); the page's own
+        // appearance returns once the bar takes over the title.
+        .toolbarColorScheme(showsBarTitle ? nil : .dark, for: .navigationBar)
+        .onScrollGeometryChange(for: CGFloat.self) { geometry in
+            max(0, -(geometry.contentOffset.y + geometry.contentInsets.top))
+        } action: { _, distance in
+            pull.distance = distance
+        }
+        .onScrollGeometryChange(for: Bool.self) { [titleLine = heroGeometry.artHeight - 24] geometry in
+            geometry.contentOffset.y + geometry.contentInsets.top > titleLine
+        } action: { _, scrolledPast in
+            withAnimation(.easeInOut(duration: 0.2)) { showsBarTitle = scrolledPast }
+        }
+        .refreshable { await refresh() }
+        .toolbar {
+            if !isPreview {
+                ToolbarItem(placement: .topBarTrailing) {
+                    WishlistToggleButton(candidate: WishlistCandidate(details), style: .toolbar)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func sections(_ details: MovieDetails) -> some View {
+        WishlistFailureBanner(tmdbIDs: [model.tmdbID])
+        if let error = model.leagueError {
+            InlineBanner(tone: .warning, title: "Some details are missing", message: error, actionTitle: "Retry", action: reload)
+        }
+        // Our row's date is what the server's release gate uses.
+        let releaseDate = model.holding?.releaseDate ?? model.movie?.releaseDate ?? details.releaseDate
+        // A movie released before the season can't score in it: show its
+        // plain points, not "Points this season" under this season's rules.
+        let scoringSeason = selection.map(\.season).flatMap { season in
+            model.holding == nil
+                && LeagueMovieStatus.unheld(releaseDate: releaseDate, in: season) == .outOfPlay(.releasedBeforeSeason)
+                ? nil : season
+        }
+        MovieScoreCard(
+            tmdbID: model.tmdbID,
+            releaseDate: releaseDate,
+            movie: model.movie,
+            holding: model.holding,
+            season: scoringSeason
+        )
+        if let selection {
+            OwnershipSection(
+                selection: selection, holding: model.holding, releaseDate: releaseDate,
+                isUnknown: model.holdingUnknown, myTeamID: myTeamID
+            )
+            LeagueMovieActions(context: LeagueMovieContext(
+                selection: selection,
+                details: details,
+                holding: model.holding,
+                movie: model.movie,
+                myTeamID: myTeamID,
+                reload: { await model.load(league: selection.season) }
+            ))
+        }
+        // The server serves none once a released movie is scored.
+        if let projection = model.projection {
+            ProjectionCard(projection: projection)
+        }
+        FranchiseSection(
+            history: model.franchise,
+            error: model.franchiseError,
+            doublePointsOver90: selection?.season.doublePointsOver90 ?? false
+        )
+        AboutSection(details: details)
+    }
 
     private var myTeamID: TeamID? { research.holdings(in: selection?.season.id).myTeamID }
 
@@ -132,126 +204,28 @@ private struct MovieDetailScreen: View {
     }
 }
 
-// MARK: - Header
-
-private struct MovieHeader: View {
-    let details: MovieDetails
-
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    var body: some View {
-        // At accessibility sizes the title gets the full width under the poster.
-        let layout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16))
-            : AnyLayout(HStackLayout(alignment: .bottom, spacing: 16))
-        layout {
-            PosterImage(posterURL: details.posterURL, title: details.title, size: CGSize(width: 96, height: 144), cornerRadius: 12)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(details.title)
-                    .frFont(.pageTitle)
-                    .foregroundStyle(Color.frText)
-                    .accessibilityAddTraits(.isHeader)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let facts = facts {
-                    Text(facts)
-                        .frFont(.label)
-                        .foregroundStyle(Color.frTextSecondary)
-                        .accessibilityLabel(spokenFacts ?? facts)
-                }
-                if !details.genres.isEmpty {
-                    Text(details.genres.prefix(3).map(\.name).joined(separator: " · "))
-                        .frFont(.label)
-                        .foregroundStyle(Color.frTextSecondary)
-                }
-                Label(MovieFacts.releaseLine(details.releaseDate), systemImage: "calendar")
-                    .frFont(.label)
-                    .foregroundStyle(Color.frTextSecondary)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(.top, 8)
-    }
-
-    private var facts: String? {
-        let parts = [MovieFacts.year(details.releaseDate), MovieFacts.runtime(details.runtime)].compactMap { $0 }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
-    }
-
-    private var spokenFacts: String? {
-        let parts = [MovieFacts.year(details.releaseDate), MovieFacts.spokenRuntime(details.runtime)].compactMap { $0 }
-        return parts.isEmpty ? nil : parts.joined(separator: ", ")
-    }
-}
-
-// MARK: - Score
-
-/// The Tomatometer of record and what it's worth here. A holding's points
-/// already follow the season's rule; a raw `movies` row gets the rule applied.
-private struct ScoreCard: View {
-    let releaseDate: DateOnly?
-    let movie: Movie?
-    let holding: TeamHolding?
-    let season: League?
-
-    private var rtScore: Double? { holding?.combinedScore ?? movie?.combinedScore }
-
-    private var points: Double? {
-        if let holding { return holding.fantasyPoints }
-        guard let points = movie?.fantasyPoints else { return nil }
-        return FantasyPoints.leagueFantasyPoints(
-            points: points, rtScore: movie?.combinedScore, doublePointsOver90: season?.doublePointsOver90 ?? false
-        )
-    }
-
-    private var preRelease: Bool { FantasyPoints.isPreReleaseScore(points: points, releaseDate: releaseDate) }
+/// The score card and the "In <season>" rows while the movie loads: the
+/// ring and the season's points, then who holds it. (A skeleton fades in
+/// after `FRGlimmer.showDelay`, so a fast load shows nothing.)
+private struct MovieSectionsSkeleton: View {
+    @ScaledMetric(relativeTo: .largeTitle) private var ringDiameter: CGFloat = 112
 
     var body: some View {
-        FRCard {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("Rotten Tomatoes")
-                        .frFont(.label)
-                        .foregroundStyle(Color.frTextSecondary)
-                    Spacer()
-                    if preRelease {
-                        FRBadge("Pre-release", tone: .info)
-                    } else if points == nil {
-                        FRBadge("Pending", tone: .neutral)
-                    }
+        SkeletonCard(spacing: 14) {
+            HStack(alignment: .center, spacing: 24) {
+                SkeletonBlock(width: ringDiameter, height: ringDiameter, cornerRadius: ringDiameter / 2)
+                VStack(alignment: .leading, spacing: 4) {
+                    SkeletonText(.label, width: 120)
+                    SkeletonText(.numberHero, width: 88)
                 }
-                HStack(alignment: .firstTextBaseline) {
-                    Text(rtScore.map { FranchiseText.tomatometer($0) } ?? "--")
-                        .frFont(.numberHero)
-                        .foregroundStyle(preRelease ? Color.frTextSecondary : Color.frText)
-                        .accessibilityLabel(rtScore.map { "Tomatometer \(FranchiseText.tomatometer($0))" } ?? "No Tomatometer yet")
-                    Spacer()
-                    PointsTrail(points: points, preRelease: preRelease, caption: preRelease ? "at release" : "points", valueRole: .numberLarge, columnWidth: nil)
-                }
-                FRHairline()
-                Text(note)
-                    .frFont(.bodySmall)
-                    .foregroundStyle(Color.frTextSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            // Where the card's hairline goes.
+            Color.clear.frame(height: 1)
+            SkeletonText(.meta, width: 210)
         }
-        .accessibilityElement(children: .combine)
-    }
-
-    private var note: String {
-        if preRelease {
-            let date = releaseDate.map { $0.formatted(.full) } ?? "release day"
-            return "Points count from release day, \(date). Until then the score can still move, and so can the points."
-        }
-        if points == nil {
-            return "No Rotten Tomatoes score yet. Points arrive with the first score: every point above 60% earns one, below 60% costs."
-        }
-        if season?.doublePointsOver90 == true, (rtScore ?? 0) > 90 {
-            return "This season pays double for every point above 90%, included here. Scored movies can't be bid on or traded."
-        }
-        return season == nil
-            ? "Points are the Tomatometer minus 60, with smaller penalties further below 60%."
-            : "Scored movies can't be bid on or traded."
+        SkeletonSectionHeader(width: 160)
+        SkeletonRowGroup(count: 1, leading: .icon(36), trailing: .none)
     }
 }
 
@@ -260,6 +234,7 @@ private struct ScoreCard: View {
 private struct OwnershipSection: View {
     let selection: LeagueSelection
     let holding: TeamHolding?
+    let releaseDate: DateOnly?
     let isUnknown: Bool
     let myTeamID: TeamID?
 
@@ -287,8 +262,10 @@ private struct OwnershipSection: View {
                     EmptyView()
                 }
             } else {
-                ListRow(title: "Available", meta: availableMeta) {
-                    IconTile(systemImage: "checkmark.circle", tint: .frSuccess)
+                let status = LeagueMovieStatus.unheld(releaseDate: releaseDate, in: selection.season)
+                let isAvailable = status == .available
+                ListRow(title: status.label, meta: unheldMeta(status)) {
+                    IconTile(systemImage: isAvailable ? "checkmark.circle" : "minus.circle", tint: isAvailable ? .frSuccess : .frTextSecondary)
                 } trailing: {
                     EmptyView()
                 }
@@ -316,11 +293,21 @@ private struct OwnershipSection: View {
         holding.isCounterpicked ? "They score the inverse of this movie's points" : "Nobody has counterpicked it"
     }
 
-    private var availableMeta: String {
-        switch selection.season.status {
-        case .setup, .drafting, .counterpicking: "Not drafted yet"
-        case .completed: "Nobody held it at season's end"
-        default: "No team holds it this season"
+    private func unheldMeta(_ status: LeagueMovieStatus) -> String {
+        let season = selection.season
+        switch status {
+        case .outOfPlay(.releasedBeforeSeason):
+            let year = releaseDate.map { "in \(String($0.year))" } ?? "earlier"
+            return "Released \(year), before the \(String(season.seasonYear)) season"
+        case .outOfPlay(.released):
+            return season.status == .active ? "Released movies can't be picked up" : "Released movies can't be drafted"
+        case .outOfPlay(.seasonOver):
+            return "Nobody held it at season's end"
+        default:
+            switch season.status {
+            case .setup, .drafting, .counterpicking: return "Not drafted yet"
+            default: return "No team holds it this season"
+            }
         }
     }
 }
@@ -372,9 +359,10 @@ private struct FranchiseSection: View {
                     LeagueLink(route: .movie(film.tmdbID)) {
                         MovieRow(
                             title: film.title,
-                            meta: [MovieFacts.year(film.releaseDate), "Earlier film in the series"].compactMap { $0 }.joined(separator: " · "),
+                            meta: MovieFacts.year(film.releaseDate),
                             posterURL: film.posterURL,
-                            accessibilityLabel: "\(film.title), \(MovieFacts.year(film.releaseDate) ?? "earlier film"), Tomatometer \(FranchiseText.tomatometer(film.rtScore))"
+                            accessibilityLabel: "\(film.title), \(MovieFacts.year(film.releaseDate) ?? "earlier film"), critic score \(FranchiseText.tomatometer(film.rtScore))",
+                            zoomSource: film.tmdbID
                         ) {
                             Text("RT \(FranchiseText.tomatometer(film.rtScore))")
                                 .frFont(.numberSmall)
@@ -395,40 +383,78 @@ private struct FranchiseSection: View {
     }
 }
 
-/// Prior films' Tomatometers in release order against the 60% break-even.
-/// The rows below carry the same numbers for VoiceOver.
+/// Prior films' critic scores in release order against the 60% break-even,
+/// each labeled with its year. The scale starts just below the lowest score,
+/// never above 50 so break-even stays in view: a run of 96-100% films no
+/// longer flattens into the top edge of a 0-100 scale. The rows below carry the same numbers for VoiceOver.
 private struct FranchiseChart: View {
     let films: [FranchiseFilm]
 
+    private var yDomain: ClosedRange<Double> {
+        let lowest = films.compactMap(\.rtScore).min() ?? 0
+        let floor = min(50, ((lowest - 10) / 10).rounded(.down) * 10)
+        return max(0, floor)...100
+    }
+
+    /// 60% and 100%, plus the floor when it's far enough below 60 not to
+    /// crowd it (a 50% floor sits right under the 60 line).
+    private var yMarks: [Double] {
+        yDomain.lowerBound <= FranchiseText.breakEven - 20
+            ? [yDomain.lowerBound, FranchiseText.breakEven, 100]
+            : [FranchiseText.breakEven, 100]
+    }
+
+    /// Charts draws axis labels outside this view's trait environment, so a
+    /// light/dark palette color comes out in the wrong appearance there.
+    /// Resolved here, they are fixed colors.
+    @Environment(\.self) private var environment
+    private func resolved(_ color: Color) -> Color { Color(color.resolve(in: environment)) }
+
     var body: some View {
         Chart {
+            // Named by its axis label ("60%", in the text color) beside the
+            // chart, not over it, where a line between films could cut it.
             RuleMark(y: .value("Break-even", FranchiseText.breakEven))
                 .foregroundStyle(Color.frTextSecondary)
                 .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
-                .annotation(position: .top, alignment: .leading) {
-                    Text("60% break-even")
-                        .frFont(.caption)
-                        .foregroundStyle(Color.frTextSecondary)
-                }
             ForEach(Array(films.enumerated()), id: \.element.id) { index, film in
-                LineMark(x: .value("Film", index + 1), y: .value("Tomatometer", film.rtScore ?? 0))
-                    .foregroundStyle(Color.frGold)
-                PointMark(x: .value("Film", index + 1), y: .value("Tomatometer", film.rtScore ?? 0))
-                    .foregroundStyle((film.rtScore ?? 0) >= FranchiseText.breakEven ? Color.frGold : Color.frCrimson)
+                // Points in the score ring's colors (green earned, red lost);
+                // gold stays for things you can tap.
+                LineMark(x: .value("Film", index + 1), y: .value("Critic score", film.rtScore ?? 0))
+                    .foregroundStyle(Color.frTextSecondary)
+                PointMark(x: .value("Film", index + 1), y: .value("Critic score", film.rtScore ?? 0))
+                    .foregroundStyle((film.rtScore ?? 0) >= FranchiseText.breakEven ? Color.frSuccess : Color.frCrimson)
+                    .symbolSize(60)
+                PointMark(x: .value("Film", index + 1), y: .value("Critic score", yDomain.lowerBound))
+                    .symbolSize(0)
+                    .annotation(position: .bottom, spacing: 6, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
+                        Text(MovieFacts.year(film.releaseDate) ?? "")
+                            .frFont(.caption)
+                            .foregroundStyle(resolved(.frTextSecondary))
+                    }
             }
         }
-        .chartYScale(domain: 0...100)
+        .chartYScale(domain: yDomain)
         .chartXScale(domain: 0.5...(Double(films.count) + 0.5))
+        // Years are annotations on the points' own x, not axis labels:
+        // Charts drew x-axis labels about 15 pt right of their points.
         .chartXAxis(.hidden)
         .chartYAxis {
-            AxisMarks(values: [0, 50, 100]) { value in
+            AxisMarks(values: yMarks) { value in
+                let number = value.as(Double.self)
                 AxisGridLine().foregroundStyle(Color.frSeparator)
                 AxisValueLabel {
-                    if let number = value.as(Double.self) { Text("\(Int(number))%").frFont(.caption) }
+                    if let number {
+                        Text("\(Int(number))%")
+                            .frFont(.caption)
+                    }
                 }
+                .foregroundStyle(resolved(number == FranchiseText.breakEven ? .frText : .frTextSecondary))
             }
         }
-        .frame(height: 140)
+        .frame(height: 150)
+        // Room for the year annotations under the plot.
+        .padding(.bottom, 22)
         .accessibilityHidden(true)
     }
 }

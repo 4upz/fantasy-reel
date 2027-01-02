@@ -19,6 +19,8 @@ struct TMDbImageTests {
         #expect(poster("https://image.tmdb.org/t/p/original/abc.png") == "https://image.tmdb.org/t/p/w500/abc.png")
         #expect(poster("http://image.tmdb.org/t/p/w92/abc.jpg") == "https://image.tmdb.org/t/p/w500/abc.jpg")
         #expect(poster("https://image.tmdb.org/t/p/w500/abc.jpg?x=1", .w342) == "https://image.tmdb.org/t/p/w342/abc.jpg")
+        // A backdrop stored at its original size, fetched at w1280.
+        #expect(poster("https://image.tmdb.org/t/p/original/back.jpg", .w1280) == "https://image.tmdb.org/t/p/w1280/back.jpg")
     }
 
     @Test func malformedTMDbURLsAreDropped() {

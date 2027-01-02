@@ -149,3 +149,18 @@ export function currentSeasonOf<T extends { season_year: number; status: string 
   const pool = running.length > 0 ? running : seasons
   return pool.reduce((latest, season) => (season.season_year > latest.season_year ? season : latest))
 }
+
+/**
+ * The season that follows `seasonYear` in the same league, if it has been
+ * started. Not always the next calendar year: a season nobody drafted moves on
+ * to a later one.
+ */
+export function seasonAfter(
+  seasons: { id: string; season_year: number }[],
+  seasonYear: number
+): { id: string; seasonYear: number } | undefined {
+  const later = seasons.filter((season) => season.season_year > seasonYear)
+  if (later.length === 0) return undefined
+  const next = later.reduce((a, b) => (b.season_year < a.season_year ? b : a))
+  return { id: next.id, seasonYear: next.season_year }
+}

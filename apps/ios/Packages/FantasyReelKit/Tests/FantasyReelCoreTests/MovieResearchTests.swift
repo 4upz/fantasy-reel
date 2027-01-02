@@ -107,12 +107,12 @@ struct FranchiseTests {
     @Test func summaryCountsBreakEvenAndProjectsTheAverage() {
         let mixed = history(films: [80, 40, nil, 60], average: 60)
         #expect(FranchiseText.summary(mixed, doublePointsOver90: false)
-            == "2 of 3 prior films landed above the 60% break-even; at the series average this pick would score 0 pts.")
+            == "2 of 3 cleared 60% · Series avg 0 pts")
         let strong = history(films: [96], average: 96)
         #expect(FranchiseText.summary(strong, doublePointsOver90: true)
-            == "1 of 1 prior film landed above the 60% break-even; at the series average this pick would score +42 pts.")
+            == "1 of 1 cleared 60% · Series avg +42 pts")
         #expect(FranchiseText.summary(history(films: [nil]), doublePointsOver90: false)
-            == "None of the prior films have a Tomatometer yet.")
+            == "No prior scores yet.")
     }
 
     @Test func responseMapsNullToNoHistory() throws {
@@ -161,10 +161,34 @@ struct WishlistTests {
             TMDbID(2): .init(teamID: "other", teamName: "Coppola Cut", source: .pickup),
             TMDbID(3): .init(teamID: "other", teamName: "Coppola Cut", source: .draft),
         ])
-        #expect(index.status(of: 1).label == "On your roster")
-        #expect(index.status(of: 2).label == "Picked up by Coppola Cut")
-        #expect(index.status(of: 3).label == "Drafted by Coppola Cut")
-        #expect(index.status(of: 4) == .available)
+        let season = Fixtures.league(id: "l1", series: "s1", year: 2026, status: .active, created: "2026-01-02T00:00:00Z")
+        let now = Date(timeIntervalSince1970: 1_780_000_000) // 2026-05-28
+        // Held wins over every release rule: a released movie still shows its holder.
+        let released = DateOnly("2026-05-22")
+        #expect(index.status(of: 1, releaseDate: released, in: season, now: now).label == "On your roster")
+        #expect(index.status(of: 2, releaseDate: released, in: season, now: now).label == "Picked up by Coppola Cut")
+        #expect(index.status(of: 3, releaseDate: released, in: season, now: now).label == "Drafted by Coppola Cut")
+        #expect(index.status(of: 4, releaseDate: DateOnly("2026-09-01"), in: season, now: now) == .available)
+    }
+
+    /// An unheld movie is available only while the season could still take it
+    /// (The Mandalorian and Grogu read "Available" in a 2027 setup season).
+    @Test func unheldMovieFollowsTheSeasonsRules() {
+        func season(_ year: Int, _ status: LeagueStatus) -> League {
+            Fixtures.league(id: "l\(year)", series: "s1", year: year, status: status, created: "2026-01-02T00:00:00Z")
+        }
+        let now = Date(timeIntervalSince1970: 1_798_790_400) // 2027-01-01 08:00 UTC
+        func status(_ date: String?, _ league: League) -> LeagueMovieStatus {
+            LeagueMovieStatus.unheld(releaseDate: date.flatMap(DateOnly.init), in: league, now: now)
+        }
+        #expect(status("2026-05-22", season(2027, .setup)) == .outOfPlay(.releasedBeforeSeason))
+        #expect(status("2026-05-22", season(2027, .setup)).label == "Not in this season")
+        #expect(status("2026-05-22", season(2026, .completed)) == .outOfPlay(.seasonOver))
+        #expect(status("2026-12-30", season(2026, .active)) == .outOfPlay(.released))
+        #expect(status("2027-01-01", season(2027, .drafting)) == .available) // release day is still open
+        #expect(status("2027-06-01", season(2027, .setup)) == .available)
+        #expect(status(nil, season(2027, .active)) == .available)
+        #expect(status(nil, season(2026, .completed)) == .outOfPlay(.seasonOver))
     }
 
     @Test func addedDatesAreCompactAndSpoken() {

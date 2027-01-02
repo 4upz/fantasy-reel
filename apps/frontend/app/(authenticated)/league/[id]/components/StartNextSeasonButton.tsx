@@ -18,7 +18,7 @@ interface Props {
   /** The completed season being rolled over. */
   leagueId: string
   seasonYear: number
-  nextSeasonId?: string
+  nextSeason?: { id: string; seasonYear: number }
   participantNames: string[]
   /**
    * `primary` is the champion banner's single loud CTA; `secondary` is the
@@ -37,7 +37,7 @@ interface Props {
 export default function StartNextSeasonButton({
   leagueId,
   seasonYear,
-  nextSeasonId,
+  nextSeason,
   participantNames,
   variant = 'primary',
 }: Props): React.ReactElement {
@@ -61,8 +61,8 @@ export default function StartNextSeasonButton({
 
   const { execute, isLoading, error } = useAsyncAction(startSeason)
 
-  if (nextSeasonId) {
-    return <Link href={`/league/${nextSeasonId}/dashboard`} className={`btn ${variant === 'primary' ? 'btn-primary' : 'btn-secondary'}`}>Open the {nextSeasonYear} season</Link>
+  if (nextSeason) {
+    return <Link href={`/league/${nextSeason.id}/dashboard`} className={`btn ${variant === 'primary' ? 'btn-primary' : 'btn-secondary'}`}>Open the {nextSeason.seasonYear} season</Link>
   }
 
   return (

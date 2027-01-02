@@ -38,6 +38,7 @@ in the PR, since this folder is shared).
 | `.beta` | `BetaBadge` |
 | `.cnt` | `CountBadge(count:style:size:)` |
 | `.sh` | `SectionHeader` |
+| full-bleed page header (movie artwork) | `FRPage(header:content:)`: edge to edge, outside margins and the reading width; may draw up under the bar |
 | `.hd` + `.lt` | `ScreenHeader`; a pushed screen that draws one sets its title with `.headerScreenTitle("Settings")` (kept for VoiceOver and the back menu, not shown in the bar) |
 | `.foot` | `FRFootnote` (16pt inset, under a row group or form) |
 | `.av`, `.ac1–4` | `Avatar(name:imageURL:size:corners:fill:)` |
@@ -171,6 +172,20 @@ when an end isn't on screen. Have each row read the moment itself (the draft
 uses `DraftPickMomentReader`) so a phase change redraws one row, not the list.
 The draft's version is `DraftPickMoment` (`Features/Draft`), with its rules
 (travel, cross-fade, settle, ring) in `DraftPickLanding` in FantasyReelCore.
+
+**Zoom into a movie (`Components/FRZoomTransition.swift`, M10).** A movie's
+poster grows into its page and shrinks back on the way out, with iOS's own
+zoom navigation transition (so the swipe back, interruption and Reduce Motion,
+a cross-fade, come from the system). A stack that can push a movie has
+`.frZoomNamespace()` on its `NavigationStack`; a poster that opens a movie
+passes `zoomSource:` (`PosterImage`, `MovieRow`); `LeagueDestinationView`
+applies `.frZoomDestination(_:)`. A push with no source poster on screen (a
+notification, a text-only row) stays a normal push, and so does every push in
+regular width (the open iPhone Duo), where a movie belongs in the pane beside
+its list rather than filling the screen. Each source poster has its
+own id, so a movie that is a source on a covered page too (Dune on the roster
+and in Dune: Part Two's franchise rows) zooms from, and back into, the row that
+was on screen. New stacks or rows that open movies should join in the same way.
 
 **Once per visit (`Components/FRArrival.swift`).** Arrivals and moments play
 once, and never again on refresh, on returning to a tab, or on opening or

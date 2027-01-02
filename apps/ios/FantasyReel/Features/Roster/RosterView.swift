@@ -204,7 +204,8 @@ private struct HoldingRow: View {
                     preRelease: holding.isPreReleaseScore(),
                     showsChevron: true,
                     accessory: projection?.view,
-                    accessoryLabel: projection?.spokenLabel
+                    accessoryLabel: projection?.spokenLabel,
+                    zoomSource: holding.tmdbID
                 )
             }
         }
@@ -245,7 +246,8 @@ struct CounterpickRow: View {
             preRelease: counterpick.isPreReleaseScore(),
             showsChevron: counterpick.movie != nil,
             accessory: projection?.view,
-            accessoryLabel: projection?.spokenLabel
+            accessoryLabel: projection?.spokenLabel,
+            zoomSource: counterpick.movie?.tmdbID
         )
         if let tmdbID = counterpick.movie?.tmdbID {
             Button { router.push(.movie(tmdbID)) } label: { row }

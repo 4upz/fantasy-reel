@@ -34,6 +34,7 @@ struct MenuSheetView: View {
                     }
                 }
         }
+        .frZoomNamespace()
         .environment(\.routesThroughMenu, true)
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)

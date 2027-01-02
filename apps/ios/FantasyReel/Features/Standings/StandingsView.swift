@@ -355,7 +355,8 @@ struct TeamDetailView: View {
                             preRelease: holding.isPreReleaseScore(),
                             showsChevron: true,
                             accessory: projection?.view,
-                            accessoryLabel: projection?.spokenLabel
+                            accessoryLabel: projection?.spokenLabel,
+                            zoomSource: holding.tmdbID
                         )
                     }
                 }

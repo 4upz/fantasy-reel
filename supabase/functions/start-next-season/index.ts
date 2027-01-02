@@ -77,17 +77,22 @@ Deno.serve(async (req) => {
 
     const seasonYear = source.season_year + 1
 
-    const { data: existing } = await serviceClient
+    // Any later season, not only next year's: one that was started but never
+    // drafted moves on to a later year (advance_unplayed_season).
+    const { data: existing, error: existingError } = await serviceClient
       .from('leagues')
-      .select('id')
+      .select('id, season_year')
       .eq('series_id', source.series_id)
-      .eq('season_year', seasonYear)
+      .gt('season_year', source.season_year)
+      .order('season_year', { ascending: true })
+      .limit(1)
       .maybeSingle()
+    if (existingError) throw existingError
 
     if (existing) {
-      return errorResponse(`The ${seasonYear} season has already been started`, 409, {
+      return errorResponse(`The ${existing.season_year} season has already been started`, 409, {
         league_id: existing.id,
-        season_year: seasonYear,
+        season_year: existing.season_year,
       })
     }
 

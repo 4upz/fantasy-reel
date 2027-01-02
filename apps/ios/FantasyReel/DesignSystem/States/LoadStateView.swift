@@ -6,7 +6,10 @@ import SwiftUI
 /// Again when `retry` is given) on failure.
 ///
 /// Give every screen a `placeholder` in the shape of its content, so nothing
-/// jumps when it arrives. Without one it shows generic movie rows.
+/// jumps when it arrives. Without one it shows generic movie rows. A screen
+/// whose `content` builds its own `FRPage` (the `LoadStateView` is the whole
+/// screen) passes one inside an `FRPage` too, or `SkeletonPage`, so the
+/// skeleton keeps the page's margins and background.
 ///
 /// ```swift
 /// LoadStateView(model.roster, loadingLabel: "Loading roster…",

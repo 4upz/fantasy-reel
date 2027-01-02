@@ -581,6 +581,16 @@ email) run after the state change and never roll it back.
   `season_end_reminder:<season_end>` — **the date is part of the key**, so a
   commissioner who moves `season_end` gets a fresh warning instead of having it
   swallowed by the one sent for the old date.
+- **A season never drafted in time moves to the current year, in place.** The
+  same cron calls `advance_unplayed_season()` for every `setup` / `drafting` /
+  `counterpicking` season past `season_end`: same `leagues` row, people and
+  settings; `season_year` and `season_end` become the current year's. A draft
+  quiet for 30 days that has no picks, or has picks from before the new season,
+  goes back to setup with its picks cleared; any other draft keeps its picks and
+  continues. Players get a `season_started` notification. `start_draft` and
+  `activate_drafted_league` make the same move, so a draft can't start or finish
+  in a season that is already over. Season years in a series can therefore skip:
+  find the next or previous season by order, never by `season_year ± 1`.
 - `update-league` `update_season_config` edits `season_year` (setup only — it
   decides movie eligibility) and `season_end` (editable all season). A trade
   deadline may never fall after `season_end`; both handlers enforce it.
@@ -1236,6 +1246,7 @@ cd supabase/functions && deno test tests/create-league.test.ts
 | `supabase/SCORING.md` | Nightly score update architecture |
 | `supabase/functions/TESTING.md` | Edge Function testing guide |
 | `supabase/README.md` | Supabase local development setup |
+| `docs/CLOUD-SESSIONS.md` | Claude Code cloud environment setup (network allowlist, setup script, provider keys). If the local stack isn't running in a cloud session, run `scripts/cloud-session-start.sh` |
 
 ---
 

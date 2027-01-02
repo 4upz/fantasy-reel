@@ -45,15 +45,16 @@ Deno.serve(async (req) => {
     runClient = serviceClient
     const result = await runCompleteSeasons(serviceClient)
 
-    // Only season completions count as items. A skipped season was already
-    // closed by the commissioner, and reminders are reported in metadata --
+    // Only completed and moved seasons count as items. A skipped season was
+    // already dealt with by someone in the league, and reminders are reported in metadata --
     // neither should be able to make a clean run look degraded.
     const job_status = await run.finish(serviceClient, {
-      processed: result.seasons_completed + result.seasons_failed,
+      processed: result.seasons_completed + result.seasons_moved + result.seasons_failed,
       failed: result.seasons_failed,
       errors: result.errors,
       metadata: {
         reminders_sent: result.reminders_sent,
+        seasons_moved: result.seasons_moved,
         seasons_skipped: result.seasons_skipped,
       },
     })

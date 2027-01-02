@@ -24,14 +24,14 @@ interface Props {
   league: League
   participants: ParticipantWithProfile[]
   currentUserId: string
-  nextSeasonId?: string
+  nextSeason?: { id: string; seasonYear: number }
 }
 
 export default function SettingsClient({
   league: initialLeague,
   participants: initialParticipants,
   currentUserId,
-  nextSeasonId,
+  nextSeason,
 }: Props): React.ReactElement {
   const router = useRouter()
   const [league, setLeague] = useState(initialLeague)
@@ -131,7 +131,7 @@ export default function SettingsClient({
         <SeasonSection
           league={league}
           participantNames={participantNames}
-          nextSeasonId={nextSeasonId}
+          nextSeason={nextSeason}
           onUpdate={handleLeagueUpdate}
         />
 
