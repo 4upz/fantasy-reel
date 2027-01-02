@@ -75,14 +75,23 @@ nothing.
 hours and keeps it on the Lock Screen for up to 4 more. The server records when
 each activity started. For an activity older than 7.5 hours, it stops sending
 updates and, the next time that person is on the clock, sends a fresh
-push-to-start ("You're on the clock"), skipping the "your turn" push still
-waiting to go so the phone alerts once. So a draft that runs over days shows up
+push-to-start ("You're on the clock"). Once that activity has appeared and
+registered its token, the "your turn" push still waiting for that phone is
+skipped, so it usually alerts once; a phone that never shows the activity
+(Live Activities off, an iPad) keeps its push, so the worst case is two alerts,
+never none. So a draft that runs over days shows up
 when it matters instead of sitting stale.
 
 **Swiping it away.** If the player swipes a running activity off the Lock
 Screen, the app tells the server (`dismiss_live_activity`), and that league's
-draft starts no new one for them. An activity the server ended itself doesn't
-count, because its token is already gone.
+draft starts no new one for them. iOS tells a running app about the swipe; if
+the app wasn't running, it finds the activity gone the next time it opens or
+returns to the foreground and reports it then (`p_missing`). The server counts
+that as a swipe only if the activity was under 7.5 hours old, so one iOS ended
+at 8 hours isn't mistaken for it. An activity the server ended itself doesn't
+count, because its token is already gone. What can't be caught: a swipe with
+the app closed, followed by the player's next turn before they open the app;
+that turn restarts the activity once, and the next launch reports the swipe.
 
 **Ending.** On activation (the draft is done) an `end` push with the final state
 and `dismissal-date` one hour later. Leaving or being removed from the league,
