@@ -107,8 +107,10 @@ struct CounterpickRoundSection: View {
     private var options: some View {
         switch model.counterpickOptions {
         case .idle, .loading:
-            LoadingView(label: "Loading eligible movies…")
-                .frame(minHeight: 120)
+            LoadingPlaceholder(label: "Loading eligible movies…", spacing: 8) {
+                SkeletonSectionHeader(width: 140)
+                SkeletonRowGroup(count: 3, trailing: .button)
+            }
         case .failed(let message):
             ErrorStateView(title: "Couldn't load eligible movies", message: message, layout: .card) {
                 Task { await model.refresh() }

@@ -35,7 +35,7 @@ private struct DraftRoomView: View {
                     }
                     .refreshOnForeground { await model.refresh() }
             } else {
-                LoadingView(label: "Loading the draft…")
+                DraftRoomSkeleton(league: selection.season)
             }
         }
         .background(Color.frBackground)
@@ -63,7 +63,7 @@ struct DraftRoomContent: View {
     var body: some View {
         switch model.state {
         case .idle, .loading:
-            LoadingView(label: "Loading the draft…")
+            DraftRoomSkeleton(league: model.selection.season)
         case .failed(let message):
             FRPage {
                 DraftHeader(model: model)
@@ -167,6 +167,42 @@ private struct DraftRoomLayout: View {
             }
         }
         .refreshable { await model.refresh() }
+    }
+}
+
+/// The room while its first read loads: the header (known from the season
+/// already), the turn card and the board's first picks.
+private struct DraftRoomSkeleton: View {
+    let league: League?
+    var showsTurnCard = true
+
+    var body: some View {
+        FRPage {
+            if let league {
+                ScreenHeader(
+                    "Draft",
+                    eyebrow: "\(league.name) · \(String(league.seasonYear)) Season",
+                    status: league.status
+                )
+            }
+            LoadingPlaceholder(label: "Loading the draft…") {
+                if showsTurnCard {
+                    SkeletonCard(spacing: 14) {
+                        HStack(alignment: .top, spacing: 12) {
+                            SkeletonBlock(width: 44, height: 44, cornerRadius: 12)
+                            VStack(alignment: .leading, spacing: 2) {
+                                SkeletonText(.cardTitle, width: 170)
+                                SkeletonText(.meta, width: 110)
+                            }
+                        }
+                        SkeletonBlock(height: 44, cornerRadius: 22)
+                    }
+                }
+                SkeletonSectionHeader(width: 96)
+                SkeletonRowGroup(count: 5)
+            }
+        }
+        .scrollDisabled(true)
     }
 }
 
@@ -416,7 +452,7 @@ struct DraftResultsView: View {
                     Task { await model?.refresh() }
                 }
             } else {
-                LoadingView(label: "Loading the draft…")
+                DraftRoomSkeleton(league: nil, showsTurnCard: false)
             }
         }
         .background(Color.frBackground)

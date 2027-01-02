@@ -138,7 +138,10 @@ private struct PickupMoviePicker: View {
         case .idle:
             EmptyStateView(title: "Search for a movie", message: "Type a movie title to get started", systemImage: "magnifyingglass")
         case .searching:
-            LoadingView(label: "Searching movies…")
+            LoadingPlaceholder(label: "Searching movies…") {
+                SkeletonText(.caption, width: 160).padding(.horizontal, 4).frGlimmer()
+                SkeletonRowGroup(count: 5, trailing: .none)
+            }
         case .failed(let message):
             ErrorStateView(message: message) { Task { await search.submit() } }
         case .noResults:
@@ -322,6 +325,12 @@ private struct CounterpickMoviePicker: View {
                             message: "Opponent movies drop off this list once they're released or already targeted. Nothing is left to counterpick right now.",
                             systemImage: "scope"
                         )
+                    },
+                    placeholder: {
+                        SkeletonSectionHeader(width: 140)
+                        SkeletonRowGroup(count: 3)
+                        SkeletonSectionHeader(width: 112)
+                        SkeletonRowGroup(count: 2)
                     }
                 )
             }

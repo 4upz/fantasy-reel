@@ -281,6 +281,8 @@ width). Plan and measurements: `docs/IOS-DUO-PLAN.md`.
   previews (`AppEnvironment.preview(...)`) and tests never touch the network.
 - Async loads expose `LoadState<Value>` and render with `LoadStateView`: loading,
   loaded, empty, failed(retry). Every screen has loading/empty/error states (N-07).
+  Loading is a skeleton in the content's shape (`placeholder:`), never a spinner;
+  see "Loading" in `FantasyReel/DesignSystem/README.md`.
 - Buttons that call the server use `AsyncAction` (the `useAsyncAction` equivalent):
   a second tap while running is ignored, and the error stays visible inline.
 - Errors are inline, never transient toasts. Announce status changes with
