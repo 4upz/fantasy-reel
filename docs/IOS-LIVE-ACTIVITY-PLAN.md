@@ -40,12 +40,15 @@ down its 5-second pause.
    push (with the required alert, "The draft has started"). iOS 26 is our
    minimum, so every device supports push-to-start (17.2+) and `input-push-token`
    (18+).
-2. *From the app.* Opening the live draft room starts one locally if none is
-   running for that league (`Activity.request(..., pushType: .token)`).
-3. *Waiting state.* If the commissioner set a start time, a `start` push 30
-   minutes before it (the every-minute cron checks). A member who opened the app
-  since the time was set also gets it scheduled locally
-  (`Activity.request(..., startDate:)`, with its required alert).
+2. *Waiting state.* If the commissioner set a start time, a `start` push 30
+   minutes before it (the every-minute cron checks).
+3. *Your turn after 8 hours.* Apple ends an activity after 8 hours, so a slow
+   draft gets a fresh `start` push when you're up next or on the clock.
+
+The app never starts an activity itself. The `draft_live_activity` flag and the
+switch live on the server, and the app never reads flags, so a locally started
+activity could appear while the flag is off. The app only registers tokens,
+ends every activity at sign-out and takes its tokens back.
 
 Every activity sends its own update token to the server (`pushTokenUpdates`),
 keyed to device + league, replacing the old one.
