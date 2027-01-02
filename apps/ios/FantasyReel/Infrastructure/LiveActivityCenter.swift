@@ -12,30 +12,49 @@ import Foundation
 /// update token, tells it when the player swipes an activity away (so that
 /// draft doesn't start another), and on sign-out ends them all and takes the
 /// tokens back, so the next person on this phone never sees the last one's draft.
+///
+/// The push-to-start token is registered only while Live Activities are
+/// allowed in iPhone Settings, with this phone's notification token: the
+/// server lets a start's alert stand in for the "your turn" push on this
+/// phone only, so turning Live Activities off must bring that push back.
 @MainActor
 final class LiveActivityCenter {
     private let repository: any LiveActivityRepository
     private let environment: PushEnvironment
     private let bundleID: String
+    /// This phone's notification token (push_devices), once iOS has given one.
+    private let deviceToken: @MainActor () -> String?
     private var userID: UserID?
+    private var activitiesEnabled = ActivityAuthorizationInfo().areActivitiesEnabled
     /// The latest tokens iOS gave us, registered whenever someone is signed in.
     private var startToken: String?
     private var activityTokens: [String: LeagueID] = [:]
     private var registered: Set<String> = []
+    /// The start token and notification token last registered together.
+    private var registeredStart: (token: String, device: String?)?
     private var observers: [Task<Void, Never>] = []
     private var watched: Set<String> = []
 
-    init(repository: any LiveActivityRepository, environment: PushEnvironment, bundleID: String) {
+    init(
+        repository: any LiveActivityRepository,
+        environment: PushEnvironment,
+        bundleID: String,
+        deviceToken: @escaping @MainActor () -> String?
+    ) {
         self.repository = repository
         self.environment = environment
         self.bundleID = bundleID
+        self.deviceToken = deviceToken
     }
 
     /// Called whenever the signed-in account changes (nil when signed out).
     func accountDidChange(_ userID: UserID?) async {
         let changed = userID != self.userID
         self.userID = userID
-        if changed { registered.removeAll() }
+        if changed {
+            registered.removeAll()
+            registeredStart = nil
+        }
         guard userID != nil else { return }
         startObserving()
         await registerPending()
@@ -47,6 +66,7 @@ final class LiveActivityCenter {
         let tokens = Array(Set([startToken].compactMap(\.self) + activityTokens.keys))
         userID = nil
         registered.removeAll()
+        registeredStart = nil
         activityTokens.removeAll()
         for activity in Activity<DraftActivityAttributes>.activities {
             await activity.end(nil, dismissalPolicy: .immediate)
@@ -69,6 +89,11 @@ final class LiveActivityCenter {
                 guard let self else { return }
                 startToken = PushToken.hex(data)
                 await registerPending()
+            }
+        })
+        observers.append(Task { [weak self] in
+            for await enabled in ActivityAuthorizationInfo().activityEnablementUpdates {
+                await self?.activitiesEnablementDidChange(enabled)
             }
         })
         observers.append(Task { [weak self] in
@@ -113,13 +138,38 @@ final class LiveActivityCenter {
         try? await repository.dismiss(leagueID: leagueID, token: token)
     }
 
+    /// Live Activities turned off or back on in iPhone Settings. While off,
+    /// the server must not think a start reaches this phone.
+    private func activitiesEnablementDidChange(_ enabled: Bool) async {
+        activitiesEnabled = enabled
+        if !enabled, userID != nil, let registeredStart {
+            self.registeredStart = nil
+            // If this fails, the "your turn" push is still skipped on this
+            // phone until the next launch tries again.
+            try? await repository.unregister(tokens: [registeredStart.token])
+        }
+        await registerPending()
+    }
+
+    /// PushCenter got this phone's notification token.
+    func deviceTokenDidChange() async {
+        await registerPending()
+    }
+
     private func registerPending() async {
         guard userID != nil else { return }
         let repository = repository, environment = environment, bundleID = bundleID
-        if let startToken, !registered.contains(startToken) {
+        if !activitiesEnabled, let registeredStart {
+            // Turned off while the app wasn't running.
+            self.registeredStart = nil
+            try? await repository.unregister(tokens: [registeredStart.token])
+        }
+        let device = deviceToken()
+        if activitiesEnabled, let startToken,
+           registeredStart?.token != startToken || registeredStart?.device != device {
             do {
-                try await repository.registerStartToken(startToken, environment: environment, bundleID: bundleID)
-                registered.insert(startToken)
+                try await repository.registerStartToken(startToken, deviceToken: device, environment: environment, bundleID: bundleID)
+                registeredStart = (startToken, device)
             } catch {
                 // Tried again at the next launch or sign-in.
             }

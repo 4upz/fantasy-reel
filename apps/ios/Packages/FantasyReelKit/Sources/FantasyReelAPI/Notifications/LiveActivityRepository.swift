@@ -5,8 +5,9 @@ import Supabase
 /// Draft Live Activity tokens (docs/IOS-LIVE-ACTIVITY-PLAN.md). The server
 /// starts and updates the activities; the app only tells it where to push.
 public protocol LiveActivityRepository: Sendable {
-    /// This phone's push-to-start token (`register_live_activity_start_token`).
-    func registerStartToken(_ token: String, environment: PushEnvironment, bundleID: String) async throws(APIError)
+    /// This phone's push-to-start token (`register_live_activity_start_token`),
+    /// with its notification token so a start replaces that phone's "your turn" push.
+    func registerStartToken(_ token: String, deviceToken: String?, environment: PushEnvironment, bundleID: String) async throws(APIError)
     /// A running activity's update token, for one league's draft (`register_live_activity_token`).
     func registerActivityToken(_ token: String, leagueID: LeagueID, environment: PushEnvironment, bundleID: String) async throws(APIError)
     /// Before signing out: forgets these tokens (`unregister_live_activity_tokens`).
@@ -22,10 +23,11 @@ public struct SupabaseLiveActivityRepository: LiveActivityRepository {
         self.client = provider.client
     }
 
-    public func registerStartToken(_ token: String, environment: PushEnvironment, bundleID: String) async throws(APIError) {
+    public func registerStartToken(_ token: String, deviceToken: String?, environment: PushEnvironment, bundleID: String) async throws(APIError) {
         do {
             try await client.rpc("register_live_activity_start_token", params: [
                 "p_token": token,
+                "p_device_token": deviceToken,
                 "p_environment": environment.rawValue,
                 "p_bundle_id": bundleID,
             ]).execute()
@@ -76,8 +78,11 @@ public actor InMemoryLiveActivityRepository: LiveActivityRepository {
 
     public init() {}
 
-    public func registerStartToken(_ token: String, environment: PushEnvironment, bundleID: String) async throws(APIError) {
+    public private(set) var startDeviceTokens: [String: String] = [:]
+
+    public func registerStartToken(_ token: String, deviceToken: String?, environment: PushEnvironment, bundleID: String) async throws(APIError) {
         if !startTokens.contains(token) { startTokens.append(token) }
+        startDeviceTokens[token] = deviceToken
     }
 
     public func registerActivityToken(_ token: String, leagueID: LeagueID, environment: PushEnvironment, bundleID: String) async throws(APIError) {

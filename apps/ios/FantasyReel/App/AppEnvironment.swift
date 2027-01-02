@@ -100,9 +100,13 @@ final class AppEnvironment {
         let liveActivities = LiveActivityCenter(
             repository: SupabaseLiveActivityRepository(provider: supabase),
             environment: Self.pushEnvironment,
-            bundleID: Bundle.main.bundleIdentifier ?? "com.fantasyreel.ios"
+            bundleID: Bundle.main.bundleIdentifier ?? "com.fantasyreel.ios",
+            deviceToken: { [weak push] in push?.deviceToken }
         )
         self.liveActivities = liveActivities
+        push.deviceTokenDidChange = { [weak liveActivities] in
+            Task { await liveActivities?.deviceTokenDidChange() }
+        }
         session.beforeSignOut = {
             async let pushDone: Void = push.prepareForSignOut()
             async let activitiesDone: Void = liveActivities.prepareForSignOut()
