@@ -162,7 +162,10 @@ GRANT EXECUTE ON FUNCTION public.unregister_live_activity_tokens(TEXT[]) TO auth
 -- Only a token the server still holds counts: an activity the server ended
 -- (switch or flag off, the draft reset) has already lost its row, so its
 -- removal from the screen isn't mistaken for the player's swipe.
-CREATE FUNCTION public.dismiss_live_activity(p_league_id UUID, p_token TEXT)
+-- p_missing: the app didn't see the swipe (it wasn't running) and found the
+-- activity gone at its next launch or return. That counts only while the
+-- activity was young enough not to have been ended by iOS's 8-hour limit.
+CREATE FUNCTION public.dismiss_live_activity(p_league_id UUID, p_token TEXT, p_missing BOOLEAN DEFAULT FALSE)
 RETURNS VOID
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
 AS $$
@@ -173,7 +176,8 @@ BEGIN
     RAISE EXCEPTION 'Sign in to use Live Activities' USING ERRCODE = 'PT401';
   END IF;
   DELETE FROM public.live_activity_tokens
-  WHERE user_id = v_user AND league_id = p_league_id AND token = lower(p_token);
+  WHERE user_id = v_user AND league_id = p_league_id AND token = lower(p_token)
+    AND (NOT p_missing OR started_at > now() - interval '7 hours 30 minutes');
   IF FOUND AND EXISTS (
     SELECT 1 FROM public.league_participants
     WHERE league_id = p_league_id AND user_id = v_user AND status = 'active'
@@ -183,8 +187,8 @@ BEGIN
   END IF;
 END;
 $$;
-REVOKE ALL ON FUNCTION public.dismiss_live_activity(UUID, TEXT) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.dismiss_live_activity(UUID, TEXT) TO authenticated;
+REVOKE ALL ON FUNCTION public.dismiss_live_activity(UUID, TEXT, BOOLEAN) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.dismiss_live_activity(UUID, TEXT, BOOLEAN) TO authenticated;
 
 -- ============================================================================
 -- 2. What the sync needs (service role)

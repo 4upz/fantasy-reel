@@ -196,6 +196,11 @@ Deno.test({
           p_league_id: leagueId, p_token: hex('f6'), p_environment: 'sandbox', p_bundle_id: 'com.fantasyreel.ios',
           p_started_at: new Date(Date.now() - 9 * 3600_000).toISOString(),
         })
+        // Found missing at launch, but old enough that iOS's 8 hours ended it: not a swipe.
+        assertEquals((await secondClient.rpc('dismiss_live_activity', { p_league_id: leagueId, p_token: hex('f6'), p_missing: true })).error, null)
+        const { count: expired } = await service.from('live_activity_starts').select('key', { count: 'exact', head: true })
+          .eq('league_id', leagueId).eq('key', 'dismissed')
+        assertEquals(expired, 0)
         assertEquals((await secondClient.rpc('dismiss_live_activity', { p_league_id: leagueId, p_token: hex('f6') })).error, null)
         const { sent, fetchImpl } = apns()
         assertEquals((await sync(leagueId, fetchImpl)).started, 0)
