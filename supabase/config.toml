@@ -542,3 +542,6 @@ verify_jwt = false
 
 [functions.send-push-notifications]
 verify_jwt = false
+
+[functions.sync-draft-live-activities]
+verify_jwt = false

@@ -78,10 +78,22 @@ INSERT INTO discord_notification_log (id, league_id, movie_id, notification_type
   ('8d600000-0000-4000-8000-000000000502', '8d600000-0000-4000-8000-000000000010', NULL, 'season_end_reminder:running', now() - interval '300 days'),
   ('8d600000-0000-4000-8000-000000000503', '8d600000-0000-4000-8000-000000000012', NULL, 'season_end_reminder:recent', now() - interval '300 days');
 
+-- Draft Live Activity tokens: activity tokens end with the activity (12 h),
+-- push-to-start tokens after 180 days unregistered, start dedupe rows after 30 days.
+INSERT INTO live_activity_tokens (user_id, league_id, token, environment, bundle_id, started_at) VALUES
+  ('8d600000-0000-4000-8000-000000000002', '8d600000-0000-4000-8000-000000000013', repeat('a1', 32), 'sandbox', 'com.fantasyreel.ios', now() - interval '13 hours'),
+  ('8d600000-0000-4000-8000-000000000002', '8d600000-0000-4000-8000-000000000013', repeat('a2', 32), 'sandbox', 'com.fantasyreel.ios', now() - interval '1 hour');
+INSERT INTO live_activity_start_tokens (user_id, token, environment, bundle_id, last_registered_at) VALUES
+  ('8d600000-0000-4000-8000-000000000002', repeat('b1', 32), 'sandbox', 'com.fantasyreel.ios', now() - interval '181 days'),
+  ('8d600000-0000-4000-8000-000000000002', repeat('b2', 32), 'sandbox', 'com.fantasyreel.ios', now() - interval '10 days');
+INSERT INTO live_activity_starts (user_id, league_id, key, created_at) VALUES
+  ('8d600000-0000-4000-8000-000000000002', '8d600000-0000-4000-8000-000000000013', 'old', now() - interval '31 days'),
+  ('8d600000-0000-4000-8000-000000000002', '8d600000-0000-4000-8000-000000000013', 'recent', now() - interval '1 day');
+
 SET LOCAL ROLE service_role;
 SELECT is(
   purge_expired_data(),
-  '{"notification_log": 1, "invitations": 4, "notifications": 2, "draft_notification_outbox": 2, "discord_notification_log": 1, "push_outbox": 0, "push_devices": 0, "movie_projection_snapshots": 0, "more_remaining": false}'::jsonb,
+  '{"notification_log": 1, "invitations": 4, "notifications": 2, "draft_notification_outbox": 2, "discord_notification_log": 1, "push_outbox": 0, "push_devices": 0, "movie_projection_snapshots": 0, "live_activity_tokens": 1, "live_activity_start_tokens": 1, "live_activity_starts": 1, "more_remaining": false}'::jsonb,
   'the purge reports what it deleted'
 );
 RESET ROLE;
@@ -101,6 +113,12 @@ SELECT is(ARRAY(SELECT event_key FROM draft_notification_outbox WHERE id::text L
 SELECT is(ARRAY(SELECT notification_type FROM discord_notification_log WHERE id::text LIKE '8d6%' ORDER BY id),
   ARRAY['season_end_reminder:running', 'season_end_reminder:recent'],
   'Discord dedupe rows go only 90 days after their season completed');
+SELECT is(ARRAY(SELECT token FROM live_activity_tokens WHERE user_id = '8d600000-0000-4000-8000-000000000002'),
+  ARRAY[repeat('a2', 32)], 'Live Activity tokens go 12 hours after the activity started');
+SELECT is(ARRAY(SELECT token FROM live_activity_start_tokens WHERE user_id = '8d600000-0000-4000-8000-000000000002'),
+  ARRAY[repeat('b2', 32)], 'push-to-start tokens go after 180 days without a registration');
+SELECT is(ARRAY(SELECT key FROM live_activity_starts WHERE user_id = '8d600000-0000-4000-8000-000000000002'),
+  ARRAY['recent'], 'Live Activity start records go after 30 days');
 
 SET LOCAL ROLE service_role;
 SELECT is((purge_expired_data() ->> 'invitations')::int, 0, 'a second run deletes nothing more');

@@ -29,9 +29,10 @@ const SECTIONS: LegalSection[] = [
           your email before you register.
         </li>
         <li>
-          <strong>iPhone notifications:</strong> if you allow notifications in our iPhone app, the device token
-          Apple gives us and which kinds of notifications you have turned on. Notifications are delivered through
-          Apple&apos;s push notification service and include league, team, and movie names, scores and points, and bid amounts.
+          <strong>iPhone notifications:</strong> if you allow notifications in our iPhone app, the device tokens
+          Apple gives us and which kinds of notifications you have turned on. Notifications, including Lock Screen Live
+          Activities, are delivered through Apple&apos;s push notification service and include league, team, player, and movie
+          names, draft progress, scores and points, and bid amounts.
         </li>
         <li>
           <strong>Technical information:</strong> IP address, browser and device details, pages visited, feature
@@ -143,8 +144,8 @@ const SECTIONS: LegalSection[] = [
           that season ends; in-app notifications 90 days after you read them, or 180 days if unread; records of
           draft updates sent to Discord 7 days after delivery (30 days if delivery failed); and records used to
           avoid repeating other Discord posts 90 days after the season ends; records of iPhone notifications 7 days
-          after they are sent; and an iPhone&apos;s device token after 180 days without opening the app. Signing out of
-          the app stops notifications to that phone and deletes its token. Scheduled-job logs are kept for 90 days.
+          after they are sent; and an iPhone&apos;s device tokens after 180 days without opening the app. Signing out of
+          the app stops notifications to that phone and deletes its tokens. Scheduled-job logs are kept for 90 days.
         </p>
         <p>
           You can delete your account in Settings, or request deletion at <SupportEmailLink />. Deleting your
@@ -240,7 +241,7 @@ export default function PrivacyPage(): React.ReactElement {
   return (
     <LegalPage
       title="Privacy policy"
-      effectiveDate="2026-12-30"
+      effectiveDate="2027-01-02"
       intro={
         <>
           <p>

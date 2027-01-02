@@ -5,6 +5,7 @@ import {
 import { createLogger } from '../_shared/logger.ts'
 import { startAutoDraft } from '../_shared/auto-draft.ts'
 import { DraftSubmissionError, readDraftBody, throwDraftRpcError } from '../_shared/draft-submissions.ts'
+import { startDraftLiveActivitySync } from '../_shared/draft-live-activity.ts'
 
 const log = createLogger('start-counterpick-round')
 
@@ -22,6 +23,7 @@ Deno.serve(async (req) => {
     })
     throwDraftRpcError(error)
     startAutoDraft(service, league_id)
+    startDraftLiveActivitySync(service, league_id)
     return jsonResponse({ ...data, message: 'Counterpick round started' })
   } catch (error) {
     if (error instanceof DraftSubmissionError) return errorResponse(error.message, error.status)

@@ -13,6 +13,7 @@ import { createLogger } from '../_shared/logger.ts'
 import { startAutoDraft } from '../_shared/auto-draft.ts'
 import { DraftSubmissionError, readDraftBody, throwDraftRpcError } from '../_shared/draft-submissions.ts'
 import { throttleUser } from '../_shared/rate-limit.ts'
+import { startDraftLiveActivitySync } from '../_shared/draft-live-activity.ts'
 
 const log = createLogger('set-auto-draft')
 const MODES = ['wishlist', 'projected', 'popular']
@@ -39,6 +40,7 @@ Deno.serve(async (req) => {
     })
     throwDraftRpcError(error)
     if (data.enabled) startAutoDraft(service, league_id)
+    startDraftLiveActivitySync(service, league_id)
     // `mode` stays out: the caller may be the commissioner, who never sees it.
     return jsonResponse({ team_id: data.team_id, enabled: data.enabled, set_by: data.set_by })
   } catch (error) {

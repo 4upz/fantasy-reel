@@ -1,0 +1,611 @@
+{
+ "comment": "Shared by supabase/functions/_shared/draft-live-activity-state.test.ts and the iOS DraftActivityStateTests. Dates in expected are seconds since 1 Jan 2001 (Swift Date).",
+ "cases": [
+  {
+   "name": "someone else is picking",
+   "now": "2027-01-02T20:05:00Z",
+   "snapshot": {
+    "league": {
+     "id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+     "name": "Office Movie Club",
+     "status": "drafting",
+     "draft_slots": 2,
+     "draft_counterpick_slots": 1,
+     "draft_start_date": null
+    },
+    "members": [
+     {
+      "user_id": "11111111-1111-4111-8111-111111111111",
+      "team_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "team_name": "Reel Deal",
+      "display_name": "Alice",
+      "draft_order": 1,
+      "auto_draft": false
+     },
+     {
+      "user_id": "22222222-2222-4222-8222-222222222222",
+      "team_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "team_name": "Box Office Poison",
+      "display_name": "Bob",
+      "draft_order": 2,
+      "auto_draft": true
+     },
+     {
+      "user_id": "33333333-3333-4333-8333-333333333333",
+      "team_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      "team_name": "Final Cut Pros",
+      "display_name": "Carol",
+      "draft_order": 3,
+      "auto_draft": false
+     }
+    ],
+    "picks": [
+     {
+      "team_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "title": "Paper Moons",
+      "at": "2027-01-02T19:10:00Z"
+     }
+    ],
+    "counterpicks": [],
+    "phaseStartedAt": "2027-01-02T19:00:00Z"
+   },
+   "expected": {
+    "11111111-1111-4111-8111-111111111111": {
+     "status": "picking",
+     "phase": "draft",
+     "totalPicks": 6,
+     "pickNumber": 2,
+     "round": 1,
+     "turnStartedAt": 820609800,
+     "currentName": "Bob",
+     "lastPickName": "Alice",
+     "lastPickTitle": "Paper Moons",
+     "picksUntilYou": 4
+    },
+    "22222222-2222-4222-8222-222222222222": {
+     "status": "autoPicking",
+     "phase": "draft",
+     "totalPicks": 6,
+     "pickNumber": 2,
+     "round": 1,
+     "turnStartedAt": 820609800,
+     "currentName": "Bob",
+     "lastPickName": "Alice",
+     "lastPickTitle": "Paper Moons",
+     "picksUntilYou": 0
+    },
+    "33333333-3333-4333-8333-333333333333": {
+     "status": "upNext",
+     "phase": "draft",
+     "totalPicks": 6,
+     "pickNumber": 2,
+     "round": 1,
+     "turnStartedAt": 820609800,
+     "currentName": "Bob",
+     "lastPickName": "Alice",
+     "lastPickTitle": "Paper Moons",
+     "picksUntilYou": 1
+    }
+   }
+  },
+  {
+   "name": "the last pick of the draft",
+   "now": "2027-01-02T20:05:00Z",
+   "snapshot": {
+    "league": {
+     "id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+     "name": "Office Movie Club",
+     "status": "drafting",
+     "draft_slots": 2,
+     "draft_counterpick_slots": 1,
+     "draft_start_date": null
+    },
+    "members": [
+     {
+      "user_id": "11111111-1111-4111-8111-111111111111",
+      "team_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "team_name": "Reel Deal",
+      "display_name": "Alice",
+      "draft_order": 1,
+      "auto_draft": false
+     },
+     {
+      "user_id": "22222222-2222-4222-8222-222222222222",
+      "team_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "team_name": "Box Office Poison",
+      "display_name": "Bob",
+      "draft_order": 2,
+      "auto_draft": true
+     },
+     {
+      "user_id": "33333333-3333-4333-8333-333333333333",
+      "team_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      "team_name": "Final Cut Pros",
+      "display_name": "Carol",
+      "draft_order": 3,
+      "auto_draft": false
+     }
+    ],
+    "picks": [
+     {
+      "team_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "title": "Paper Moons",
+      "at": "2027-01-02T19:10:00Z"
+     },
+     {
+      "team_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "title": "Night Train",
+      "at": "2027-01-02T19:20:00Z"
+     },
+     {
+      "team_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      "title": "The Lighthouse Keeper",
+      "at": "2027-01-02T19:30:00Z"
+     },
+     {
+      "team_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      "title": "Dune Sea",
+      "at": "2027-01-02T19:40:00Z"
+     },
+     {
+      "team_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "title": "Harbor Lights",
+      "at": "2027-01-02T19:50:00Z"
+     }
+    ],
+    "counterpicks": [],
+    "phaseStartedAt": "2027-01-02T19:00:00Z"
+   },
+   "expected": {
+    "11111111-1111-4111-8111-111111111111": {
+     "status": "onClock",
+     "phase": "draft",
+     "totalPicks": 6,
+     "pickNumber": 6,
+     "round": 2,
+     "turnStartedAt": 820612200,
+     "currentName": "Alice",
+     "lastPickName": "Bob",
+     "lastPickTitle": "Harbor Lights",
+     "picksUntilYou": 0
+    },
+    "22222222-2222-4222-8222-222222222222": {
+     "status": "picking",
+     "phase": "draft",
+     "totalPicks": 6,
+     "pickNumber": 6,
+     "round": 2,
+     "turnStartedAt": 820612200,
+     "currentName": "Alice",
+     "lastPickName": "Bob",
+     "lastPickTitle": "Harbor Lights"
+    },
+    "33333333-3333-4333-8333-333333333333": {
+     "status": "picking",
+     "phase": "draft",
+     "totalPicks": 6,
+     "pickNumber": 6,
+     "round": 2,
+     "turnStartedAt": 820612200,
+     "currentName": "Alice",
+     "lastPickName": "Bob",
+     "lastPickTitle": "Harbor Lights"
+    }
+   }
+  },
+  {
+   "name": "the first turn starts when the phase does",
+   "now": "2027-01-02T20:05:00Z",
+   "snapshot": {
+    "league": {
+     "id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+     "name": "Office Movie Club",
+     "status": "drafting",
+     "draft_slots": 2,
+     "draft_counterpick_slots": 1,
+     "draft_start_date": null
+    },
+    "members": [
+     {
+      "user_id": "11111111-1111-4111-8111-111111111111",
+      "team_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "team_name": "Reel Deal",
+      "display_name": "Alice",
+      "draft_order": 1,
+      "auto_draft": false
+     },
+     {
+      "user_id": "22222222-2222-4222-8222-222222222222",
+      "team_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "team_name": "Box Office Poison",
+      "display_name": "Bob",
+      "draft_order": 2,
+      "auto_draft": true
+     },
+     {
+      "user_id": "33333333-3333-4333-8333-333333333333",
+      "team_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      "team_name": "Final Cut Pros",
+      "display_name": "Carol",
+      "draft_order": 3,
+      "auto_draft": false
+     }
+    ],
+    "picks": [],
+    "counterpicks": [],
+    "phaseStartedAt": "2027-01-02T19:00:00Z"
+   },
+   "expected": {
+    "11111111-1111-4111-8111-111111111111": {
+     "status": "onClock",
+     "phase": "draft",
+     "totalPicks": 6,
+     "pickNumber": 1,
+     "round": 1,
+     "turnStartedAt": 820609200,
+     "currentName": "Alice",
+     "picksUntilYou": 0
+    },
+    "22222222-2222-4222-8222-222222222222": {
+     "status": "upNext",
+     "phase": "draft",
+     "totalPicks": 6,
+     "pickNumber": 1,
+     "round": 1,
+     "turnStartedAt": 820609200,
+     "currentName": "Alice",
+     "picksUntilYou": 1
+    },
+    "33333333-3333-4333-8333-333333333333": {
+     "status": "picking",
+     "phase": "draft",
+     "totalPicks": 6,
+     "pickNumber": 1,
+     "round": 1,
+     "turnStartedAt": 820609200,
+     "currentName": "Alice",
+     "picksUntilYou": 2
+    }
+   }
+  },
+  {
+   "name": "counterpicks run in reverse",
+   "now": "2027-01-02T20:05:00Z",
+   "snapshot": {
+    "league": {
+     "id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+     "name": "Office Movie Club",
+     "status": "counterpicking",
+     "draft_slots": 2,
+     "draft_counterpick_slots": 1,
+     "draft_start_date": null
+    },
+    "members": [
+     {
+      "user_id": "11111111-1111-4111-8111-111111111111",
+      "team_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "team_name": "Reel Deal",
+      "display_name": "Alice",
+      "draft_order": 1,
+      "auto_draft": false
+     },
+     {
+      "user_id": "22222222-2222-4222-8222-222222222222",
+      "team_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "team_name": "Box Office Poison",
+      "display_name": "Bob",
+      "draft_order": 2,
+      "auto_draft": true
+     },
+     {
+      "user_id": "33333333-3333-4333-8333-333333333333",
+      "team_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      "team_name": "Final Cut Pros",
+      "display_name": "Carol",
+      "draft_order": 3,
+      "auto_draft": false
+     }
+    ],
+    "picks": [
+     {
+      "team_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "title": "Paper Moons",
+      "at": "2027-01-02T19:10:00Z"
+     },
+     {
+      "team_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "title": "Night Train",
+      "at": "2027-01-02T19:20:00Z"
+     },
+     {
+      "team_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      "title": "The Lighthouse Keeper",
+      "at": "2027-01-02T19:30:00Z"
+     },
+     {
+      "team_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      "title": "Dune Sea",
+      "at": "2027-01-02T19:40:00Z"
+     },
+     {
+      "team_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "title": "Harbor Lights",
+      "at": "2027-01-02T19:50:00Z"
+     },
+     {
+      "team_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "title": "Glass Onion Two",
+      "at": "2027-01-02T20:00:00Z"
+     }
+    ],
+    "counterpicks": [
+     {
+      "team_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      "title": "Paper Moons",
+      "at": "2027-01-02T20:02:00Z"
+     }
+    ],
+    "phaseStartedAt": "2027-01-02T20:01:00Z"
+   },
+   "expected": {
+    "11111111-1111-4111-8111-111111111111": {
+     "status": "upNext",
+     "phase": "counterpick",
+     "totalPicks": 3,
+     "pickNumber": 2,
+     "round": 1,
+     "turnStartedAt": 820612920,
+     "currentName": "Bob",
+     "lastPickName": "Carol",
+     "lastPickTitle": "Paper Moons",
+     "picksUntilYou": 1
+    },
+    "22222222-2222-4222-8222-222222222222": {
+     "status": "autoPicking",
+     "phase": "counterpick",
+     "totalPicks": 3,
+     "pickNumber": 2,
+     "round": 1,
+     "turnStartedAt": 820612920,
+     "currentName": "Bob",
+     "lastPickName": "Carol",
+     "lastPickTitle": "Paper Moons",
+     "picksUntilYou": 0
+    },
+    "33333333-3333-4333-8333-333333333333": {
+     "status": "picking",
+     "phase": "counterpick",
+     "totalPicks": 3,
+     "pickNumber": 2,
+     "round": 1,
+     "turnStartedAt": 820612920,
+     "currentName": "Bob",
+     "lastPickName": "Carol",
+     "lastPickTitle": "Paper Moons"
+    }
+   }
+  },
+  {
+   "name": "waiting for a start time in the next half hour",
+   "now": "2027-01-02T20:05:00Z",
+   "snapshot": {
+    "league": {
+     "id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+     "name": "Office Movie Club",
+     "status": "setup",
+     "draft_slots": 2,
+     "draft_counterpick_slots": 1,
+     "draft_start_date": "2027-01-02T20:25:00Z"
+    },
+    "members": [
+     {
+      "user_id": "11111111-1111-4111-8111-111111111111",
+      "team_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "team_name": "Reel Deal",
+      "display_name": "Alice",
+      "draft_order": 1,
+      "auto_draft": false
+     },
+     {
+      "user_id": "22222222-2222-4222-8222-222222222222",
+      "team_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "team_name": "Box Office Poison",
+      "display_name": "Bob",
+      "draft_order": 2,
+      "auto_draft": true
+     },
+     {
+      "user_id": "33333333-3333-4333-8333-333333333333",
+      "team_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      "team_name": "Final Cut Pros",
+      "display_name": "Carol",
+      "draft_order": 3,
+      "auto_draft": false
+     }
+    ],
+    "picks": [],
+    "counterpicks": [],
+    "phaseStartedAt": "2027-01-02T20:05:00Z"
+   },
+   "expected": {
+    "11111111-1111-4111-8111-111111111111": {
+     "status": "waiting",
+     "phase": "waiting",
+     "pickNumber": 0,
+     "totalPicks": 6,
+     "round": 0,
+     "turnStartedAt": 820614300,
+     "startsAt": 820614300,
+     "picksUntilYou": 0
+    },
+    "22222222-2222-4222-8222-222222222222": {
+     "status": "waiting",
+     "phase": "waiting",
+     "pickNumber": 0,
+     "totalPicks": 6,
+     "round": 0,
+     "turnStartedAt": 820614300,
+     "startsAt": 820614300,
+     "picksUntilYou": 1
+    },
+    "33333333-3333-4333-8333-333333333333": {
+     "status": "waiting",
+     "phase": "waiting",
+     "pickNumber": 0,
+     "totalPicks": 6,
+     "round": 0,
+     "turnStartedAt": 820614300,
+     "startsAt": 820614300,
+     "picksUntilYou": 2
+    }
+   }
+  },
+  {
+   "name": "nothing for a start time further away",
+   "now": "2027-01-02T20:05:00Z",
+   "snapshot": {
+    "league": {
+     "id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+     "name": "Office Movie Club",
+     "status": "setup",
+     "draft_slots": 2,
+     "draft_counterpick_slots": 1,
+     "draft_start_date": "2027-01-02T22:00:00Z"
+    },
+    "members": [
+     {
+      "user_id": "11111111-1111-4111-8111-111111111111",
+      "team_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "team_name": "Reel Deal",
+      "display_name": "Alice",
+      "draft_order": 1,
+      "auto_draft": false
+     },
+     {
+      "user_id": "22222222-2222-4222-8222-222222222222",
+      "team_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "team_name": "Box Office Poison",
+      "display_name": "Bob",
+      "draft_order": 2,
+      "auto_draft": true
+     },
+     {
+      "user_id": "33333333-3333-4333-8333-333333333333",
+      "team_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      "team_name": "Final Cut Pros",
+      "display_name": "Carol",
+      "draft_order": 3,
+      "auto_draft": false
+     }
+    ],
+    "picks": [],
+    "counterpicks": [],
+    "phaseStartedAt": "2027-01-02T20:05:00Z"
+   },
+   "expected": {}
+  },
+  {
+   "name": "the draft is done",
+   "now": "2027-01-02T20:05:00Z",
+   "snapshot": {
+    "league": {
+     "id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+     "name": "Office Movie Club",
+     "status": "active",
+     "draft_slots": 2,
+     "draft_counterpick_slots": 1,
+     "draft_start_date": null
+    },
+    "members": [
+     {
+      "user_id": "11111111-1111-4111-8111-111111111111",
+      "team_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "team_name": "Reel Deal",
+      "display_name": "Alice",
+      "draft_order": 1,
+      "auto_draft": false
+     },
+     {
+      "user_id": "22222222-2222-4222-8222-222222222222",
+      "team_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "team_name": "Box Office Poison",
+      "display_name": "Bob",
+      "draft_order": 2,
+      "auto_draft": true
+     },
+     {
+      "user_id": "33333333-3333-4333-8333-333333333333",
+      "team_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      "team_name": "Final Cut Pros",
+      "display_name": "Carol",
+      "draft_order": 3,
+      "auto_draft": false
+     }
+    ],
+    "picks": [
+     {
+      "team_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "title": "Paper Moons",
+      "at": "2027-01-02T19:10:00Z"
+     },
+     {
+      "team_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "title": "Night Train",
+      "at": "2027-01-02T19:20:00Z"
+     },
+     {
+      "team_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      "title": "The Lighthouse Keeper",
+      "at": "2027-01-02T19:30:00Z"
+     },
+     {
+      "team_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      "title": "Dune Sea",
+      "at": "2027-01-02T19:40:00Z"
+     },
+     {
+      "team_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "title": "Harbor Lights",
+      "at": "2027-01-02T19:50:00Z"
+     },
+     {
+      "team_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "title": "Glass Onion Two",
+      "at": "2027-01-02T20:00:00Z"
+     }
+    ],
+    "counterpicks": [],
+    "phaseStartedAt": "2027-01-02T19:00:00Z"
+   },
+   "expected": {
+    "11111111-1111-4111-8111-111111111111": {
+     "status": "done",
+     "phase": "done",
+     "pickNumber": 0,
+     "totalPicks": 6,
+     "round": 0,
+     "turnStartedAt": 820612800,
+     "draftedCount": 2
+    },
+    "22222222-2222-4222-8222-222222222222": {
+     "status": "done",
+     "phase": "done",
+     "pickNumber": 0,
+     "totalPicks": 6,
+     "round": 0,
+     "turnStartedAt": 820612800,
+     "draftedCount": 2
+    },
+    "33333333-3333-4333-8333-333333333333": {
+     "status": "done",
+     "phase": "done",
+     "pickNumber": 0,
+     "totalPicks": 6,
+     "round": 0,
+     "turnStartedAt": 820612800,
+     "draftedCount": 2
+    }
+   }
+  }
+ ]
+}

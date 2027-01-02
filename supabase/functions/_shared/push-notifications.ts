@@ -207,35 +207,36 @@ export interface SendResult {
   error?: string
 }
 
-const SEND_TIMEOUT_MS = 10_000
+export const SEND_TIMEOUT_MS = 10_000
 
-export async function sendToApns(
-  push: ClaimedPush,
+/** Where a push goes: the device token and its APNs environment. */
+export interface ApnsTarget {
+  token: string
+  environment: 'sandbox' | 'production'
+}
+
+/**
+ * One request to APNs, shared by alert pushes and Live Activity pushes: signs,
+ * posts, refreshes a provider token Apple rejected, and classifies the answer.
+ */
+export async function postToApns(
+  target: ApnsTarget,
+  headers: Record<string, string>,
+  payload: unknown,
   signer: ApnsTokenSigner,
   fetchImpl: typeof fetch = fetch,
   timeoutMs = SEND_TIMEOUT_MS,
 ): Promise<SendResult> {
-  const level = interruptionLevel(push.type)
   let response: Response
   let jwt: string
   try {
     jwt = await signer.token()
     response = await fetchWithTimeout(
-      `${APNS_HOSTS[push.environment]}/3/device/${push.token}`,
+      `${APNS_HOSTS[target.environment]}/3/device/${target.token}`,
       {
         method: 'POST',
-        headers: {
-          authorization: `bearer ${jwt}`,
-          'apns-topic': push.bundle_id,
-          'apns-push-type': 'alert',
-          // Passive pushes may be batched to save the battery.
-          'apns-priority': level === 'passive' ? '5' : '10',
-          // A push nobody saw within a day is old news.
-          'apns-expiration': String(Math.floor(Date.now() / 1000) + 24 * 60 * 60),
-          'apns-collapse-id': push.notification_id,
-          'content-type': 'application/json',
-        },
-        body: JSON.stringify(buildPayload(push)),
+        headers: { authorization: `bearer ${jwt}`, 'content-type': 'application/json', ...headers },
+        body: JSON.stringify(payload),
       },
       timeoutMs,
       fetchImpl,
@@ -259,6 +260,24 @@ export async function sendToApns(
   }
   // Only Apple's reason code is stored: never the token or the payload.
   return { outcome: classifyApnsResponse(response.status, reason), error: `${response.status} ${reason ?? ''}`.trim() }
+}
+
+export function sendToApns(
+  push: ClaimedPush,
+  signer: ApnsTokenSigner,
+  fetchImpl: typeof fetch = fetch,
+  timeoutMs = SEND_TIMEOUT_MS,
+): Promise<SendResult> {
+  const level = interruptionLevel(push.type)
+  return postToApns(push, {
+    'apns-topic': push.bundle_id,
+    'apns-push-type': 'alert',
+    // Passive pushes may be batched to save the battery.
+    'apns-priority': level === 'passive' ? '5' : '10',
+    // A push nobody saw within a day is old news.
+    'apns-expiration': String(Math.floor(Date.now() / 1000) + 24 * 60 * 60),
+    'apns-collapse-id': push.notification_id,
+  }, buildPayload(push), signer, fetchImpl, timeoutMs)
 }
 
 // ============================================================================
