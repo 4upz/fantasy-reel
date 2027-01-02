@@ -134,6 +134,11 @@ final class LiveActivityCenter {
     /// One the server ended itself has lost its token row, so it counts for nothing.
     func reportMissing() async {
         guard userID != nil else { return }
+        // Turning Live Activities off in Settings ends them all; that isn't a swipe.
+        guard activitiesEnabled else {
+            followed.removeAll()
+            return
+        }
         let present = Set(Activity<DraftActivityAttributes>.activities.map(\.id))
         for (id, entry) in followed where !present.contains(id) {
             followed[id] = nil
