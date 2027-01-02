@@ -154,8 +154,14 @@ Deno.test({
 
       await t.step('an on-the-clock start replaces the your-turn push', async () => {
         await service.from('live_activity_starts').delete().eq('league_id', leagueId)
-        const { data: device } = await service.from('push_devices')
-          .insert({ user_id: memberId, token: hex('e5'), environment: 'sandbox', bundle_id: 'com.fantasyreel.ios' }).select('id').single()
+        // The phone that gets the start, and an iPad with no Live Activities.
+        const { data: devices } = await service.from('push_devices').insert([
+          { user_id: memberId, token: hex('e5'), environment: 'sandbox', bundle_id: 'com.fantasyreel.ios' },
+          { user_id: memberId, token: hex('e6'), environment: 'sandbox', bundle_id: 'com.fantasyreel.ios' },
+        ]).select('id, token')
+        await secondClient.rpc('register_live_activity_start_token', {
+          p_token: memberStart, p_environment: 'sandbox', p_bundle_id: 'com.fantasyreel.ios', p_device_token: hex('e5'),
+        })
         const { data: note } = await service.from('notifications')
           .insert({ user_id: memberId, league_id: leagueId, type: 'draft_turn', title: 'You\'re on the clock', body: 'Your pick.' })
           .select('id').single()
@@ -164,11 +170,12 @@ Deno.test({
           await sync(leagueId, fetchImpl)
           const start = sent.find((s) => s.token === memberStart)!
           assertEquals([start.aps.event, (start.aps['content-state'] as { status: string }).status], ['start', 'onClock'])
-          const { data: rows } = await service.from('push_outbox').select('status').eq('notification_id', note!.id)
-          assertEquals(rows?.map((r) => r.status), ['skipped'])
+          const { data: rows } = await service.from('push_outbox').select('status, device_id').eq('notification_id', note!.id)
+          const statusOf = (token: string) => rows?.find((r) => r.device_id === devices?.find((d) => d.token === token)?.id)?.status
+          assertEquals([statusOf(hex('e5')), statusOf(hex('e6'))], ['skipped', 'pending'])
         } finally {
           await service.from('notifications').delete().eq('id', note!.id)
-          await service.from('push_devices').delete().eq('id', device!.id)
+          await service.from('push_devices').delete().in('id', (devices ?? []).map((d) => d.id))
           await service.from('live_activity_starts').delete().eq('league_id', leagueId)
         }
       })
