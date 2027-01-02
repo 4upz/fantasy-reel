@@ -15,6 +15,7 @@ struct DraftMoviePickerSheet: View {
                     LeagueDestinationView(route: route)
                 }
         }
+        .frZoomNamespace()
         .environment(\.leagueSelection, room.selection)
         .presentationDetents([.large])
     }
@@ -240,7 +241,8 @@ struct DraftMoviePickerView: View {
                     MovieRow(
                         title: movie.title, meta: meta, posterURL: movie.posterURL,
                         accessory: isDrafted ? nil : ProjectionAccessory(projections?.projection(for: movie.tmdbID))?.view,
-                        posterTravel: phase?.pickerEnd ?? FRTravelEnd()
+                        posterTravel: phase?.pickerEnd ?? FRTravelEnd(),
+                        zoomSource: movie.tmdbID
                     )
                 }
                 .buttonStyle(.frRow)

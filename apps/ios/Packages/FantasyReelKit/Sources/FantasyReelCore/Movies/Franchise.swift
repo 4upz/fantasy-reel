@@ -154,18 +154,17 @@ public enum FranchiseText {
         return "\(ordinal(history.entryNumber)) \(name) film"
     }
 
-    /// The panel's closing sentence (`FranchiseHistoryPanel`): how many prior
+    /// The panel's one-line summary (`FranchiseHistoryPanel`): how many prior
     /// films cleared break-even and what this pick would score at the series
-    /// average.
+    /// average. "2 of 3 cleared 60% · Series avg +14 pts"
     public static func summary(_ history: FranchiseHistory, doublePointsOver90: Bool) -> String {
         let scored = history.scoredFilms.count
-        guard scored > 0 else { return "None of the prior films have a critic score yet." }
-        let films = scored == 1 ? "film" : "films"
-        var sentence = "\(history.filmsAboveBreakEven) of \(scored) prior \(films) landed above the 60% break-even"
+        guard scored > 0 else { return "No prior scores yet." }
+        var parts = ["\(history.filmsAboveBreakEven) of \(scored) cleared 60%"]
         if let points = history.pointsAtSeriesAverage(doublePointsOver90: doublePointsOver90) {
-            sentence += "; at the series average this pick would score \(FantasyPoints.signed(points)) pts"
+            parts.append("Series avg \(FantasyPoints.signed(points)) pts")
         }
-        return sentence + "."
+        return parts.joined(separator: " · ")
     }
 
     /// The Tomatometer as text ("74%"), or "--" when there is none.

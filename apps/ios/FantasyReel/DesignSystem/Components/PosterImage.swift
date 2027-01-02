@@ -12,6 +12,7 @@ struct PosterImage: View {
     private let size: CGSize
     private let tmdbSize: TMDbImageSize?
     private let cornerRadius: CGFloat?
+    private let zoomSource: TMDbID?
 
     @Environment(\.displayScale) private var displayScale
 
@@ -20,13 +21,17 @@ struct PosterImage: View {
     ///   - size: display size in points; defaults to the 36×54 row thumbnail.
     ///   - tmdbSize: override the TMDb rendition; by default the smallest one at
     ///     least as wide as `size.width × displayScale` (w154 for a 3x row thumb).
+    ///   - zoomSource: the movie this poster opens, when tapping it pushes the
+    ///     movie's page: the page then grows out of it (`frZoomSource`).
     init(
         posterURL: String?,
         title: String,
         size: CGSize = FRMetrics.posterThumb,
         tmdbSize: TMDbImageSize? = nil,
-        cornerRadius: CGFloat? = nil
+        cornerRadius: CGFloat? = nil,
+        zoomSource: TMDbID? = nil
     ) {
+        self.zoomSource = zoomSource
         self.posterURL = posterURL
         self.title = title
         self.size = size
@@ -42,6 +47,7 @@ struct PosterImage: View {
         .clipShape(shape)
         .overlay(shape.strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5))
         .accessibilityHidden(true)
+        .frZoomSource(zoomSource, cornerRadius: resolvedCornerRadius, preview: FRZoomPreview(title: title, posterURL: posterURL))
     }
 
     private var resolvedCornerRadius: CGFloat {

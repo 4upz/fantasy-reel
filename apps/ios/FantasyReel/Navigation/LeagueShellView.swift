@@ -83,6 +83,7 @@ struct LeagueTabs: View {
                                 LeagueDestinationView(route: route)
                             }
                     }
+                    .frZoomNamespace()
                 }
             }
         }
@@ -111,6 +112,7 @@ struct LeagueTabStack: View {
                     LeagueDestinationView(route: route)
                 }
         }
+        .frZoomNamespace()
     }
 
     @ViewBuilder
@@ -141,7 +143,7 @@ struct LeagueDestinationView: View {
         case .postAnnouncement: DiscordAnnouncementScreen()
         case .shareInvite: ShareInviteView()
         case .invitePlayer: InvitePlayerView()
-        case .movie(let tmdbID): LeagueMovieDetailView(tmdbID: tmdbID)
+        case .movie(let tmdbID): LeagueMovieDetailView(tmdbID: tmdbID).frZoomDestination(tmdbID)
         case .team(let teamID): TeamDetailView(teamID: teamID)
         case .bidPriorities: BidPrioritiesView()
         case .movieSearch: MovieSearchView()

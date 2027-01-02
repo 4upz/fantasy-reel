@@ -386,7 +386,7 @@ struct PosterCard: View {
     var body: some View {
         LeagueLink(route: .movie(candidate.tmdbID)) {
             VStack(alignment: .leading, spacing: 6) {
-                PosterImage(posterURL: posterURL, title: title, size: CGSize(width: width, height: width * 1.5), cornerRadius: 14)
+                PosterImage(posterURL: posterURL, title: title, size: CGSize(width: width, height: width * 1.5), cornerRadius: 14, zoomSource: candidate.tmdbID)
                 Text(title)
                     .frFont(.label)
                     .foregroundStyle(Color.frText)

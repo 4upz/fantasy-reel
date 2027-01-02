@@ -149,7 +149,8 @@ private struct OverviewContent: View {
                                 posterURL: holding.posterURL,
                                 points: points,
                                 preRelease: holding.isPreReleaseScore(),
-                                showsChevron: true
+                                showsChevron: true,
+                                zoomSource: holding.tmdbID
                             )
                         }
                     }
@@ -346,7 +347,8 @@ private struct AroundTheLeague: View {
                             title: release.title,
                             meta: "\(dayLabel(release.releaseDate)) · \(release.holderLine)",
                             posterURL: release.posterURL,
-                            showsChevron: true
+                            showsChevron: true,
+                            zoomSource: release.tmdbID
                         ) {
                             if release.isMine {
                                 FRBadge("Yours", tone: .gold)

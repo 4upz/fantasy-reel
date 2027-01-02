@@ -107,12 +107,12 @@ struct FranchiseTests {
     @Test func summaryCountsBreakEvenAndProjectsTheAverage() {
         let mixed = history(films: [80, 40, nil, 60], average: 60)
         #expect(FranchiseText.summary(mixed, doublePointsOver90: false)
-            == "2 of 3 prior films landed above the 60% break-even; at the series average this pick would score 0 pts.")
+            == "2 of 3 cleared 60% · Series avg 0 pts")
         let strong = history(films: [96], average: 96)
         #expect(FranchiseText.summary(strong, doublePointsOver90: true)
-            == "1 of 1 prior film landed above the 60% break-even; at the series average this pick would score +42 pts.")
+            == "1 of 1 cleared 60% · Series avg +42 pts")
         #expect(FranchiseText.summary(history(films: [nil]), doublePointsOver90: false)
-            == "None of the prior films have a critic score yet.")
+            == "No prior scores yet.")
     }
 
     @Test func responseMapsNullToNoHistory() throws {
