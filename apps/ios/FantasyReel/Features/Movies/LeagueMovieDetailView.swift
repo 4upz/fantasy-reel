@@ -55,8 +55,10 @@ private struct MovieDetailScreen: View {
     /// so the page lands on them rather than on a spinner.
     private var shown: (details: MovieDetails, isPreview: Bool)? {
         if let details = model.state.value { return (details, false) }
-        guard model.state.isLoading, let zoomPreview else { return nil }
-        return (MovieDetails(tmdbID: model.tmdbID, title: zoomPreview.title, posterURL: zoomPreview.posterURL), true)
+        guard model.state.isLoading else { return nil }
+        // No row to zoom from: an empty title, which the header draws as a
+        // skeleton, so the loading page is the loaded page's own layout.
+        return (MovieDetails(tmdbID: model.tmdbID, title: zoomPreview?.title ?? "", posterURL: zoomPreview?.posterURL), true)
     }
 
     var body: some View {
@@ -70,6 +72,9 @@ private struct MovieDetailScreen: View {
             } else {
                 LoadStateView(model.state, loadingLabel: "Loading movie…", emptyTitle: "Movie not found", retry: reload) { details in
                     page(details, isPreview: false)
+                } placeholder: {
+                    // Never shown: a loading page is `shown`'s preview.
+                    EmptyView()
                 }
             }
         }
@@ -81,7 +86,9 @@ private struct MovieDetailScreen: View {
             // The header draws the title; the bar fades it in once the
             // header scrolls away, as App Store detail pages do.
             ToolbarItem(placement: .principal) {
-                Text(model.state.value?.title ?? "")
+                // Never empty: on the open Duo an empty principal item collapses
+                // the bar, and the header would drop when the title arrives.
+                Text(model.state.value?.title ?? " ")
                     .font(.headline)
                     .foregroundStyle(Color.frText)
                     .lineLimit(1)
@@ -104,7 +111,7 @@ private struct MovieDetailScreen: View {
             MovieHero(details: details, geometry: heroGeometry, pull: pull, isPreview: isPreview, titleUnderBar: showsBarTitle)
         } content: {
             if isPreview {
-                DelayedProgressView(label: "Loading movie…")
+                LoadingPlaceholder(label: "Loading movie…") { MovieSectionsSkeleton() }
             } else {
                 sections(details)
             }
@@ -202,22 +209,39 @@ private struct MovieDetailScreen: View {
     }
 }
 
-/// A spinner that waits before it shows: most movies load in well under
-/// 300 ms, and a spinner that flashes for a moment reads as a stutter.
-private struct DelayedProgressView: View {
-    let label: String
-    @State private var shows = false
+/// The score card and the "In <season>" rows while the movie loads: the
+/// ring and the season's points, then who holds it. (A skeleton fades in
+/// after `FRGlimmer.showDelay`, so a fast load shows nothing.)
+private struct MovieSectionsSkeleton: View {
+    @ScaledMetric(relativeTo: .largeTitle) private var ringDiameter: CGFloat = 112
+    @Environment(\.frLayoutWidth) private var layoutWidth
 
     var body: some View {
-        ProgressView()
-            .frame(maxWidth: .infinity)
-            .padding(.top, 8)
-            .opacity(shows ? 1 : 0)
-            .accessibilityLabel(label)
-            .task {
-                try? await Task.sleep(for: .milliseconds(300))
-                shows = true
+        // `MovieScoreCard.scored`'s shape: on a wide page the note sits
+        // beside the ring, otherwise under a hairline.
+        let noteBeside = layoutWidth == .regular
+        SkeletonCard(spacing: 14) {
+            HStack(alignment: .center, spacing: 24) {
+                SkeletonBlock(width: ringDiameter, height: ringDiameter, cornerRadius: ringDiameter / 2)
+                    // The ring's room for its "60" label.
+                    .padding(.bottom, 14)
+                VStack(alignment: .leading, spacing: 4) {
+                    SkeletonText(.label, width: 120)
+                    SkeletonText(.numberHero, width: 88)
+                    if noteBeside {
+                        SkeletonText(.bodySmall, width: 240).padding(.top, 8)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            if !noteBeside {
+                FRHairline().opacity(0)
+                SkeletonText(.bodySmall, width: 250)
+            }
+        }
+        SkeletonSectionHeader(width: 160)
+        // The holder and the counterpick rows.
+        SkeletonRowGroup(count: 2, leading: .icon(36), trailing: .none)
     }
 }
 

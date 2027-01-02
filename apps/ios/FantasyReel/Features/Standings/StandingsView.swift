@@ -21,7 +21,11 @@ struct StandingsView: View {
                 loadingLabel: "Loading standings…",
                 retry: { Task { await store.refresh() } },
                 content: { snapshot in StandingsContent(snapshot: snapshot) },
-                empty: { EmptyView() }
+                empty: { EmptyView() },
+                placeholder: {
+                    SkeletonText(.meta, width: 220).padding(.horizontal, 4).frGlimmer()
+                    SkeletonRowGroup(count: 6, leading: .rankAvatar)
+                }
             )
         }
         .refreshable { await store.refresh() }
@@ -281,7 +285,8 @@ struct TeamDetailView: View {
                     loadingLabel: "Loading team…",
                     retry: { Task { await store.refresh() } },
                     content: { _ in EmptyView() },
-                    empty: { EmptyView() }
+                    empty: { EmptyView() },
+                    placeholder: { SkeletonTeamCard() }
                 )
             } else {
                 EmptyStateView(title: "Team not found", message: "This team is no longer in the season.", systemImage: "person.2")
@@ -289,6 +294,11 @@ struct TeamDetailView: View {
         } trailing: {
             if let team = store.team(teamID) {
                 movies(team)
+            } else if store.snapshot == nil, store.state.isLoading {
+                LoadingPlaceholder(label: nil) {
+                    SkeletonSectionHeader(width: 96)
+                    SkeletonRowGroup(count: 5)
+                }
             }
         }
         .navigationTitle(store.team(teamID)?.team.name ?? "Team")

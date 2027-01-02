@@ -98,7 +98,13 @@ struct TradesView: View {
             loadingLabel: "Loading trades…",
             retry: { Task { await trades.refresh() } },
             content: { _ in list(section, showsArt: showsArt) },
-            empty: { EmptyView() }
+            empty: { EmptyView() },
+            placeholder: {
+                // Pending lists open with a group header ("Needs your answer").
+                if section == .pending { SkeletonSectionHeader(width: 140) }
+                TradeOfferCardSkeleton()
+                TradeOfferCardSkeleton(index: 1)
+            }
         )
     }
 
@@ -188,6 +194,16 @@ private struct BudgetLine: View {
                     .foregroundStyle(Color.frGold)
             }
             .accessibilityElement(children: .combine)
+        } else if season.showsBudget, season.state.isLoading {
+            // The team (and its budget) arrives with the season; hold its row.
+            LoadingPlaceholder(label: nil) {
+                HStack {
+                    SkeletonText(.meta, width: 110)
+                    Spacer()
+                    SkeletonText(.number, width: 40)
+                }
+                .frGlimmer()
+            }
         }
     }
 }
@@ -379,6 +395,32 @@ struct TradeOfferCard: View {
 }
 
 /// One side of an offer: its movies and budget.
+/// `TradeOfferCard` while trades load: the two teams, then each side's movie.
+private struct TradeOfferCardSkeleton: View {
+    var index = 0
+
+    var body: some View {
+        SkeletonCard(spacing: 14) {
+            HStack(spacing: 10) {
+                SkeletonBlock(width: 36, height: 36, cornerRadius: 18)
+                    .padding(.trailing, 12)
+                VStack(alignment: .leading, spacing: 2) {
+                    SkeletonText(.rowTitle, width: index == 0 ? 180 : 150)
+                    SkeletonText(.meta, width: 72)
+                }
+                Spacer(minLength: 8)
+                SkeletonBlock(width: 68, height: 24, cornerRadius: 12)
+            }
+            ForEach(0..<2, id: \.self) { side in
+                VStack(alignment: .leading, spacing: 6) {
+                    SkeletonText(.overline, width: 72)
+                    SkeletonRow(trailing: .none, index: index * 2 + side)
+                }
+            }
+        }
+    }
+}
+
 struct TradeSideView: View {
     let title: String
     let items: TradeItems

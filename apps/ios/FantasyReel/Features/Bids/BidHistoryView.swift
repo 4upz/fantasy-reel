@@ -40,6 +40,10 @@ struct BidHistoryContent: View {
                 } else {
                     EmptyStateView(title: title, message: message, systemImage: "clock.arrow.circlepath")
                 }
+            },
+            placeholder: {
+                SkeletonSectionHeader(width: 200)
+                SkeletonRowGroup(count: 3)
             }
         )
         .task { await bids.loadHistoryIfNeeded() }

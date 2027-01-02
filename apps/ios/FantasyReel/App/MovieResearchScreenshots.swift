@@ -202,15 +202,19 @@ final class MovieResearchFixture {
             wish("u-carol", 1006, "Ice Age: Boiling Point", daysAgo: 4),
         ]
 
+        let movies = InMemoryMovieRepository(
+            catalog: catalog,
+            details: [Self.streetFighter: details, Self.streetFighter1994: original],
+            histories: [Self.streetFighter: franchise],
+            projections: .enabled(modelVersion: 3, projections: projectedOnView ? [:] : [Self.streetFighter: projection]),
+            viewedProjections: .enabled(modelVersion: 3, projections: [Self.streetFighter: projection])
+        )
+        // `FR_SCREENSHOT_LOADING=1`: movie details never arrive, so the movie
+        // page holds its loading skeleton (for PR screenshots of `Glimmer.swift`).
+        let holdsDetails = ProcessInfo.processInfo.environment["FR_SCREENSHOT_LOADING"] != nil
         let environment = AppEnvironment.preview(
             leagues: InMemoryLeagueRepository(seasons: [season], members: members),
-            movies: InMemoryMovieRepository(
-                catalog: catalog,
-                details: [Self.streetFighter: details, Self.streetFighter1994: original],
-                histories: [Self.streetFighter: franchise],
-                projections: .enabled(modelVersion: 3, projections: projectedOnView ? [:] : [Self.streetFighter: projection]),
-                viewedProjections: .enabled(modelVersion: 3, projections: [Self.streetFighter: projection])
-            ),
+            movies: holdsDetails ? PendingDetailsMovieRepository(base: movies) : movies,
             wishlists: InMemoryWishlistRepository(rows: emptyWishlist ? wishlists.filter { $0.userID != Self.alice } : wishlists, sharing: [Self.alice, "u-bob", "u-carol"]),
             leagueMovies: InMemoryLeagueMovieRepository(
                 holdings: holdings,
@@ -231,6 +235,37 @@ final class MovieResearchFixture {
         history.record("Dune")
         history.record("Mortal Kombat")
         history.record("Narnia")
+    }
+}
+
+/// Passes everything through except `details`, which waits (for the loading
+/// screenshot of the movie page).
+private struct PendingDetailsMovieRepository: MovieRepository {
+    let base: any MovieRepository
+
+    func search(_ request: MovieSearchRequest) async throws(APIError) -> DiscoveryPage<MovieSearchResult> {
+        try await base.search(request)
+    }
+
+    func browse(_ request: MovieBrowseRequest) async throws(APIError) -> DiscoveryPage<MovieSearchResult> {
+        try await base.browse(request)
+    }
+
+    func details(_ tmdbID: TMDbID) async throws(APIError) -> MovieDetails {
+        try? await Task.sleep(for: .seconds(3_600))
+        return try await base.details(tmdbID)
+    }
+
+    func franchiseHistories(_ tmdbIDs: [TMDbID]) async throws(APIError) -> [TMDbID: FranchiseHistory?] {
+        try await base.franchiseHistories(tmdbIDs)
+    }
+
+    func projections(league: LeagueID, tmdbIDs: [TMDbID]) async throws(APIError) -> MovieProjectionsResponse {
+        try await base.projections(league: league, tmdbIDs: tmdbIDs)
+    }
+
+    func projectViewed(league: LeagueID, tmdbID: TMDbID) async throws(APIError) -> MovieProjectionsResponse {
+        try await base.projectViewed(league: league, tmdbID: tmdbID)
     }
 }
 #endif

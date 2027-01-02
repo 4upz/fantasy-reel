@@ -35,6 +35,19 @@ struct GrowthDashboardView: View {
                 systemImage: "lock"
             )
             .padding(.horizontal, FRMetrics.pageMargin)
+        } placeholder: {
+            // Headline counts, the growth chart, then a list.
+            FRPage {
+                SkeletonCard { SkeletonStatColumns() }
+                SkeletonCard { SkeletonStatColumns() }
+                SkeletonCard(spacing: 12) {
+                    SkeletonText(.cardTitle, width: 120)
+                    SkeletonBlock(height: 180)
+                }
+                SkeletonSectionHeader()
+                SkeletonRowGroup(count: 3, leading: .none)
+            }
+            .scrollDisabled(true)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Color.frBackground)

@@ -1,29 +1,37 @@
 import SwiftUI
 
-/// A centered spinner with a visible label ("Loading roster…"), filling the
-/// space it is given. The label is also what VoiceOver reads.
+/// A generic skeleton of movie rows, read by VoiceOver as `label`
+/// ("Loading roster…"). Prefer a skeleton in the shape of the screen's own
+/// content (`Glimmer.swift`); this is the fallback for a short list.
 struct LoadingView: View {
     private let label: String
+    private let rows: Int
+    private let leading: SkeletonLeading
+    private let trailing: SkeletonTrailing
 
-    init(label: String = "Loading…") {
+    init(
+        label: String = "Loading…",
+        rows: Int = 4,
+        leading: SkeletonLeading = .poster,
+        trailing: SkeletonTrailing = .value
+    ) {
         self.label = label
+        self.rows = rows
+        self.leading = leading
+        self.trailing = trailing
     }
 
     var body: some View {
-        ProgressView {
-            Text(label)
-                .frFont(.meta)
-                .foregroundStyle(Color.frTextSecondary)
+        LoadingPlaceholder(label: label) {
+            SkeletonRowGroup(count: rows, leading: leading, trailing: trailing)
         }
-        .tint(Color.frTextSecondary)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(.vertical, 32)
     }
 }
 
 #if DEBUG
 #Preview("Loading") {
-    LoadingView(label: "Loading roster…")
-        .background(Color.frBackground)
+    FRPreviewCanvas {
+        LoadingView(label: "Loading roster…")
+    }
 }
 #endif

@@ -58,7 +58,8 @@ in the PR, since this folder is shared).
 | `.gseg` | `FRSegmentedControl` |
 | `.fgrp .field` | `FormFieldRow(label:labelWidth:)` (92pt label default) in `FRRowGroup(separatorInset: 16)` |
 | reconnecting pill, offline dot (V2DraftOffline) | `ConnectionStatusBanner`, `ConnectionStatusIndicator` |
-| load / empty / error states | `LoadState` + `LoadStateView`, `LoadingView`, `EmptyStateView`, `ErrorStateView` |
+| load / empty / error states | `LoadState` + `LoadStateView(…, placeholder:)`, `EmptyStateView`, `ErrorStateView` |
+| loading skeleton (no spinners) | `SkeletonRowGroup`, `SkeletonRow`, `SkeletonCard`, `SkeletonText`, `SkeletonBlock`, `.frGlimmer()` in `LoadingPlaceholder` / `SkeletonPage` (see "Loading") |
 | empty state with art (I1–I7) | `EmptyStateView(title:message:illustration:)` (see "Motion and haptics") |
 | Marquee illustrations (empty screens, champion) | `MarqueeArt(.trades)`; the seven pieces and where each goes are on `MarqueeIllustration`. Regenerate the art with `docs/marquee/generate.mjs` |
 
@@ -66,6 +67,33 @@ Native iOS 26 glass is used directly: `.glassEffect(.regular.interactive(), in:)
 `GlassEffectContainer`, and `.buttonStyle(.glass)` / `.glassProminent` for
 system-styled glass buttons. Don't imitate glass with materials. Toolbar items
 in a `NavigationStack` already get glass from the system.
+
+## Loading
+
+Content that is on its way shows a **skeleton**: gray shapes in the layout the
+content will have, with a soft highlight (the glimmer) sweeping over them, so
+nothing jumps when it arrives (Apple HIG, Loading: "Show something as soon as
+possible ... consider showing placeholder text, graphics, or animations").
+`States/Glimmer.swift` has the pieces.
+
+- Give every `LoadStateView` a `placeholder:` in the shape of the screen's
+  content; without one it shows generic movie rows. A two-column page
+  (`FRPage(leading:trailing:)`) shows its trailing skeleton too, in
+  `LoadingPlaceholder(label: nil)`, so VoiceOver reads "Loading" once.
+- Build skeletons from `SkeletonRowGroup` / `SkeletonRow` (same padding and
+  64pt height as `ListRow`), `SkeletonText(role, width:)` (a line as tall as
+  that role's text, Dynamic Type included), `SkeletonBlock`, `SkeletonCard`,
+  `SkeletonSectionHeader`, `SkeletonStatColumns` and `SkeletonTeamCard`.
+- `.frGlimmer()` goes on content without a background (a row, a card's
+  content), never on a card or row group: the highlight lands on whatever the
+  view draws. `SkeletonRowGroup` and `SkeletonCard` apply it for you.
+- Wrap a skeleton in `LoadingPlaceholder(label:)` (one VoiceOver element,
+  "Loading roster…"), or `SkeletonPage(label:)` when it replaces a whole page.
+  `LoadStateView` does this itself.
+- Reduce Motion: the sweep becomes a slow fade, with no movement.
+- **Spinners stay only for actions in progress**, where the system puts them:
+  inside a button while it runs (`.fr(_:isLoading:)`), pull to refresh, a row
+  action that is running, and an image that is uploading.
 
 ## Typography
 

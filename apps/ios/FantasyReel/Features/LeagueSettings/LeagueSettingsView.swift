@@ -59,9 +59,10 @@ private struct SettingsScreen<Content: View>: View {
                 if let model {
                     content(selection, model)
                 } else {
-                    LoadingView()
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(Color.frBackground)
+                    SkeletonPage(label: "Loading settings…") {
+                        SkeletonSectionHeader(width: 120)
+                        SkeletonRowGroup(count: 4, leading: .none, trailing: .none, hasMeta: false)
+                    }
                 }
             } else {
                 FRPage {

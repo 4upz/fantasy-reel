@@ -78,10 +78,11 @@ struct WishlistView: View {
             .plainListRow()
         switch wishlist.state {
         case .idle, .loading:
-            ProgressView("Loading your wishlist…")
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 48)
-                .plainListRow()
+            LoadingPlaceholder(label: "Loading your wishlist…") {
+                SkeletonSectionHeader(width: 88)
+                SkeletonRowGroup(count: 5, trailing: .none)
+            }
+            .plainListRow()
         case .failed(let message):
             ErrorStateView(message: message, layout: .card) {
                 Task { await wishlist.load() }
@@ -226,10 +227,11 @@ private struct SharedWishlistsSection: View {
                 }
                 .plainListRow()
             } else if mates.isEmpty, selection.flatMap({ research.snapshots[$0.season.id] }) == nil {
-                ProgressView("Loading league-mates…")
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 48)
-                    .plainListRow()
+                LoadingPlaceholder(label: "Loading league-mates…") {
+                    SkeletonSectionHeader(width: 148)
+                    SkeletonRowGroup(count: 3, leading: .avatar(), trailing: .none)
+                }
+                .plainListRow()
             } else if sharing.isEmpty {
                 EmptyStateView(
                     title: "No shared wishlists yet",
@@ -343,6 +345,8 @@ struct SharedWishlistView: View {
                         )
                     }
                 }
+            } placeholder: {
+                SkeletonRowGroup(count: 5, trailing: .symbol)
             }
         }
         .frAnimation(.change, value: wishlist.failure)

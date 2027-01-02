@@ -35,6 +35,11 @@ nonisolated extension Color {
     static let frNeutralFill = FRPalette.color(dark: 0xFFFFFF, darkAlpha: 0.13, light: 0x000000, lightAlpha: 0.07)
     /// Pressed-row highlight (web `surface-hover` expressed as an overlay).
     static let frPressed = FRPalette.color(dark: 0xFFFFFF, darkAlpha: 0.06, light: 0x000000, lightAlpha: 0.05)
+    /// Skeleton shapes while content loads (`Glimmer.swift`). Opaque, so the
+    /// glimmer's highlight lands only on the shapes; reads on page and card alike.
+    static let frSkeleton = FRPalette.color(dark: 0x313131, light: 0xDAD8D2)
+    /// The glimmer's moving highlight, drawn over `frSkeleton` shapes only.
+    static let frSkeletonHighlight = FRPalette.color(dark: 0xFFFFFF, darkAlpha: 0.10, light: 0xFFFFFF, lightAlpha: 0.65)
 
     // MARK: Text
 
