@@ -21,7 +21,6 @@ import type { League } from '@/types'
 
 interface Props {
   league: League
-  outbidCount?: number
   isOwner?: boolean
   /** Seasons in this league's series; more than one reveals the History tab. */
   seasonCount?: number
@@ -50,11 +49,10 @@ function TabIcon({ name, className }: { name: string; className: string }) {
  */
 export default function LeagueBottomNav({
   league,
-  outbidCount = 0,
   isOwner = false,
   seasonCount = 1,
 }: Props): React.ReactElement | null {
-  const { pathname, pendingHref, navigate } = useLeagueNavigation()
+  const { pathname, pendingHref, outbidCount, navigate } = useLeagueNavigation()
   const [isSheetOpen, setIsSheetOpen] = useState(false)
   const sheetId = useId()
 
@@ -113,7 +111,7 @@ export default function LeagueBottomNav({
                     <>
                       <span
                         aria-hidden="true"
-                        className="type-meta type-numeric absolute -top-1 -right-2 min-w-4 rounded-full bg-crimson px-1 text-center text-foreground"
+                        className="type-meta type-numeric absolute -top-1 -right-2 min-w-4 rounded-full bg-crimson px-1 text-center text-white"
                       >
                         {tab.badge}
                       </span>
@@ -200,7 +198,7 @@ function SheetLink({ tab, isActive, onNavigate }: { tab: LeagueTab; isActive: bo
         {tab.name}
         {tab.badge && (
           <>
-            <span aria-hidden="true" className="type-meta ml-auto rounded-full bg-crimson px-1.5 py-0.5 text-foreground">{tab.badge}</span>
+            <span aria-hidden="true" className="type-meta ml-auto rounded-full bg-crimson px-1.5 py-0.5 text-white">{tab.badge}</span>
             <span className="sr-only">{outbidBadgeLabel(tab.badge)}</span>
           </>
         )}

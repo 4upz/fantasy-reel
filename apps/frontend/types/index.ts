@@ -1065,11 +1065,15 @@ export interface BidHistoryEntry {
   bidId: string
   teamId: string
   amount: number
+  /** Voided at processing (the movie released, was traded…) rather than beaten. */
+  cancelled: boolean
+  /** Null for a win, or an old outcome with no recorded reason. */
+  reason: BidResolutionReason | null
 }
 
 /**
- * Every settled bid on one movie from a single contest. Cancelled bids are left
- * out entirely - a team that walked away before processing never competed.
+ * Every settled bid on one movie from a single contest, including bids voided
+ * at processing. Bids a team withdrew itself are left out - it never competed.
  */
 export interface BidHistoryResult {
   kind: 'pickup' | 'counterpick'
@@ -1080,7 +1084,7 @@ export interface BidHistoryResult {
   releaseDate: string | null
   /** The bid that took the movie, or null when no bid survived processing. */
   winner: BidHistoryEntry | null
-  /** Beaten bids, highest first. */
+  /** Beaten and voided bids, highest first. */
   losers: BidHistoryEntry[]
   /** Counterpicks only: the team whose movie was targeted. */
   targetTeamId?: string

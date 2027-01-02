@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useOptimistic, useTransition } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
+import { useOutbidCount } from '../hooks/useOutbidCount'
 
 export interface LeagueNavigateEvent {
   preventDefault: () => void
@@ -10,12 +11,21 @@ export interface LeagueNavigateEvent {
 interface NavigationContext {
   pathname: string
   pendingHref: string | null
+  /** The player's outbid bids, badged on the Bidding tab. */
+  outbidCount: number
   navigate: (href: string, event: LeagueNavigateEvent) => void
 }
 
 const Context = createContext<NavigationContext | null>(null)
 
-export function LeagueNavigation({ children }: { children: React.ReactNode }) {
+interface Props {
+  /** The player's team while the season can be bid in, else null. */
+  biddingTeamId: string | null
+  children: React.ReactNode
+}
+
+export function LeagueNavigation({ biddingTeamId, children }: Props) {
+  const outbidCount = useOutbidCount(biddingTeamId)
   const pathname = usePathname()
   const router = useRouter()
   const [destination, setDestination] = useOptimistic(pathname)
@@ -37,7 +47,7 @@ export function LeagueNavigation({ children }: { children: React.ReactNode }) {
   const pendingHref = isPending && destination !== pathname ? destination : null
 
   return (
-    <Context.Provider value={{ pathname: pendingHref ?? pathname, pendingHref, navigate }}>
+    <Context.Provider value={{ pathname: pendingHref ?? pathname, pendingHref, outbidCount, navigate }}>
       {children}
     </Context.Provider>
   )

@@ -3,6 +3,7 @@
 import MoviePoster from '@/app/components/MoviePoster'
 
 import type { BidHistoryResult, TeamWithOwner } from '@/types'
+import { explainBidLoss } from './bidHistory'
 import { getBidTypeClass } from './utils'
 
 interface Props {
@@ -24,8 +25,12 @@ function teamName(teamsById: Map<string, TeamWithOwner>, teamId: string): string
  */
 function marginNote(result: BidHistoryResult): string | null {
   if (!result.winner) return null
-  const runnerUp = result.losers[0]
-  if (!runnerUp) return 'no other bids'
+  if (result.losers.length === 0) return 'no other bids'
+  // A higher bid can lose for lack of room or budget, so the field the winner
+  // beat starts at its own price. The rows below say what happened to the rest.
+  const { amount: price } = result.winner
+  const runnerUp = result.losers.find((loser) => !loser.cancelled && loser.amount <= price)
+  if (!runnerUp) return null
   const margin = result.winner.amount - runnerUp.amount
   // process-bids breaks a tie on whoever bid first, so "won by $0" would be
   // true but unhelpful - say what actually decided it.
@@ -39,7 +44,7 @@ export default function BidResultCard({
   currentTeamId,
 }: Props): React.ReactElement {
   const wonByMe = result.winner?.teamId === currentTeamId
-  const lostByMe = result.losers.some((loser) => loser.teamId === currentTeamId)
+  const myLoss = result.losers.find((loser) => loser.teamId === currentTeamId)
   const margin = marginNote(result)
 
   return (
@@ -83,13 +88,13 @@ export default function BidResultCard({
                   No winner
                 </p>
               )}
-              {(wonByMe || lostByMe) && (
+              {(wonByMe || myLoss) && (
                 <span
                   className={`type-meta inline-block mt-1.5 px-1.5 py-0.5 rounded ${
                     wonByMe ? 'bg-gold-muted text-gold' : 'bg-elevated text-foreground-secondary'
                   }`}
                 >
-                  {wonByMe ? 'You won' : 'You lost'}
+                  {wonByMe ? 'You won' : myLoss?.cancelled ? 'Cancelled' : 'You lost'}
                 </span>
               )}
             </div>
@@ -123,12 +128,18 @@ export default function BidResultCard({
               <ul role="list" className="space-y-1">
                 {result.losers.map((loser) => {
                   const isMine = loser.teamId === currentTeamId
+                  const explanation = explainBidLoss(loser.reason, result.kind)
                   return (
                     <li key={loser.bidId} className="type-body-sm flex items-baseline justify-between gap-3">
                       <span className={`min-w-0 break-words ${isMine ? 'text-gold' : 'text-foreground-secondary'}`}>
                         {teamName(teamsById, loser.teamId)}
                         {/* Gold alone marks your own bid. */}
                         {isMine && <span className="sr-only"> (your bid)</span>}
+                        {explanation && (
+                          <span className="type-meta block text-foreground-secondary">
+                            {loser.cancelled ? `Cancelled: ${explanation}` : explanation}
+                          </span>
+                        )}
                       </span>
                       <span className="flex-none type-numeric text-foreground-secondary">
                         ${loser.amount}

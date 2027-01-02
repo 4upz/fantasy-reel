@@ -54,6 +54,9 @@ export default async function LeagueLayout({ children, params }: LayoutProps): P
     redirect('/dashboard')
   }
 
+  // One team per participant, so PostgREST returns an object, not the array the
+  // untyped client infers.
+  const team = memberResult.data.teams as unknown as { id: string } | null
   const isOwner = typedLeague.owner_id === user.id
   const participantCount = countResult.count ?? 0
   const wonSeasonIds = await fetchWonSeasonIds(supabase, user.id, seasons)
@@ -68,7 +71,7 @@ export default async function LeagueLayout({ children, params }: LayoutProps): P
       : `${participantCount} ${participantCount === 1 ? 'participant' : 'participants'}`
 
   return (
-    <LeagueNavigation key={id}>
+    <LeagueNavigation key={id} biddingTeamId={typedLeague.status === 'active' ? team?.id ?? null : null}>
       <div className="min-h-screen bg-background">
         {/*
           One header, two shapes. On mobile it condenses to two lines - name + status,
