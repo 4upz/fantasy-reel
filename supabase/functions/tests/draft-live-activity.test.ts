@@ -134,6 +134,24 @@ Deno.test({
         await service.from('push_preferences').update({ draft_live_activity: true }).eq('user_id', ownerId)
       })
 
+      await t.step('out of time, nothing is sent; the next run catches up', async () => {
+        await service.from('live_activity_starts').delete().eq('league_id', leagueId)
+        const late = apns()
+        await syncDraftLiveActivities(service, leagueId, CREDENTIALS, { fetchImpl: late.fetchImpl, signer, deadline: Date.now() })
+        assertEquals(late.sent.length, 0)
+        const { count } = await service.from('live_activity_starts').select('key', { count: 'exact', head: true }).eq('league_id', leagueId)
+        assertEquals(count, 0)
+      })
+
+      await t.step('a start that reaches no phone is tried again', async () => {
+        const failing = apns(500, 'InternalServerError')
+        assertEquals((await sync(leagueId, failing.fetchImpl)).started, 0)
+        assert(failing.sent.length > 0)
+        const retry = apns()
+        assert((await sync(leagueId, retry.fetchImpl)).started > 0)
+        await service.from('live_activity_starts').delete().eq('league_id', leagueId)
+      })
+
       await t.step('a dead start token is forgotten', async () => {
         await service.from('live_activity_starts').delete().eq('league_id', leagueId)
         const { fetchImpl } = apns(410, 'Unregistered')

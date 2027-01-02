@@ -30,6 +30,7 @@ import {
   type ApnsTokenSigner,
   apnsCredentialsFromEnv,
   postToApns,
+  SEND_TIMEOUT_MS,
   type SendResult,
   signerFor,
 } from './push-notifications.ts'
@@ -186,6 +187,7 @@ export function sendActivityPush(
   signer: ApnsTokenSigner,
   fetchImpl: typeof fetch = fetch,
   nowMs = Date.now(),
+  timeoutMs?: number,
 ): Promise<SendResult> {
   // Ordinary picks go at 5, outside Apple's budget. The player's own turn, the
   // start alert and the end go at 10 so they land right away.
@@ -195,7 +197,7 @@ export function sendActivityPush(
     'apns-push-type': 'liveactivity',
     'apns-priority': urgent ? '10' : '5',
     'apns-expiration': String(Math.floor(nowMs / 1000) + 60 * 60),
-  }, buildActivityPayload(event, nowMs), signer, fetchImpl)
+  }, buildActivityPayload(event, nowMs), signer, fetchImpl, timeoutMs)
 }
 
 // ============================================================================
@@ -207,6 +209,8 @@ export interface SyncSummary {
   ended: number
   started: number
   failed: number
+  /** Leagues left for the next run when this one ran out of time. */
+  deferred: number
   errors: string[]
 }
 
@@ -214,10 +218,17 @@ export interface SyncOptions {
   fetchImpl?: typeof fetch
   now?: Date
   signer?: ApnsTokenSigner
+  /** Epoch ms after which no new push starts; what's left waits for the next run. */
+  deadline?: number
 }
 
+/** The cron's budget inside the proxy's 55 s abort, so runs never overlap. */
+export const CRON_RUN_BUDGET_MS = 40_000
+/** Below this, a push isn't started: it couldn't finish before the deadline. */
+const MIN_SEND_MS = 1_000
+
 function emptySummary(): SyncSummary {
-  return { updated: 0, ended: 0, started: 0, failed: 0, errors: [] }
+  return { updated: 0, ended: 0, started: 0, failed: 0, deferred: 0, errors: [] }
 }
 
 function addSummary(into: SyncSummary, from: SyncSummary): void {
@@ -225,6 +236,7 @@ function addSummary(into: SyncSummary, from: SyncSummary): void {
   into.ended += from.ended
   into.started += from.started
   into.failed += from.failed
+  into.deferred += from.deferred
   into.errors.push(...from.errors)
 }
 
@@ -252,8 +264,12 @@ export async function syncDraftLiveActivities(
   const now = options.now ?? new Date()
   const nowMs = now.getTime()
   const signer = options.signer ?? signerFor(credentials)
+  const deadline = options.deadline ?? Infinity
+  // A push is only started with time to finish; a skipped one keeps its old
+  // last_state, so the next run sends it.
+  const timeLeft = () => deadline - Date.now()
   const send = (target: Parameters<typeof sendActivityPush>[0], event: ActivityEvent) =>
-    sendActivityPush(target, event, signer, options.fetchImpl, nowMs)
+    sendActivityPush(target, event, signer, options.fetchImpl, nowMs, Math.min(SEND_TIMEOUT_MS, timeLeft()))
 
   const [league, tokens, flag] = await Promise.all([
     must(client.from('leagues')
@@ -294,6 +310,7 @@ export async function syncDraftLiveActivities(
       if (json === token.last_state) return null
       event = { kind: 'update', state }
     }
+    if (timeLeft() < MIN_SEND_MS) return null
     const result = await send(token, event)
     if (result.outcome === 'sent' && json) {
       await must(client.from('live_activity_tokens').update({ last_state: json }).eq('id', token.id))
@@ -324,7 +341,7 @@ export async function syncDraftLiveActivities(
       const memberByUser = new Map(snapshot.members.map((m) => [m.user_id, m]))
       await mapConcurrent(wanted, CONCURRENCY, async ({ userId, state, key }) => {
         const targets = startTokens.filter((t) => t.user_id === userId)
-        if (!targets.length) return
+        if (!targets.length || timeLeft() < MIN_SEND_MS) return
         const { data: claimed, error } = await client.rpc('claim_live_activity_start', { p_user_id: userId, p_league_id: league.id, p_key: key })
         if (error) throw error
         if (!claimed) return
@@ -332,15 +349,24 @@ export async function syncDraftLiveActivities(
           kind: 'start', state, alert: startAlert(state, league.name),
           attributes: { leagueID: league.id, leagueName: league.name, teamName: memberByUser.get(userId)?.team_name ?? '' },
         }
+        let sent = false
         for (const target of targets) {
           const result = await send(target, event)
-          if (result.outcome === 'sent') summary.started++
+          if (result.outcome === 'sent') {
+            sent = true
+            summary.started++
+          }
           else if (result.outcome === 'unregistered') {
             await must(client.from('live_activity_start_tokens').delete().eq('token', target.token))
           } else if (result.outcome === 'failed') {
             summary.failed++
             summary.errors.push(`live activity start: ${result.error ?? result.outcome}`)
           }
+        }
+        // Nothing reached the phone: release the claim so the next run tries again.
+        if (!sent) {
+          await must(client.from('live_activity_starts').delete()
+            .eq('user_id', userId).eq('league_id', league.id).eq('key', key))
         }
       })
     }
@@ -389,9 +415,15 @@ export async function syncAllDraftLiveActivities(
       must(client.from('live_activity_tokens').select('league_id')),
     ]) as [{ id: string }[], { id: string }[], { league_id: string }[]]
   const ids = [...new Set([...drafting.map((l) => l.id), ...waiting.map((l) => l.id), ...running.map((t) => t.league_id)])]
+  const deadline = options.deadline ?? Date.now() + CRON_RUN_BUDGET_MS
   await mapConcurrent(ids, 4, async (id) => {
+    // Out of time: this league catches up next minute (the sync is state-based).
+    if (Date.now() >= deadline - MIN_SEND_MS) {
+      summary.deferred++
+      return
+    }
     try {
-      addSummary(summary, await syncDraftLiveActivities(client, id, credentials, { ...options, now }))
+      addSummary(summary, await syncDraftLiveActivities(client, id, credentials, { ...options, now, deadline }))
     } catch (error) {
       log.error('Live activity sync failed', { league_id: id, error: serializeError(error) })
       summary.failed++

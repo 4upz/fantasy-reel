@@ -32,3 +32,13 @@ Deno.test('the league where your turn is closest ranks first', () => {
   assertEquals(relevanceScore({ ...base, status: 'picking', picksUntilYou: 4 }), 80)
   assertEquals(relevanceScore({ ...base, status: 'picking' }), 10)
 })
+
+Deno.test('the waiting state is the same from one minute to the next, so it is pushed once', () => {
+  const waiting = fixture.cases.find((c) => c.name.startsWith('waiting'))!
+  const now = new Date(waiting.now)
+  const later = new Date(now.getTime() + 60_000)
+  assertEquals(
+    JSON.stringify(Object.fromEntries(draftActivityStates(waiting.snapshot, now))),
+    JSON.stringify(Object.fromEntries(draftActivityStates(waiting.snapshot, later))),
+  )
+})

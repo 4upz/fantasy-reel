@@ -20,8 +20,8 @@ Deno.serve(async req => {
   let client: ReturnType<typeof createServiceClient> | undefined
   try {
     client = createServiceClient()
-    const { updated, ended, started, failed, errors } = await syncAllDraftLiveActivities(client, apnsCredentialsFromEnv())
-    const result = { processed: updated + ended + started, failed, errors, metadata: { updated, ended, started } }
+    const { updated, ended, started, failed, deferred, errors } = await syncAllDraftLiveActivities(client, apnsCredentialsFromEnv())
+    const result = { processed: updated + ended + started, failed, errors, metadata: { updated, ended, started, deferred } }
     const job_status = await run.finish(client, result)
     return jsonResponse({ ...result, job_status })
   } catch (error) {

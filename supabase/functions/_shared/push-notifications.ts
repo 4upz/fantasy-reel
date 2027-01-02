@@ -207,7 +207,7 @@ export interface SendResult {
   error?: string
 }
 
-const SEND_TIMEOUT_MS = 10_000
+export const SEND_TIMEOUT_MS = 10_000
 
 /** Where a push goes: the device token and its APNs environment. */
 export interface ApnsTarget {

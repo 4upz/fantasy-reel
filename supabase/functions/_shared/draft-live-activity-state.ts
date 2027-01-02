@@ -123,7 +123,10 @@ export function draftActivityStates(snapshot: DraftLeagueSnapshot, now: Date = n
     for (const m of members) {
       states.set(m.user_id, {
         status: 'waiting', phase: 'waiting', pickNumber: 0, totalPicks, round: 0,
-        picksUntilYou: m.draft_order - 1, turnStartedAt: swiftDate(now), startsAt: swiftDate(league.draft_start_date),
+        picksUntilYou: m.draft_order - 1,
+        // Fixed, so the state only changes when something visible does (the
+        // widget counts down to startsAt itself).
+        turnStartedAt: swiftDate(league.draft_start_date), startsAt: swiftDate(league.draft_start_date),
       })
     }
     return states
