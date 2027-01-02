@@ -177,6 +177,23 @@ npm run build
 - Before committing, ALWAYS run `git status` and `git diff --stat` to confirm ALL changed files are staged — do not assume only the files you edited are the relevant ones.
 - Never use `--no-verify-jwt` or similar security-bypassing flags in production deployments without explicit user approval.
 
+### Stacked pull requests
+
+When one change builds on another, or must merge after it, open them as a [GitHub stack](https://docs.github.com/en/pull-requests/reference/stacked-pull-requests) (public preview) instead of separate PRs against `main` with a merge order in the description. Unrelated changes stay separate PRs against `main`. Don't split a change that only works or deploys as a whole.
+
+- **Layers:** one branch and one PR per step, each based on the branch below it; the bottom one is based on `main`. Order them so `main` works after each merge (usually migration and Edge Functions, then web, then iOS or the bot), because every merge to `main` deploys.
+- **Create:** open the PRs bottom first, with each `base` set to the branch below. That alone is not a stack, so then register them, bottom to top:
+  ```bash
+  echo '{"pull_requests":[101,102]}' | gh api -X POST repos/4upz/fantasy-reel/stacks --input -
+  # Later, add a PR on top of stack number 7
+  echo '{"pull_requests":[103]}' | gh api -X POST repos/4upz/fantasy-reel/stacks/7/add --input -
+  ```
+  `gh stack submit` (the `github/gh-stack` extension) or **Create stack** on github.com does the same. Cloud sessions use the API.
+- **Checks:** in a registered stack, workflows filtered to `branches: [main]` run on every PR. If a PR above the bottom has no E2E run, check that the stack was registered (`gh api repos/4upz/fantasy-reel/pulls/<n> --jq .stack`).
+- **Changing a lower PR:** commit on its own branch, then rebase each branch above it in order and push with `--force-with-lease`, or use **Rebase stack** on github.com. Never merge `main` or a lower branch into a layer: a stack needs linear history. The `ios-screenshots` label pushes a commit to its branch, so rebase the layers above it afterwards.
+- **Migrations:** timestamps must rise from the bottom of the stack to the top, and all sort after the newest one on `main`. If another PR lands a migration first, renumber every migration in the stack that no longer sorts after it, in its own layer, lowest first (see [Deploying Edge Functions](#deploying-edge-functions-to-production)).
+- **Merging:** bottom up. Merging a PR also merges every open PR below it, and GitHub rebases and retargets the ones above. All three merge methods work.
+
 ---
 
 ## Debugging Approach
