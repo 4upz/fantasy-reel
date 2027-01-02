@@ -196,7 +196,7 @@ redrawn then.
 | I2 | Fan of cards with a heart badge | Wishlist, empty (mine and league-mates) | 216 pt | First |
 | I3 | Card, bid slip and coin | Bids, empty; bid history, empty | 216 pt | First |
 | I4 | Quiet cinema marquee | Notifications, empty | 216 pt | First |
-| I5 | Seats and a ticket | Draft before it starts; roster before the draft | 216 pt | First |
+| I5 | Curtain up on a blank poster | Draft before it starts; roster before the draft | 216 pt | First |
 | I6 | Cinema entrance (smaller cut) | No leagues yet; season not open | 216 pt | First |
 | I7 | Sunburst behind a winning card | Season complete, champion card | about 200 pt | First |
 | I8 | Cinema entrance, full scene | Welcome (signed out) | 240 pt closed, 380 pt open | Later |

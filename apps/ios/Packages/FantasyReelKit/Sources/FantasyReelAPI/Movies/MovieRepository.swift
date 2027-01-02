@@ -17,6 +17,12 @@ public protocol MovieRepository: Sendable {
     /// Projected scores, Beta (`get-movie-projections`). `.disabled` unless the
     /// server turns them on for this league's series (F-19).
     func projections(league: LeagueID, tmdbIDs: [TMDbID]) async throws(APIError) -> MovieProjectionsResponse
+    /// One movie a player opened (`get-movie-projections` with `compute:
+    /// true`): like `projections`, but a movie with no cached projection is
+    /// projected on the spot. Rate limited per user on the server, so call it
+    /// only for a movie the player opened, once the cached read answered null,
+    /// never for lists.
+    func projectViewed(league: LeagueID, tmdbID: TMDbID) async throws(APIError) -> MovieProjectionsResponse
 }
 
 public struct MovieSearchRequest: Encodable, Sendable, Hashable {
@@ -119,6 +125,9 @@ public struct EdgeMovieRepository: MovieRepository {
     /// Research reads are cheap to repeat; don't hold a screen for the full
     /// mutation deadline.
     static let readTimeout: Duration = .seconds(20)
+    /// Projecting a movie on view reads TMDb and the corpus first; the web
+    /// allows it the same 25 s.
+    static let computeTimeout: Duration = .seconds(25)
 
     private let functions: EdgeFunctionClient
 
@@ -167,6 +176,14 @@ public struct EdgeMovieRepository: MovieRepository {
         return .enabled(modelVersion: version, projections: merged)
     }
 
+    public func projectViewed(league: LeagueID, tmdbID: TMDbID) async throws(APIError) -> MovieProjectionsResponse {
+        try await functions.invoke(
+            "get-movie-projections",
+            body: ProjectionsBody(leagueID: league, tmdbIDs: [tmdbID], compute: true),
+            timeout: Self.computeTimeout
+        )
+    }
+
     private static func unique(_ ids: [TMDbID]) -> [TMDbID] {
         var seen: Set<TMDbID> = []
         return ids.filter { $0.rawValue > 0 && seen.insert($0).inserted }
@@ -183,12 +200,23 @@ private struct TMDbIDsBody: Encodable, Sendable {
     enum CodingKeys: String, CodingKey { case tmdbIDs = "tmdb_ids" }
 }
 
-private struct ProjectionsBody: Encodable, Sendable {
+struct ProjectionsBody: Encodable, Sendable {
     let leagueID: LeagueID
     let tmdbIDs: [TMDbID]
+    /// Sent only when true: the server takes it with exactly one id.
+    var compute = false
+
     enum CodingKeys: String, CodingKey {
         case leagueID = "league_id"
         case tmdbIDs = "tmdb_ids"
+        case compute
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(leagueID, forKey: .leagueID)
+        try c.encode(tmdbIDs, forKey: .tmdbIDs)
+        if compute { try c.encode(true, forKey: .compute) }
     }
 }
 

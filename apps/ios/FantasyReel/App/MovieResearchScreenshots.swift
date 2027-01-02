@@ -10,11 +10,17 @@ struct MovieResearchScreenshotView: View {
 
     @State private var fixture: MovieResearchFixture
     @State private var isReady = false
-    @State private var detailPath: [LeagueRoute] = [.movie(MovieResearchFixture.streetFighter)]
+    @State private var detailPath: [LeagueRoute]
 
     init(scene: ScreenshotScene) {
         self.scene = scene
-        _fixture = State(initialValue: MovieResearchFixture(emptyWishlist: scene == .wishlistEmpty))
+        // The 1994 film: nobody holds it, and it's out of this season's play.
+        let movie = scene == .movieDetailPastSeason ? MovieResearchFixture.streetFighter1994 : MovieResearchFixture.streetFighter
+        _detailPath = State(initialValue: [.movie(movie)])
+        _fixture = State(initialValue: MovieResearchFixture(
+            emptyWishlist: scene == .wishlistEmpty,
+            projectedOnView: scene == .movieDetail
+        ))
     }
 
     var body: some View {
@@ -47,7 +53,7 @@ struct MovieResearchScreenshotView: View {
             stack { MovieSearchView(isSearchTabRoot: true, initialQuery: "Street") }
         case .movieSearchIdle:
             stack { MovieSearchView(isSearchTabRoot: true) }
-        case .movieDetail:
+        case .movieDetail, .movieDetailPastSeason:
             // Pushed from search, as in the app, so the back button shows.
             NavigationStack(path: $detailPath) {
                 MovieSearchView(isSearchTabRoot: true)
@@ -74,6 +80,7 @@ struct MovieResearchScreenshotView: View {
 final class MovieResearchFixture {
     static let alice: UserID = "u-alice"
     static let streetFighter: TMDbID = 1001
+    static let streetFighter1994: TMDbID = 2001
 
     let environment: AppEnvironment
     let router = ShellRouter()
@@ -85,7 +92,9 @@ final class MovieResearchFixture {
 
     /// - Parameter emptyWishlist: Alice has saved nothing (the empty
     ///   wishlist's illustration); league-mates keep theirs.
-    init(emptyWishlist: Bool = false) {
+    /// - Parameter projectedOnView: the server has no projection cached for
+    ///   Street Fighter, so the detail screen has one made when it opens.
+    init(emptyWishlist: Bool = false, projectedOnView: Bool = false) {
         let now = Date()
         let leagueID: LeagueID = "l-popcorn"
         let season = League(
@@ -147,6 +156,13 @@ final class MovieResearchFixture {
             ],
             director: "Kitao Sakurai"
         )
+        let original = MovieDetails(
+            tmdbID: Self.streetFighter1994, imdbID: "tt0111301", title: "Street Fighter",
+            overview: "The world's greatest fighters take on a warlord in the fictional nation of Shadaloo.",
+            releaseDate: date("1994-12-23"), runtime: 102,
+            genres: [MovieGenre(id: 28, name: "Action")],
+            director: "Steven E. de Souza"
+        )
         let franchise = FranchiseHistory(
             collectionID: 9, collectionName: "Street Fighter Collection", entryNumber: 3,
             films: [
@@ -188,9 +204,10 @@ final class MovieResearchFixture {
             leagues: InMemoryLeagueRepository(seasons: [season], members: members),
             movies: InMemoryMovieRepository(
                 catalog: catalog,
-                details: [Self.streetFighter: details],
+                details: [Self.streetFighter: details, Self.streetFighter1994: original],
                 histories: [Self.streetFighter: franchise],
-                projections: .enabled(modelVersion: 3, projections: [Self.streetFighter: projection])
+                projections: .enabled(modelVersion: 3, projections: projectedOnView ? [:] : [Self.streetFighter: projection]),
+                viewedProjections: .enabled(modelVersion: 3, projections: [Self.streetFighter: projection])
             ),
             wishlists: InMemoryWishlistRepository(rows: emptyWishlist ? wishlists.filter { $0.userID != Self.alice } : wishlists, sharing: [Self.alice, "u-bob", "u-carol"]),
             leagueMovies: InMemoryLeagueMovieRepository(

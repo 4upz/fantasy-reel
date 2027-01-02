@@ -67,10 +67,10 @@ export default function MovieTimelineCard({ movie, onClick }: Props) {
           posterSize="w342"
         />
 
-        {/* Hover Overlay with the Tomatometer */}
+        {/* Hover Overlay with the critic score */}
         {movie.combined_score != null && (
           <div className="absolute inset-0 bg-background/90 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1.5 p-2">
-            <div className="type-meta text-foreground-secondary">Tomatometer</div>
+            <div className="type-meta text-foreground-secondary">Critic score</div>
             <TomatometerScore score={movie.combined_score} size="sm" showAccolade={false} />
             {/* A pre-release score never makes the movie 'scored' (see getMovieStatus),
                 so the card keeps counting down and the score waits here, muted. */}

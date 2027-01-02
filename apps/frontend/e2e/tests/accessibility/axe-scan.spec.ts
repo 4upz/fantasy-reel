@@ -86,6 +86,7 @@ test.describe('Accessibility: public pages', () => {
     '/signup',
     '/forgot-password',
     '/reset-password',
+    '/about',
     '/how-to-play',
     '/privacy',
     '/terms',

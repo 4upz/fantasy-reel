@@ -24,17 +24,14 @@ interface Props {
   league: League
   participants: ParticipantWithProfile[]
   currentUserId: string
-  nextSeasonId?: string
-  /** Hasn't played a season yet: the settings tour starts by itself. */
-  newPlayer: boolean
+  nextSeason?: { id: string; seasonYear: number }
 }
 
 export default function SettingsClient({
   league: initialLeague,
   participants: initialParticipants,
   currentUserId,
-  nextSeasonId,
-  newPlayer,
+  nextSeason,
 }: Props): React.ReactElement {
   const router = useRouter()
   const [league, setLeague] = useState(initialLeague)
@@ -64,7 +61,7 @@ export default function SettingsClient({
 
   return (
     <div className="animate-fade-in">
-      <FeatureTour id="league-settings" ctx={{ leagueStatus: league.status, newPlayer }} />
+      <FeatureTour id="league-settings" ctx={{ leagueStatus: league.status }} />
       {/* Header */}
       <header className="mb-8">
         {/* An h2: the league layout's name is this page's h1. */}
@@ -134,7 +131,7 @@ export default function SettingsClient({
         <SeasonSection
           league={league}
           participantNames={participantNames}
-          nextSeasonId={nextSeasonId}
+          nextSeason={nextSeason}
           onUpdate={handleLeagueUpdate}
         />
 

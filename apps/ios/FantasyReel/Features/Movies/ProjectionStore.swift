@@ -45,6 +45,11 @@ final class ProjectionStore {
     /// The first request decides whether the league has projections at all.
     @ObservationIgnored private var probing = false
     @ObservationIgnored private var flushScheduled = false
+    /// Movies a player opened, to project on the spot if the server has none.
+    @ObservationIgnored private var viewed: Set<TMDbID> = []
+    /// Movies already asked to be projected on the spot, once per season:
+    /// the server rate limits it per user.
+    @ObservationIgnored private var computed: Set<TMDbID> = []
 
     private let leagueID: LeagueID
     private let repository: any MovieRepository
@@ -101,6 +106,46 @@ final class ProjectionStore {
             pending.insert(id)
         }
         scheduleFlush()
+    }
+
+    /// A player opened this movie (a detail screen, never a list): asks for
+    /// it, and once the server has answered that it has no projection cached,
+    /// has one made now, as the web's `projectViewedMovie` does.
+    func requestViewed(_ tmdbID: TMDbID) {
+        guard status != .disabled, tmdbID.rawValue > 0 else { return }
+        viewed.insert(tmdbID)
+        request([tmdbID])
+        projectIfMissing(tmdbID)
+    }
+
+    /// A projection made elsewhere (the movie detail screen) for a movie this
+    /// season had none for, so lists show it too.
+    func adopt(_ projection: MovieProjection, league: LeagueID) {
+        let id = projection.tmdbID
+        guard league == leagueID, status == .enabled, answered.contains(id), projections[id] == nil else { return }
+        projections[id] = projection
+        computed.insert(id)
+        version += 1
+    }
+
+    private func projectIfMissing(_ id: TMDbID) {
+        guard status == .enabled, viewed.contains(id), answered.contains(id),
+              projections[id] == nil, !computed.contains(id) else { return }
+        computed.insert(id)
+        let repository = repository
+        let leagueID = leagueID
+        Task { [weak self] in
+            // A failure (or a rate limit) leaves the movie without one, as
+            // the feature being off would.
+            let response = try? await repository.projectViewed(league: leagueID, tmdbID: id)
+            self?.settleViewed(id, response)
+        }
+    }
+
+    private func settleViewed(_ id: TMDbID, _ response: MovieProjectionsResponse?) {
+        guard status == .enabled, projections[id] == nil, let projection = response?.projection(for: id) else { return }
+        projections[id] = projection
+        version += 1
     }
 
     private func scheduleFlush() {
@@ -162,6 +207,7 @@ final class ProjectionStore {
             status = .enabled
             answered.formUnion(ids)
             for id in ids { projections[id] = loaded[id] }
+            for id in ids { projectIfMissing(id) }
         case .success(.disabled):
             disable()
         case .failure:
@@ -181,5 +227,6 @@ final class ProjectionStore {
         projections.removeAll()
         answered.removeAll()
         pending.removeAll()
+        viewed.removeAll()
     }
 }

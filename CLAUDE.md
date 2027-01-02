@@ -177,6 +177,23 @@ npm run build
 - Before committing, ALWAYS run `git status` and `git diff --stat` to confirm ALL changed files are staged — do not assume only the files you edited are the relevant ones.
 - Never use `--no-verify-jwt` or similar security-bypassing flags in production deployments without explicit user approval.
 
+### Stacked pull requests
+
+When one change builds on another, or must merge after it, open them as a [GitHub stack](https://docs.github.com/en/pull-requests/reference/stacked-pull-requests) (public preview) instead of separate PRs against `main` with a merge order in the description. Unrelated changes stay separate PRs against `main`. Don't split a change that only works or deploys as a whole.
+
+- **Layers:** one branch and one PR per step, each based on the branch below it; the bottom one is based on `main`. Order them so `main` works after each merge (usually migration and Edge Functions, then web, then iOS or the bot), because every merge to `main` deploys.
+- **Create:** open the PRs bottom first, with each `base` set to the branch below. That alone is not a stack, so then register them, bottom to top:
+  ```bash
+  echo '{"pull_requests":[101,102]}' | gh api -X POST repos/4upz/fantasy-reel/stacks --input -
+  # Later, add a PR on top of stack number 7
+  echo '{"pull_requests":[103]}' | gh api -X POST repos/4upz/fantasy-reel/stacks/7/add --input -
+  ```
+  `gh stack submit` (the `github/gh-stack` extension) or **Create stack** on github.com does the same. Cloud sessions use the API.
+- **Checks:** in a registered stack, workflows filtered to `branches: [main]` run on every PR. If a PR above the bottom has no E2E run, check that the stack was registered (`gh api repos/4upz/fantasy-reel/pulls/<n> --jq .stack`).
+- **Changing a lower PR:** commit on its own branch, then rebase each branch above it in order and push with `--force-with-lease`, or use **Rebase stack** on github.com. Never merge `main` or a lower branch into a layer: a stack needs linear history. The `ios-screenshots` label pushes a commit to its branch, so rebase the layers above it afterwards.
+- **Migrations:** timestamps must rise from the bottom of the stack to the top, and all sort after the newest one on `main`. If another PR lands a migration first, renumber every migration in the stack that no longer sorts after it, in its own layer, lowest first (see [Deploying Edge Functions](#deploying-edge-functions-to-production)).
+- **Merging:** bottom up. Merging a PR also merges every open PR below it, and GitHub rebases and retargets the ones above. All three merge methods work.
+
 ---
 
 ## Debugging Approach
@@ -581,6 +598,16 @@ email) run after the state change and never roll it back.
   `season_end_reminder:<season_end>` — **the date is part of the key**, so a
   commissioner who moves `season_end` gets a fresh warning instead of having it
   swallowed by the one sent for the old date.
+- **A season never drafted in time moves to the current year, in place.** The
+  same cron calls `advance_unplayed_season()` for every `setup` / `drafting` /
+  `counterpicking` season past `season_end`: same `leagues` row, people and
+  settings; `season_year` and `season_end` become the current year's. A draft
+  quiet for 30 days that has no picks, or has picks from before the new season,
+  goes back to setup with its picks cleared; any other draft keeps its picks and
+  continues. Players get a `season_started` notification. `start_draft` and
+  `activate_drafted_league` make the same move, so a draft can't start or finish
+  in a season that is already over. Season years in a series can therefore skip:
+  find the next or previous season by order, never by `season_year ± 1`.
 - `update-league` `update_season_config` edits `season_year` (setup only — it
   decides movie eligibility) and `season_end` (editable all season). A trade
   deadline may never fall after `season_end`; both handlers enforce it.
@@ -837,7 +864,7 @@ A projected Tomatometer for unreleased movies, learned from the track record of 
 - **Model:** `_shared/projection-model.ts` (pure; features in `projection-features.ts`, ridge in `ridge.ts`). Ranges are split-conformal on forward-chained residuals grouped by quartile of projected logit, with documentaries in a band of their own (`calibrate` / `bandFor`): residual spread barely varies with track-record coverage or genre, but does with projected level. Models stored before this (`calibration.by` absent) keep reading their coverage bands until the next refit. Corpus rows are read through `_shared/projection-corpus.ts` (`loadCorpus`, paged), shared by the fit job and `scripts/backtest-projections.ts`.
 - **Fitting:** `fit-projection-model` (Vercel Cron → `/api/cron/fit-projection-model`, 10:00 UTC on the 1st) is a no-op until `projections_ingestion` is on, and skips with fewer than 500 settled films. It fits on settled rows, stores the model through `activate_projection_model(coefficients, metrics)` (service-role RPC: next version + the only active row, one transaction; `metrics` holds forward-chained `mae_rt` vs `baseline_mae_rt`), then upserts `movie_projections` for rows at priority 75+ with no `rt_settled_at` (priority 75 only until release), never touching frozen rows. `/api/cron/refresh-projections` (19:30 UTC daily, after the last ingestion run) posts `{ mode: 'refresh' }` to the same function, which re-projects those rows with the active model and no refit (job name `refresh-projections`), so cached projections never wait a month for new early reviews or track records. The fit starts from the active model's per-factor shrinkage instead of re-searching it (the search costs ~10× the CPU; the backtest owns it).
 - **Serving:** `get-movie-projections` (`POST { league_id, tmdb_ids }`, 1–100 ids, active members only, or the service role for the Discord bot, which answers for its linked channel's league) reads `projections_display` **first** and answers `{ enabled: false }` when it is off, or when `config.series_ids` is set and does not list the league's series (it is unset today, so every league is served). When on it serves cached `movie_projections` rows — `null` for uncached, frozen, or released-and-scored movies — with `expected_points` resolved by the league's `double_points_over_90` (`toMovieProjection`); `model_version` is the highest version among the rows served (0 when none). Lists only ever read the cache. The bot's `/movie`, `/roster` and `/top-available` show the same one-number reading as the web chip (`apps/discord-bot/src/utils/projections.ts`), only for movies with no score yet.
-- **On view:** with `compute: true` (exactly one id, sent by `useViewedMovieProjection` when a player opens a movie), a movie with no cached row is projected on the spot by `projectOnDemand` (`_shared/projection-on-demand.ts`), limited per user (`movie_projection`). It joins `film_corpus` at priority 75 (`seed_source = 'viewed'`, never who viewed it), so the crons keep it fresh. It spends TMDb only, never MDBList, so a first projection rests on the track records already in the corpus (`partial`). `loadCorpusFor` reads just the rows that can affect that movie and must keep giving the same features as `loadCorpus` (there is a test for it).
+- **On view:** with `compute: true` (exactly one id, sent when a player opens a movie: `useViewedMovieProjection` on web, `projectViewed` on iOS), a movie with no cached row is projected on the spot by `projectOnDemand` (`_shared/projection-on-demand.ts`), limited per user (`movie_projection`). It joins `film_corpus` at priority 75 (`seed_source = 'viewed'`, never who viewed it), so the crons keep it fresh. It spends TMDb only, never MDBList, so a first projection rests on the track records already in the corpus (`partial`). `loadCorpusFor` reads just the rows that can affect that movie and must keep giving the same features as `loadCorpus` (there is a test for it).
 - **Freezing:** `update-scores` calls `freezeProjection` (`_shared/projection-freeze.ts`) after each successful score: only once the movie has released (a pre-release festival score is never the outcome), stamping `frozen_at` once and keeping `actual_rt` current so it ends at the settled score.
 - **Live accuracy:** every fit and refresh stores the week's first projection of each movie still to open in `movie_projection_snapshots` (ISO week; once without and once with early reviews, so at most two rows a week; with-review rows keep the Beta prior for refitting the discount). The `projection_accuracy` view (Studio-readable) puts each snapshot next to the released movie's Tomatometer with `lead_days` / `lead_bucket`. `_shared/projection-accuracy.ts` summarizes it into `job_runs.metadata.accuracy` (one forecast per film: headline = pre-review, 7+ days out; by lead bucket; with early reviews) and `fitEarlyReviewDiscount` reports which discount would have fit the settled early-versus-final pairs — **report-only**, flagged `sufficient` from 30 pairs; the model's `early_review_discount` changes only when an owner decides. The monthly fit calls `alertOps('Projection accuracy drift')` when, over films released in the last 120 days (10+ films), the headline MAE is worse than the genre baseline, the bias exceeds 10 points, or the 50% range holds under 30% / over 70%.
 
@@ -1236,6 +1263,7 @@ cd supabase/functions && deno test tests/create-league.test.ts
 | `supabase/SCORING.md` | Nightly score update architecture |
 | `supabase/functions/TESTING.md` | Edge Function testing guide |
 | `supabase/README.md` | Supabase local development setup |
+| `docs/CLOUD-SESSIONS.md` | Claude Code cloud environment setup (network allowlist, setup script, provider keys). If the local stack isn't running in a cloud session, run `scripts/cloud-session-start.sh` |
 
 ---
 

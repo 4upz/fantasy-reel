@@ -108,7 +108,7 @@ struct WishlistView: View {
     @ViewBuilder
     private var movieRows: some View {
         let movies = sort.sorted(wishlist.movies)
-        let holdings = selection.map { research.holdings(in: $0.season.id) }
+        let holdings = selection.map { (index: research.holdings(in: $0.season.id), season: $0.season) }
         Section {
             ForEach(movies) { movie in
                 let added = AddedDateText(movie.addedAt)
@@ -117,7 +117,8 @@ struct WishlistView: View {
                     posterURL: movie.posterURL,
                     detail: "Added \(added.compact)",
                     spokenDetail: "Added \(added.spoken)",
-                    status: holdings?.status(of: movie.tmdbID),
+                    // Wishlist rows carry no release date.
+                    status: holdings.map { $0.index.status(of: movie.tmdbID, releaseDate: nil, in: $0.season) },
                     candidate: WishlistCandidate(movie),
                     showsBookmark: false
                 )
@@ -335,7 +336,9 @@ struct SharedWishlistView: View {
                             title: movie.title,
                             posterURL: movie.posterURL,
                             detail: wishlist.contains(movie.tmdbID) ? "Also on yours" : nil,
-                            status: directory.selection.map { research.holdings(in: $0.season.id).status(of: movie.tmdbID) },
+                            status: directory.selection.map {
+                                research.holdings(in: $0.season.id).status(of: movie.tmdbID, releaseDate: nil, in: $0.season)
+                            },
                             candidate: WishlistCandidate(movie)
                         )
                     }

@@ -35,8 +35,6 @@ export default async function AuthenticatedLayout({ children }: Props) {
           <main id="main-content" tabIndex={-1} className="flex-1 pt-14 lg:pt-0 lg:pl-[var(--sidenav-width,68px)] transition-[padding] duration-250 ease-out">
             {children}
           </main>
-          {/* TMDb requires the attribution notice wherever their data is shown,
-              and every authenticated page shows it. */}
           <footer className="shrink-0 border-t border-border lg:pl-[var(--sidenav-width,68px)] transition-[padding] duration-250 ease-out">
             <SiteFooterContent className="px-6 py-6" discordGuideHref={`/help#${DISCORD_GUIDE_ID}`} />
           </footer>

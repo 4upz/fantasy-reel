@@ -13,13 +13,14 @@ export const welcomeTour = defineTour<{ loaded: boolean; newPlayer: boolean; has
   // Judged once the league list has loaded, never against a skeleton.
   when: (ctx) => ctx.loaded === true,
   autoStart: (ctx) => ctx.newPlayer === true,
+  essential: true,
   steps: [
     {
       anchor: 'how-to-play',
       centerIfMissing: true,
       title: 'Fantasy sports, for movies',
       body: [
-        'Draft upcoming movies with friends. Once a movie is released, it scores points from its Rotten Tomatoes Tomatometer, and the team with the most points when the season ends wins.',
+        'Draft upcoming movies with friends. Once a movie is released, it scores points from its Rotten Tomatoes critic score, and the team with the most points when the season ends wins.',
         'Find the full rules any time under How to play in the menu.',
       ],
     },

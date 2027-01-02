@@ -134,6 +134,10 @@ const SECTIONS: LegalSection[] = [
           own licenses.
         </p>
         <p>
+          Fantasy Reel is not affiliated with or endorsed by Rotten Tomatoes or Fandango. Rotten Tomatoes and
+          Tomatometer are trademarks of their respective owners.
+        </p>
+        <p>
           Third-party services, including connected accounts and Discord, have their own terms and privacy
           policies. Their availability and operation are outside our control.
         </p>
