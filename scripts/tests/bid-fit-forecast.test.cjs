@@ -19,7 +19,7 @@ function loadModule(relativePath) {
 
 // The bid priority list's cut line must agree with process-bids about which
 // bids land, so exercise the real forecast and the real resolver.
-const { forecastBidFits, getDroppableBidHoldingIds } = loadModule(
+const { forecastBidFits, getDroppableBidHoldingIds, savedDropHoldingId } = loadModule(
   'apps/frontend/app/(authenticated)/league/[id]/components/bidFitForecast.ts',
 )
 const { resolveBidWinners, droppableHoldingIds } = loadModule('supabase/functions/_shared/bid-resolution.ts')
@@ -135,4 +135,19 @@ test('the forecast matches the resolver for every small single-team week', () =>
       }
     }
   }
+})
+
+test('raising a bid starts from the drop it already names', () => {
+  const bid = { team_id: 't1', tmdb_id: 7, status: 'outbid', conditional_drop_draft_pick_id: 'h1', conditional_drop_pickup_id: null }
+  const holdings = [{ holding_id: 'h1' }, { holding_id: 'h2' }]
+  assert.equal(savedDropHoldingId([bid], 't1', 7, holdings), 'h1')
+  assert.equal(
+    savedDropHoldingId([{ ...bid, conditional_drop_draft_pick_id: null, conditional_drop_pickup_id: 'h2' }], 't1', 7, holdings),
+    'h2',
+  )
+  // Another team's bid, another movie, a settled bid, and a target that can no longer be dropped.
+  assert.equal(savedDropHoldingId([bid], 't2', 7, holdings), '')
+  assert.equal(savedDropHoldingId([bid], 't1', 8, holdings), '')
+  assert.equal(savedDropHoldingId([{ ...bid, status: 'lost' }], 't1', 7, holdings), '')
+  assert.equal(savedDropHoldingId([bid], 't1', 7, [{ holding_id: 'h2' }]), '')
 })
