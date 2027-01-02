@@ -12,6 +12,7 @@ import { createLogger, serializeError } from '../_shared/logger.ts'
 
 import { startAutoDraft } from '../_shared/auto-draft.ts'
 import { DraftSubmissionError, readDraftBody } from '../_shared/draft-submissions.ts'
+import { startDraftLiveActivitySync } from '../_shared/draft-live-activity.ts'
 
 const log = createLogger('start-draft')
 
@@ -69,7 +70,9 @@ Deno.serve(async (req) => {
       return errorResponse('Failed to start draft', 500)
     }
 
-    startAutoDraft(createServiceClient(), league_id)
+    const service = createServiceClient()
+    startAutoDraft(service, league_id)
+    startDraftLiveActivitySync(service, league_id)
     const { league: updatedLeague, participant_count: participantCount } = started
 
     return jsonResponse({

@@ -18,6 +18,10 @@
       "schedule": "* * * * *"
     },
     {
+      "path": "/api/cron/sync-draft-live-activities",
+      "schedule": "* * * * *"
+    },
+    {
       "path": "/api/cron/process-bids/weekly",
       "schedule": "0 20 * * 6"
     },

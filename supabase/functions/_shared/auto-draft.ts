@@ -15,6 +15,7 @@ import {
 import { DraftMovieMetadataError, resolveDraftMovieMetadata } from './draft-movie-metadata.ts'
 import { fantasyPointsForTomatometer } from './fantasy-points.ts'
 import { asFlagClient, flagAllowsSeries, getFlag } from './feature-flags.ts'
+import { startDraftLiveActivitySync } from './draft-live-activity.ts'
 import { createLogger, type Logger, serializeError } from './logger.ts'
 import { getMovieDetails, InvalidMovieMetadataError } from './movie-details.ts'
 import { fromProjectionRow, type MovieProjectionRow, toMovieProjection } from './projection-model.ts'
@@ -273,6 +274,7 @@ export async function runAutoDraft(client: SupabaseClient, leagueId: string, log
     if (!commitError) {
       picks++
       conflicts = 0
+      startDraftLiveActivitySync(client, leagueId)
       log.info('auto-draft picked', { league_id: leagueId, phase: turn.phase, expected_pick: turn.expected_pick })
     } else if (['PT400', 'PT403', 'PT409'].includes(commitError.code)) {
       conflicts++

@@ -6,6 +6,7 @@ import { createLogger, serializeError } from '../_shared/logger.ts'
 import { startAutoDraft } from '../_shared/auto-draft.ts'
 import { DraftMovieMetadataError, resolveDraftMovieMetadata } from '../_shared/draft-movie-metadata.ts'
 import { DraftSubmissionError, readDraftBody, findDraftReplay, parseDraftAttempt, throwDraftRpcError } from '../_shared/draft-submissions.ts'
+import { startDraftLiveActivitySync } from '../_shared/draft-live-activity.ts'
 
 const log = createLogger('draft-pick')
 
@@ -91,6 +92,7 @@ Deno.serve(async (req) => {
     })
     throwDraftRpcError(error)
     startAutoDraft(service, league_id)
+    startDraftLiveActivitySync(service, league_id)
     return jsonResponse(data, 201)
   } catch (error) {
     if (error instanceof DraftMovieMetadataError || error instanceof DraftSubmissionError) {
