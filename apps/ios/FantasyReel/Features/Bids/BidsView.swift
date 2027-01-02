@@ -45,7 +45,12 @@ struct BidsView: View {
                     loadingLabel: "Loading active bids…",
                     retry: { Task { await bids.refresh() } },
                     content: { snapshot in ActiveBidsContent(snapshot: snapshot) },
-                    empty: { EmptyView() }
+                    empty: { EmptyView() },
+                    placeholder: {
+                        BudgetCardSkeleton()
+                        SkeletonSectionHeader(width: 132)
+                        SkeletonRowGroup(count: 3)
+                    }
                 )
             } else {
                 BidHistoryContent()
@@ -159,6 +164,25 @@ private struct ActiveBidsContent: View {
 }
 
 /// Budget, capacity and the week. The bid buttons are in the bottom bar (`BidActions`).
+/// `BudgetCard` while bids load: the budget, the week's deadline, the roster
+/// count and the week's timeline.
+private struct BudgetCardSkeleton: View {
+    var body: some View {
+        SkeletonCard(spacing: 14) {
+            HStack(alignment: .center) {
+                SkeletonText(.numberHero, width: 96)
+                Spacer()
+                SkeletonText(.meta, width: 72)
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                SkeletonText(.meta, width: 48)
+                SkeletonText(.number, width: 56)
+            }
+            SkeletonBlock(height: 6, cornerRadius: 3)
+        }
+    }
+}
+
 private struct BudgetCard: View {
     let snapshot: BidsStore.Snapshot
 

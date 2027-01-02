@@ -32,6 +32,9 @@ struct ChangePasswordView: View {
                 } else {
                     noPassword(email: methods.email)
                 }
+            } placeholder: {
+                SkeletonRowGroup(count: 3, leading: .none, trailing: .none, hasMeta: false)
+                SkeletonBlock(height: 50, cornerRadius: 25).frGlimmer()
             }
         }
         .scrollDismissesKeyboard(.interactively)

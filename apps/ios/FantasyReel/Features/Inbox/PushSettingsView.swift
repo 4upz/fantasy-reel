@@ -136,7 +136,7 @@ private struct PushSettingsContent: View {
                         HStack {
                             label(category)
                             Spacer(minLength: 8)
-                            ProgressView().controlSize(.small)
+                            SkeletonRow.toggle.frGlimmer()
                         }
                         .padding(.vertical, 10)
                         .padding(.horizontal, FRMetrics.rowPadding)

@@ -194,7 +194,7 @@ private struct AccountContent: View {
                 FRRowGroup(separatorInset: Self.providerSeparatorInset) {
                     ForEach(AuthService.OAuthProvider.allCases, id: \.self) { provider in
                         SettingsRow(provider.displayName, accessory: .none, leading: ProviderTile(provider: provider).erased) {
-                            ProgressView().controlSize(.small)
+                            SkeletonBlock(width: 84, height: 34, cornerRadius: 17).frGlimmer()
                         }
                     }
                 }
@@ -346,7 +346,7 @@ private struct AccountContent: View {
                         HStack {
                             recapsLabel
                             Spacer(minLength: 8)
-                            ProgressView().controlSize(.small)
+                            SkeletonRow.toggle.frGlimmer()
                         }
                         .accessibilityElement(children: .combine)
                         .accessibilityValue("Loading")

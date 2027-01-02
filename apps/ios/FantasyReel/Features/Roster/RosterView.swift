@@ -23,11 +23,17 @@ struct RosterView: View {
                 loadingLabel: "Loading your roster…",
                 retry: { Task { await store.refresh() } },
                 content: { _ in RosterContent(part: .summary) },
-                empty: { EmptyView() }
+                empty: { EmptyView() },
+                placeholder: { SkeletonCard { SkeletonStatColumns() } }
             )
         } trailing: {
             if store.state.value != nil {
                 RosterContent(part: .movies)
+            } else if store.state.isLoading {
+                LoadingPlaceholder(label: nil) {
+                    SkeletonSectionHeader(width: 96)
+                    SkeletonRowGroup(count: 5, trailing: .value)
+                }
             }
         }
         .refreshable { await store.refresh() }

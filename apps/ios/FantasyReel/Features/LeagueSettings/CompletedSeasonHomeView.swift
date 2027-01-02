@@ -16,7 +16,10 @@ struct CompletedSeasonHomeView: View {
         if let selection {
             CompletedSeasonContent(selection: selection)
         } else {
-            LoadingView()
+            SkeletonPage(label: "Loading the season…") {
+                SkeletonCard { SkeletonText(.cardTitle, width: 180); SkeletonText(.bodySmall, width: nil) }
+                SkeletonRowGroup(count: 4, leading: .rankAvatar)
+            }
         }
     }
 }

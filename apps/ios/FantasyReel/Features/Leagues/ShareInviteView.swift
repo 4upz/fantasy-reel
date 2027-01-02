@@ -133,14 +133,17 @@ struct JoinCodeCard: View {
     private var content: some View {
         switch state {
         case .idle, .loading:
-            HStack(spacing: 10) {
-                ProgressView()
-                Text("Loading join code…")
-                    .frFont(.meta)
-                    .foregroundStyle(Color.frTextSecondary)
+            // The code, Copy and Share, then the regenerate hint.
+            LoadingPlaceholder(label: "Loading join code…", spacing: 12) {
+                HStack(spacing: 8) {
+                    SkeletonBlock(width: 168, height: 34)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    SkeletonBlock(width: 72, height: 44, cornerRadius: 22)
+                    SkeletonBlock(width: 72, height: 44, cornerRadius: 22)
+                }
+                .frGlimmer()
+                SkeletonText(.meta, width: 240).frGlimmer()
             }
-            .frame(minHeight: FRMetrics.minTapTarget)
-            .accessibilityElement(children: .combine)
         case .failed(let message):
             JoinCodeNote(systemImage: "exclamationmark.triangle.fill", text: "Couldn't load the join code. \(message)", tone: .error)
             Button("Try Again") {
@@ -341,8 +344,7 @@ private struct LeagueInvitationsList: View {
             }
             switch state {
             case .idle, .loading:
-                LoadingView(label: "Loading invitations…")
-                    .frame(minHeight: 88)
+                LoadingView(label: "Loading invitations…", rows: 2, leading: .avatar(), trailing: .none)
             case .failed(let message):
                 ErrorStateView(title: "Invitations didn't load", message: message, layout: .card) {
                     Task { await load() }

@@ -90,9 +90,10 @@ private struct MovieSearchScreen: View {
                 history.record(query)
             }
         case .searching:
-            ProgressView("Searching…")
-                .frame(maxWidth: .infinity)
-                .padding(.top, 48)
+            LoadingPlaceholder(label: "Searching…") {
+                SkeletonSectionHeader(width: 80)
+                SkeletonRowGroup(count: 6, trailing: .symbol)
+            }
         case .noResults:
             EmptyStateView(
                 title: "No movies found",
@@ -145,9 +146,7 @@ private struct MovieSearchScreen: View {
     @ViewBuilder
     private var loadMoreFooter: some View {
         if model.isLoadingMore {
-            ProgressView("Loading more…")
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
+            LoadingView(label: "Loading more…", rows: 2, trailing: .symbol)
         } else if let error = model.loadMoreError {
             InlineBanner(tone: .error, title: "Couldn't load more", message: error, actionTitle: "Retry") {
                 Task { await model.loadMore() }

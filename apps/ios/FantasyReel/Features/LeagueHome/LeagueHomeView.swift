@@ -37,11 +37,17 @@ struct SeasonOverviewView: View {
                 loadingLabel: "Loading your league…",
                 retry: { Task { await store.refresh() } },
                 content: { snapshot in OverviewContent(snapshot: snapshot, part: .summary) },
-                empty: { EmptyView() }
+                empty: { EmptyView() },
+                placeholder: { SkeletonTeamCard(showsEditButton: true) }
             )
         } trailing: {
             if let snapshot = store.state.value {
                 OverviewContent(snapshot: snapshot, part: .movies)
+            } else if store.state.isLoading {
+                LoadingPlaceholder(label: nil) {
+                    SkeletonSectionHeader(width: 104)
+                    SkeletonRowGroup(count: 4)
+                }
             }
         }
         .refreshable { await store.refresh() }

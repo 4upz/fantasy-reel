@@ -139,14 +139,12 @@ private struct InvitePlayerForm: View {
         } else if count >= 2 {
             switch model.results {
             case .idle, .loading:
-                LoadingView(label: "Searching…")
-                    .frame(minHeight: 88)
+                LoadingView(label: "Searching…", rows: 2, leading: .avatar(), trailing: .none)
             case .empty:
                 if model.resultsAreCurrent {
                     FRFootnote("No users found. Invite them by email instead.")
                 } else {
-                    LoadingView(label: "Searching…")
-                        .frame(minHeight: 88)
+                    LoadingView(label: "Searching…", rows: 2, leading: .avatar(), trailing: .none)
                 }
             case .failed(let message):
                 if model.searchRateLimited {
