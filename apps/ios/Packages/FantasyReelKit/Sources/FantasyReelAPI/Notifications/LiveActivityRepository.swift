@@ -11,6 +11,8 @@ public protocol LiveActivityRepository: Sendable {
     func registerActivityToken(_ token: String, leagueID: LeagueID, environment: PushEnvironment, bundleID: String) async throws(APIError)
     /// Before signing out: forgets these tokens (`unregister_live_activity_tokens`).
     func unregister(tokens: [String]) async throws(APIError)
+    /// The player swiped this league's activity away: no new one for this draft (`dismiss_live_activity`).
+    func dismiss(leagueID: LeagueID, token: String) async throws(APIError)
 }
 
 public struct SupabaseLiveActivityRepository: LiveActivityRepository {
@@ -53,12 +55,24 @@ public struct SupabaseLiveActivityRepository: LiveActivityRepository {
             throw APIError.wrap(error)
         }
     }
+
+    public func dismiss(leagueID: LeagueID, token: String) async throws(APIError) {
+        do {
+            try await client.rpc("dismiss_live_activity", params: [
+                "p_league_id": leagueID.rawValue,
+                "p_token": token,
+            ]).execute()
+        } catch {
+            throw APIError.wrap(error)
+        }
+    }
 }
 
 /// Previews, screenshots and tests.
 public actor InMemoryLiveActivityRepository: LiveActivityRepository {
     public private(set) var startTokens: [String] = []
     public private(set) var activityTokens: [String: LeagueID] = [:]
+    public private(set) var dismissedLeagues: [LeagueID] = []
 
     public init() {}
 
@@ -73,5 +87,10 @@ public actor InMemoryLiveActivityRepository: LiveActivityRepository {
     public func unregister(tokens: [String]) async throws(APIError) {
         startTokens.removeAll { tokens.contains($0) }
         for token in tokens { activityTokens[token] = nil }
+    }
+
+    public func dismiss(leagueID: LeagueID, token: String) async throws(APIError) {
+        activityTokens[token] = nil
+        if !dismissedLeagues.contains(leagueID) { dismissedLeagues.append(leagueID) }
     }
 }

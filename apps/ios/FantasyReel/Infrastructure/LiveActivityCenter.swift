@@ -9,8 +9,9 @@ import Foundation
 /// and on your turn), what it shows and when it ends, all behind the
 /// `draft_live_activity` flag. So the app never starts one itself: it hands
 /// the server this phone's push-to-start token and each running activity's
-/// update token, and on sign-out ends them all and takes the tokens back, so
-/// the next person on this phone never sees the last one's draft.
+/// update token, tells it when the player swipes an activity away (so that
+/// draft doesn't start another), and on sign-out ends them all and takes the
+/// tokens back, so the next person on this phone never sees the last one's draft.
 @MainActor
 final class LiveActivityCenter {
     private let repository: any LiveActivityRepository
@@ -90,6 +91,26 @@ final class LiveActivityCenter {
                 await registerPending()
             }
         })
+        observers.append(Task { [weak self] in
+            // Straight from showing to dismissed is the player's swipe. An
+            // activity that ended (the draft finished, iOS's 8 hours, or
+            // sign-out) goes through .ended first and isn't reported.
+            var previous = activity.activityState
+            for await state in activity.activityStateUpdates {
+                defer { previous = state }
+                guard state == .dismissed, previous == .active || previous == .stale,
+                      let token = activity.pushToken.map(PushToken.hex) else { continue }
+                await self?.reportDismissal(leagueID: leagueID, token: token)
+            }
+        })
+    }
+
+    private func reportDismissal(leagueID: LeagueID, token: String) async {
+        guard userID != nil else { return }
+        activityTokens[token] = nil
+        // If this fails, the server treats it as any ended activity: it may
+        // start one again on the player's next turn.
+        try? await repository.dismiss(leagueID: leagueID, token: token)
     }
 
     private func registerPending() async {
