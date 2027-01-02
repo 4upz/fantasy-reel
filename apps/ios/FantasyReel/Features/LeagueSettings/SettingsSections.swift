@@ -379,8 +379,8 @@ struct SettingsScoringSection: View {
                 SettingsToggleRow(
                     "Double points above 90%",
                     detail: doublePoints
-                        ? "Each Tomatometer point above 90% earns 2 fantasy points instead of 1."
-                        : "Each Tomatometer point above 90% earns 1 fantasy point, the same as below it.",
+                        ? "Each critic score point above 90% earns 2 fantasy points instead of 1."
+                        : "Each critic score point above 90% earns 1 fantasy point, the same as below it.",
                     isOn: $doublePoints
                 )
                 .disabled(model.scoring.isRunning)
@@ -423,7 +423,7 @@ struct SettingsScoringSection: View {
     private var lockedScoringNote: String {
         let rule = season.doublePointsOver90
             ? "double points above 90%"
-            : "1 point per Tomatometer point above 90%"
+            : "1 point per critic score point above 90%"
         let earned = FantasyPoints.signed(Self.points(season.doublePointsOver90))
         return "Scoring locks once the draft is over, so the whole season plays under one rule. "
             + "This season uses \(rule): a \(Self.exampleRT)% movie earns \(earned)."
