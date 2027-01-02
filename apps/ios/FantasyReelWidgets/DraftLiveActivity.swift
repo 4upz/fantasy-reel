@@ -33,6 +33,7 @@ struct DraftLiveActivity: Widget {
                                 .foregroundStyle(state.status.isYourMoment ? Color.frGold : Color.frText)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.8)
+                                .layoutPriority(1)
                             Spacer(minLength: 4)
                             DraftTimer(state: state, size: 22)
                         }
@@ -42,6 +43,7 @@ struct DraftLiveActivity: Widget {
                 DynamicIslandExpandedRegion(.bottom) {
                     DraftActivityFooter(attributes: context.attributes, state: state, inIsland: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 12)
                         .padding(.top, 4)
                 }
             } compactLeading: {
@@ -257,7 +259,7 @@ struct DraftTimer: View {
         .multilineTextAlignment(.trailing)
         .lineLimit(1)
         .minimumScaleFactor(compact ? 0.6 : 0.8)
-        .frame(minWidth: size * 2.4, maxWidth: size * 4, alignment: .trailing)
+        .frame(minWidth: compact ? nil : size * 2.4, maxWidth: size * 4, alignment: .trailing)
         .fixedSize(horizontal: false, vertical: true)
     }
 }
