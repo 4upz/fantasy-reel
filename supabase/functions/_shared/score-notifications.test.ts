@@ -303,6 +303,19 @@ Deno.test('buildMovieScoreEmbed - first score reads "Now has a score of"', () =>
   })
 })
 
+Deno.test('buildMovieScoreEmbed - links to the Rotten Tomatoes page when it is known', () => {
+  const embed = buildMovieScoreEmbed(
+    movieChange({ rottenTomatoesUrl: 'https://www.rottentomatoes.com/m/splatoon_raiders' }),
+    placement,
+    'MoC Fantasy League'
+  )
+
+  assertEquals(
+    embed.description,
+    'Now has a score of **93% RT** (36.0 pts)\n[View on Rotten Tomatoes](https://www.rottentomatoes.com/m/splatoon_raiders)'
+  )
+})
+
 Deno.test('buildMovieScoreEmbed - rising score is green and reads UP', () => {
   const embed = buildMovieScoreEmbed(
     movieChange({ kind: 'moved', previousPoints: 12.0, newPoints: 18.0, previousRtScore: 72, newRtScore: 78 }),

@@ -6,6 +6,7 @@ import { getMovieDetails, searchMovies, TMDbSearchResult } from '../utils/functi
 import { truncate } from '../utils/format.js'
 import { hasReleased, leagueFantasyPoints } from '../utils/points.js'
 import { fetchProjections, formatProjection, PROJECTION_FOOTNOTE } from '../utils/projections.js'
+import { rottenTomatoesLink } from '../utils/rotten-tomatoes.js'
 import type { Command } from './index.js'
 
 const AUTOCOMPLETE_LIMIT = 10
@@ -169,6 +170,8 @@ export const movie: Command = {
     } else {
       descriptionParts.push('_Link this channel with /set-league to see roster status._')
     }
+
+    descriptionParts.push(await rottenTomatoesLink(supabase, tmdbId, title))
 
     if (alternates.length > 0) {
       const altLines = alternates.map((a) => `${a.title} (${releaseYear(a.release_date)})`).join('\n')

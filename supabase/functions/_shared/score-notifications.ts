@@ -34,6 +34,7 @@ import { leagueFantasyPoints } from './fantasy-points.ts'
 import { COMPLETED_STATUS } from './league-status.ts'
 import { createLogger, serializeError } from './logger.ts'
 import { notifyMovieEvents, type MovieInboxKind } from './movie-inbox.ts'
+import { rottenTomatoesUrls } from './rotten-tomatoes.ts'
 import { hasReleased, utcDate } from './utils.ts'
 import {
   sendDiscordNotification,
@@ -137,6 +138,8 @@ export interface MovieScoreChange {
   /** Whether the movie has released, so these points count toward team totals. */
   released: boolean
   releaseDate: string | null
+  /** The movie's Rotten Tomatoes page, linked under the score when known. */
+  rottenTomatoesUrl?: string | null
 }
 
 /** A team whose score or rank changed. */
@@ -378,8 +381,14 @@ function describeRelease(change: MovieScoreChange): string {
   return `${line}\n${direction} from ${posted} before release`
 }
 
-/** A first score, a move, or a release, plus the pre-release caveat if it applies. */
+/** What happened to the score, linked to the reviews behind it. */
 function describeMovieScore(change: MovieScoreChange): string {
+  const news = describeScoreNews(change)
+  return change.rottenTomatoesUrl ? `${news}\n[View on Rotten Tomatoes](${change.rottenTomatoesUrl})` : news
+}
+
+/** A first score, a move, or a release, plus the pre-release caveat if it applies. */
+function describeScoreNews(change: MovieScoreChange): string {
   if (change.kind === 'release') return describeRelease(change)
 
   const line = change.kind === 'new'
@@ -1115,6 +1124,7 @@ export async function sendScoreNotifications(
 }
 
 interface MovieRow extends MovieScoreRow {
+  tmdb_id: number
   title: string
   poster_url: string | null
   release_date: string | null
@@ -1154,7 +1164,7 @@ async function loadMovieScoreChanges(
 
   const { data: movies, error } = await supabase
     .from('movies')
-    .select('id, title, poster_url, release_date, fantasy_points, combined_score, announced_fantasy_points, announced_rt_score, announced_before_release')
+    .select('id, tmdb_id, title, poster_url, release_date, fantasy_points, combined_score, announced_fantasy_points, announced_rt_score, announced_before_release')
     .in('id', context.movieIds)
 
   if (error) {
@@ -1162,7 +1172,10 @@ async function loadMovieScoreChanges(
     return result
   }
 
-  for (const movie of (movies ?? []) as MovieRow[]) {
+  const rows = (movies ?? []) as MovieRow[]
+  const pages = await rottenTomatoesUrls(supabase, rows.map((movie) => movie.tmdb_id))
+
+  for (const movie of rows) {
     const current = toScoreSnapshot(movie.fantasy_points, movie.combined_score)
     if (current.points === null) continue
     const newPoints = current.points
@@ -1182,6 +1195,7 @@ async function loadMovieScoreChanges(
       kind,
       released,
       releaseDate: movie.release_date,
+      rottenTomatoesUrl: pages.get(movie.tmdb_id),
     })
 
     const previous = context.previousMovieScores.get(movie.id) ?? UNSCORED
